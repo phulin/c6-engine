@@ -97,7 +97,6 @@ pub(super) fn draw(
             w.state().game_speed(),
         ),
         claimant: None,
-        passed: Default::default(),
     })
 }
 
@@ -129,7 +128,6 @@ pub(super) fn replace(w: &mut WorldMut<'_>, offer: Offer, recipient: Option<(Pla
     if w.state().great_people().offer(def.class).is_none() {
         return;
     }
-    w.set_great_person_offer(def.class, None);
     let min = w.state().world_era().max(def.era);
     let next = draw(w, def.class, min, None);
     w.set_great_person_offer(def.class, next);

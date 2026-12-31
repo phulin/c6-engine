@@ -1,5 +1,5 @@
 //! Current offers and past individuals, including universally passed offers.
-use c6_core::{BitMask64, PlayerId, UnitId};
+use c6_core::{PlayerId, UnitId};
 use c6_rules::{GreatPersonClass, great_people::IndividualId};
 use serde::{Deserialize, Serialize};
 
@@ -9,7 +9,6 @@ pub struct Offer {
     /// Whole points, fixed on draw and reduced by each pass.
     pub cost: i32,
     pub claimant: Option<PlayerId>,
-    pub passed: BitMask64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,6 +52,7 @@ pub struct GreatPeople {
     pub initialized: bool,
     pub current: [Option<Offer>; GreatPersonClass::COUNT],
     pub past: Vec<Past>,
+    pub rejections: Vec<(IndividualId, PlayerId)>,
     /// Stays reserved even when the last venue is destroyed.
     pub created: Vec<c6_rules::works::WorkId>,
 }

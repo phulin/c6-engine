@@ -104,7 +104,7 @@ fn passing_reduces_global_price_and_reoffers_then_retires_when_everyone_passes()
     assert_eq!(c.pass_cost, Some(12));
     perform(&mut sim, A, Pass(c.person));
     let current = sim.state().great_people().offer(G::Writer).unwrap();
-    assert!(current.passed.contains(A.index()));
+    assert_eq!(sim.state().great_people().rejections, [(c.person, A)]);
     assert_eq!((current.cost, current.claimant), (48, Some(B)));
     assert_eq!(
         sim.state().players().get(A).unwrap().gp_points[G::Writer as usize],
@@ -120,6 +120,10 @@ fn passing_reduces_global_price_and_reoffers_then_retires_when_everyone_passes()
     assert_eq!(
         sim.state().players().get(B).unwrap().gp_points[G::Writer as usize],
         3900
+    );
+    assert_eq!(
+        sim.state().great_people().rejections,
+        [(c.person, A), (c.person, B)]
     );
     assert_eq!(sim.state().great_people().past[0].cost, 39);
     assert_eq!(sim.state().great_people().past[0].recipient, None);

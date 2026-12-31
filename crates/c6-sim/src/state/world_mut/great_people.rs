@@ -8,9 +8,40 @@ impl WorldMut<'_> {
         g.current = offers;
         g.initialized = true;
     }
-    pub fn set_great_person_offer(&mut self, class: GreatPersonClass, offer: Option<Offer>) {
-        self.state.great_people.current[class as usize] = offer;
+    pub(crate) fn reject_great_person(
+        &mut self,
+        class: GreatPersonClass,
+        player: PlayerId,
+        fee: i32,
+    ) -> Offer {
+        let g = &mut self.state.great_people;
+        let offer = g.current[class as usize].as_mut().unwrap();
+        offer.claimant = None;
+        g.rejections.push((offer.person, player));
+        self.change_person_points(player, class, -100 * fee);
+        let offer = self.state.great_people.current[class as usize]
+            .as_mut()
+            .unwrap();
+        offer.cost = (offer.cost - fee).max(0);
+        *offer
     }
+
+    pub fn set_great_person_offer(&mut self, class: GreatPersonClass, next: Option<Offer>) {
+        let g = &mut self.state.great_people;
+        let Some(old) = std::mem::replace(&mut g.current[class as usize], next) else {
+            return;
+        };
+        // XP2 calls remove_if without erasing the tail. Later eligibility
+        // checks still see those entries, keyed by individual and player.
+        let mut dst = 0;
+        for src in 0..g.rejections.len() {
+            if g.rejections[src].0 != old.person {
+                g.rejections[dst] = g.rejections[src];
+                dst += 1;
+            }
+        }
+    }
+
     pub fn set_great_person_individual(
         &mut self,
         class: GreatPersonClass,

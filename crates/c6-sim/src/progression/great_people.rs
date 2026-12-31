@@ -374,7 +374,7 @@ pub(crate) fn can_earn_here(s: &GameState, actor: PlayerId, class: Class) -> boo
 
 fn eligible(s: &GameState, actor: PlayerId, class: Class, offer: Offer) -> bool {
     offer.claimant.is_none_or(|id| id == actor)
-        && !offer.passed.contains(actor.index())
+        && !s.great_people().rejections.contains(&(offer.person, actor))
         && can_earn_here(s, actor, class)
 }
 
@@ -507,12 +507,8 @@ fn change_precise(w: &mut WorldMut<'_>, actor: PlayerId, class: Class, delta: i6
     }
 }
 
-fn pass(w: &mut WorldMut<'_>, actor: PlayerId, class: Class, mut offer: Offer, fee: i32) {
-    offer.claimant = None;
-    offer.passed.insert(actor.index());
-    offer.cost -= fee;
-    w.change_person_points(actor, class, -100 * fee);
-    w.set_great_person_offer(class, Some(offer));
+fn pass(w: &mut WorldMut<'_>, actor: PlayerId, class: Class, fee: i32) {
+    let offer = w.reject_great_person(class, actor, fee);
     if let Some(other) = highest(w.state(), class, offer) {
         claim(w, other, class, offer);
     } else if !w
@@ -563,7 +559,7 @@ impl Order {
         let class = self.person().definition().unwrap().class;
         let offer = w.state().great_people().offer(class).unwrap();
         match self {
-            Order::Pass(_) => pass(w, actor, class, offer, cost),
+            Order::Pass(_) => pass(w, actor, class, cost),
             Order::Recruit(_) => {
                 recruit(w, actor, offer, Recruitment::Points, cost);
             }
