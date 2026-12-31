@@ -95,14 +95,14 @@ pub(super) struct Cut {
 }
 
 impl Cut {
-    fn new(mut a: Point, mut b: Point) -> Self {
-        if a > b {
-            std::mem::swap(&mut a, &mut b);
-        }
-        let delta = b - a;
+    fn new(a: Point, b: Point) -> Self {
+        // Only the walk normalizes its direction. Stored lines keep the
+        // triangle's ordered endpoints, even across the two map passes.
+        let start = a.min(b);
+        let delta = a.max(b) - start;
         let n = delta.distance();
         let (dx, dy) = (delta.x as f32 / n as f32, delta.y as f32 / n as f32);
-        let (mut x, mut y) = (a.x as f32, a.y as f32);
+        let (mut x, mut y) = (start.x as f32, start.y as f32);
         let mut cells = Vec::new();
         for _ in 0..n {
             x += dx;
@@ -125,7 +125,7 @@ impl Cut {
                 x: r[0] as i32,
                 y: r[1] as i32,
             };
-            if cell != a && cell != b && cells.last() != Some(&cell) {
+            if cells.last() != Some(&cell) {
                 cells.push(cell);
             }
         }
@@ -214,9 +214,13 @@ fn analyze(b: &Board) -> Analysis {
             }
         }
     }
+    let mut seen = std::collections::BTreeSet::new();
     cuts.retain(|line| {
         let mut first = None;
         for &c in &line.cells {
+            if c == line.a || c == line.b {
+                continue;
+            }
             let Some(p) = c.plot(g, false) else {
                 return false;
             };
@@ -226,7 +230,7 @@ fn analyze(b: &Board) -> Analysis {
             }
             first = Some(id);
         }
-        first.is_some_and(|v| v != usize::MAX)
+        seen.insert((line.a, line.b))
     });
     Analysis {
         land,
@@ -253,7 +257,12 @@ fn partition(b: &Board, mut earlier: Vec<Cut>) -> (Vec<u16>, Vec<bool>, Vec<[u16
         near,
         cuts,
     } = analyze(b);
-    earlier.extend(cuts);
+    let prior: std::collections::BTreeSet<_> =
+        earlier.iter().map(|line| (line.a, line.b)).collect();
+    earlier.extend(
+        cuts.into_iter()
+            .filter(|line| !prior.contains(&(line.a, line.b))),
+    );
     let mut links = vec![[0u16; 2]; earlier.len()];
     let mut queue = Vec::new();
     let mut labels = vec![0; land.len()];

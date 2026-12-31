@@ -3,7 +3,6 @@
 use super::{
     Cut, Point,
     circles::{self, div, mul, radius_sq},
-    interior,
     mesh::Triangle,
 };
 use crate::state::Board;
@@ -263,15 +262,23 @@ fn containing(faces: &[Triangle], nodes: &[Node]) -> Vec<Option<usize>> {
 fn crosses(p: Point, q: Point, [a, b]: [Point; 2]) -> bool {
     let a = a.scaled();
     let b = b.scaled();
+    // Both mixed-coordinate onSegment overloads compare the second
+    // endpoint as (y,y), then bound the projected x and axial y.
+    let on_segment = |r: Point, a: Point, b: Point| {
+        r != a
+            && (r.x, r.y) != (b.y, b.y)
+            && (a.project().min(b.project())..=a.project().max(b.project())).contains(&r.project())
+            && (a.y.min(b.y)..=a.y.max(b.y)).contains(&r.y)
+    };
     let diff = q - p;
     let orient = |r: Point| mul(diff.project(), (r - q).y) - mul((r - q).project(), diff.y);
     let (u, v) = (orient(a), orient(b));
     let (w, z) = ((b - a).cross(p - a), (b - a).cross(q - a));
     u.signum() * v.signum() < 0 && w.signum() * z.signum() < 0
-        || u == 0 && interior(a, p, q)
-        || v == 0 && interior(b, p, q)
-        || w == 0 && interior(p, a, b)
-        || z == 0 && interior(q, a, b)
+        || u == 0 && on_segment(a, p, q)
+        || v == 0 && on_segment(b, p, q)
+        || w == 0 && on_segment(p, a, b)
+        || z == 0 && on_segment(q, a, b)
 }
 
 fn line_distance(p: Point, [a, b]: [Point; 2]) -> i32 {
@@ -320,6 +327,16 @@ pub(super) fn locate(b: &Board, faces: &[Triangle]) -> Vec<Cut> {
         }
     }
     cuts
+}
+
+#[test]
+fn mixed_coordinates_accept_the_asymmetric_shared_endpoint() {
+    let p = |x, y| Point { x, y };
+    assert!(crosses(
+        p(0, 1).scaled(),
+        p(2, 1).scaled(),
+        [p(2, 1), p(2, 3)]
+    ));
 }
 
 #[test]

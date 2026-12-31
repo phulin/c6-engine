@@ -433,15 +433,7 @@ impl Simulator {
             crate::world::barbarians::activate(&mut w, actor);
         }
 
-        let human = w
-            .state()
-            .players()
-            .get(actor)
-            .unwrap()
-            .human_difficulty
-            .is_some();
-
-        if human || player_kind == PlayerKind::Barbarian {
+        if matches!(player_kind, PlayerKind::Major | PlayerKind::Barbarian) {
             w.collect_exploration_regions(actor);
         }
         // XP2 plans civilian moves with danger as assessed before the
