@@ -194,9 +194,13 @@ pub(super) fn participants(
                         }
                     }
                 }
-                let mp = movement::max_movement(w.state(), id);
-                w.set_unit_movement(id, mp);
-                w.set_unit_movement_start(id, mp);
+                // Embarking a starting unit preserves its creation
+                // allowance. Its first activation grants embarked movement.
+                if !w.unit(id).embarked {
+                    let mp = movement::max_movement(w.state(), id);
+                    w.set_unit_movement(id, mp);
+                    w.set_unit_movement_start(id, mp);
+                }
             }
         }
     }
