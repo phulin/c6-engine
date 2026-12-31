@@ -32,7 +32,7 @@ pub(crate) fn activated(w: &mut WorldMut<'_>, unit: UnitId) {
     else {
         return;
     };
-    let amount = Evaluation::for_city(s, u.owner, city)
+    let amount = Evaluation::for_city(s, city)
         .sum_i32(TargetKind::City, Channel::GreatPersonActivationTiles);
     if amount > 0 {
         crate::economy::borders::acquire(w, city, amount as u32);
@@ -162,7 +162,7 @@ fn recurring_points(s: &GameState, actor: PlayerId) -> Option<[i32; Class::COUNT
             }
         }
         let mut local = [0; Class::COUNT];
-        let mut ctx = crate::modifiers::Evaluation::for_city(s, actor, cid);
+        let mut ctx = crate::modifiers::Evaluation::for_city(s, cid);
         for m in ctx.matching(
             c6_rules::TargetKind::City,
             c6_rules::Channel::GreatPersonFlat,

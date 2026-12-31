@@ -323,8 +323,7 @@ pub fn building_cost(
     }
     crate::economy::can_produce(state, city, ProductionItem::Building(building))?;
     let b = rules.building(building);
-    let mut ctx = Evaluation::for_city(state, actor, city);
-    ctx.production = Some(ProductionItem::Building(building));
+    let ctx = Evaluation::for_city(state, city).producing(ProductionItem::Building(building));
     let role = rules.district(b.district).role;
     let mut discount = ctx.sum_i32(TargetKind::City, Channel::FaithPurchaseDiscount);
     if b.worship {

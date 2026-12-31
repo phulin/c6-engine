@@ -392,7 +392,7 @@ pub(super) fn prepare_plunder(
     };
     // Harald's XP2 improvement rewards are each escalated and rounded
     // separately, using the improvement before the pillage flag is set.
-    let ctx = Evaluation::for_unit(
+    let ctx = Evaluation::for_projected_unit(
         state,
         state.units().get(unit_id).ok_or("unknown unit")?,
         plot,
@@ -742,7 +742,7 @@ fn harvest_amount(state: &GameState, actor: PlayerId, city: c6_core::CityId, val
     let factor = 100 + 9 * progress_percent(state, actor) as i32;
     // XP2 truncates the progression amount, applies game speed, then
     // rounds down again after applying the local harvest bonus.
-    let bonus = crate::modifiers::Evaluation::for_city(state, actor, city).sum_i32(
+    let bonus = crate::modifiers::Evaluation::for_city(state, city).sum_i32(
         c6_rules::TargetKind::City,
         c6_rules::Channel::HarvestPercent,
     );

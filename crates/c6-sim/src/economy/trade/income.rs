@@ -108,12 +108,12 @@ pub(super) fn price(
     let (mut base, district_gold, minor_offer, partner) = match dest {
         Destination::Live(city) => {
             let (base, gold, minor) = destination_terms(state, orig, city);
-            let mut eval = Evaluation::for_city(state, orig.owner, orig.id);
+            let mut eval = Evaluation::for_city(state, orig.id);
             eval.plot = Some(city.plot);
             (base + sent(eval, None, |_| true), gold, minor, city.owner)
         }
         Destination::Remembered(m) => {
-            let eval = Evaluation::for_trade(state, orig, m.owner);
+            let eval = Evaluation::for_trade(state, orig.id, m.owner);
             (
                 m.fixed + sent(eval, Some(m), |private| !private),
                 m.district_gold,
@@ -206,7 +206,7 @@ pub(super) fn destination_terms(
 // No foreign plot is needed for relations or policies. This also lets
 // us re-evaluate those rows for the last observed owner in fog.
 fn by_partner(state: &GameState, orig: &City, partner: PlayerId, channel: Channel) -> Yields {
-    let ctx = Evaluation::for_trade(state, orig, partner);
+    let ctx = Evaluation::for_trade(state, orig.id, partner);
     ctx.sum_yields(c6_rules::TargetKind::City, channel)
 }
 
@@ -354,7 +354,7 @@ pub(super) fn route_modifiers(
     partner: &crate::state::City,
     channel: c6_rules::Channel,
 ) -> Yields {
-    let mut ctx = crate::modifiers::Evaluation::for_city(state, city.owner, city.id);
+    let mut ctx = crate::modifiers::Evaluation::for_city(state, city.id);
     ctx.plot = Some(partner.plot);
     ctx.sum_yields(c6_rules::TargetKind::City, channel)
 }

@@ -403,10 +403,10 @@ pub(super) fn discard_invalid_orders(world: &mut WorldMut<'_>, city_id: CityId) 
 /// Copies from one production queue completion. Immediate city grants
 /// and purchases bypass this step.
 pub fn trained_copies(s: &GameState, city: CityId, kind: c6_core::UnitKind) -> i32 {
-    let Some(c) = s.cities().get(city) else {
+    if s.cities().get(city).is_none() {
         return 0;
-    };
-    let mut ctx = Evaluation::for_city(s, c.owner, city);
+    }
+    let mut ctx = Evaluation::for_city(s, city);
     ctx.target = Some(kind);
     1 + i32::from(ctx.has_flag(c6_rules::RuleFlag::DoubleUnitTraining))
 }
@@ -494,7 +494,7 @@ pub(super) fn unit_creation_population(
     kind: c6_core::UnitKind,
 ) {
     let c = w.state().cities().get(city).unwrap();
-    let mut ctx = Evaluation::for_city(w.state(), c.owner, city);
+    let mut ctx = Evaluation::for_city(w.state(), city);
     ctx.target = Some(kind);
     let change = ctx.sum_i32(TargetKind::City, Channel::PopulationOnTraining);
     let population = i32::from(c.population) + change;
@@ -513,7 +513,7 @@ fn trained_yields(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::UnitKind) {
     }
     let owner = w.state().cities().get(city).unwrap().owner;
     let percent =
-        |channel| Evaluation::for_city(w.state(), owner, city).sum_i32(TargetKind::City, channel);
+        |channel| Evaluation::for_city(w.state(), city).sum_i32(TargetKind::City, channel);
     let science = percent(Channel::TrainedSciencePercent);
     let culture = percent(Channel::TrainedCulturePercent);
     let cost = w.state().game_speed().adjust(def.cost);
@@ -554,7 +554,7 @@ pub fn city_food_change_q8(state: &GameState, id: CityId) -> Option<i64> {
 }
 
 fn growth_q8(state: &GameState, c: &crate::state::City, net: i32, housing: i32) -> i32 {
-    let ctx = Evaluation::for_city(state, c.owner, c.id);
+    let ctx = Evaluation::for_city(state, c.id);
     let (happiness, _) = amenity_modifiers(net);
     let other = other_growth_q8(state, c);
     let base = (256 + happiness * 256 / 100 + other).max(0);
@@ -565,7 +565,7 @@ fn growth_q8(state: &GameState, c: &crate::state::City, net: i32, housing: i32) 
 /// Each AdjustCityGrowth effect contributes its own signed Q8 fraction.
 /// Housing and loyalty multiply the result after happiness is included.
 pub(crate) fn other_growth_q8(state: &GameState, c: &crate::state::City) -> i32 {
-    let ctx = Evaluation::for_city(state, c.owner, c.id);
+    let ctx = Evaluation::for_city(state, c.id);
     let migration: i32 = match state
         .congress()
         .outcome(crate::state::congress::Target::Migration(c.owner))
@@ -685,8 +685,7 @@ pub fn plot_purchase_cost(
     cost = i64::from(state.game_speed().adjust(cost as i32));
     // Purchase divisor is applied before the card, never after it.
     cost -= cost % 5;
-    let pct = Evaluation::for_city(state, actor, city)
-        .sum_i32(TargetKind::City, Channel::PlotCostPercent);
+    let pct = Evaluation::for_city(state, city).sum_i32(TargetKind::City, Channel::PlotCostPercent);
     cost = cost * (100 + i64::from(pct)) / 100;
     if state.players().get(actor)?.leader == Some(c6_rules::Leader::Laurier)
         && matches!(

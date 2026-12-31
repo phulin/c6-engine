@@ -98,7 +98,7 @@ fn mitla_and_muscat_require_functioning_districts() {
         let output = |w: &WorldMut<'_>| {
             (
                 economy::city_net_amenities(w.state(), home),
-                Evaluation::for_city(w.state(), A, home)
+                Evaluation::for_city(w.state(), home)
                     .sum_i32(TargetKind::City, Channel::GrowthPercent),
             )
         };

@@ -58,7 +58,7 @@ fn nusantara_pairs_shallow_tiles_including_lakes_and_boosts_coastal_centers_and_
             w.set_terrain(plot(5), Terrain::Coast, false);
             home
         });
-        let mut ctx = Evaluation::for_city(sim.state(), A, city);
+        let mut ctx = Evaluation::for_city(sim.state(), city);
         let center = sim.state().board().district(plot(3)).unwrap();
         assert_eq!(
             economy::district_output(sim.state(), center).unwrap().faith,

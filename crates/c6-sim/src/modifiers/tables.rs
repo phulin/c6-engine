@@ -49,7 +49,7 @@ impl Effects {
             *slot = None;
             return;
         };
-        let city = Evaluation::for_city(s, c.owner, id);
+        let city = Evaluation::for_city(s, id);
         let mut plot = Evaluation::for_player(s, c.owner);
         plot.plot = Some(c.plot);
         *slot = Some(Arc::new([
@@ -60,7 +60,7 @@ impl Effects {
     pub(crate) fn refresh_unit(&mut self, s: &GameState, id: UnitId) {
         self.units.resize(s.units().slot_count(), None);
         self.units[id.index()] = s.units().get(id).map(|u| {
-            let ctx = Evaluation::for_unit(s, u, u.plot);
+            let ctx = Evaluation::for_unit(s, u.id);
             let mut effects = UnitEffects {
                 unit: Table::build(ctx, TargetKind::Unit),
                 combat: Table::build(ctx, TargetKind::Combat),
@@ -91,7 +91,7 @@ impl Effects {
 
     pub(crate) fn grant_promotion(&mut self, s: &GameState, id: UnitId, index: usize) {
         let u = s.units().get(id).unwrap();
-        let ctx = Evaluation::for_unit(s, u, u.plot);
+        let ctx = Evaluation::for_unit(s, u.id);
         self.unit_mut(id).grant(&ctx, index);
     }
 }
@@ -369,12 +369,7 @@ impl<'a> Evaluation<'a> {
         use TargetKind::*;
         let p = self.player?;
         let s = self.state;
-        // An evaluation can supply hypothetical technology, ownership, or
-        // production data. Only canonical holders have reusable totals.
-        if !std::ptr::eq(s.players().get(p.id)?, p)
-            || self.prior_city_state_bonus.is_some()
-            || self.target.is_some()
-        {
+        if self.prior_city_state_bonus.is_some() || self.target.is_some() {
             return None;
         }
         let effects = &s.derived().effects;
@@ -383,7 +378,7 @@ impl<'a> Evaluation<'a> {
             Player if self.city.is_none() && self.unit.is_none() => Some(&player[0]),
             City if self.unit.is_none() => {
                 let city = self.city?;
-                if p.id != city.owner || !std::ptr::eq(s.cities().get(city.id)?, city) {
+                if p.id != city.owner {
                     return None;
                 }
                 Some(&effects.cities.get(city.id.index())?.as_ref()?[0])

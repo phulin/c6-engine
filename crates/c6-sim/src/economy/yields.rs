@@ -422,7 +422,7 @@ pub fn city_housing(state: &GameState, city_id: CityId) -> i32 {
         }
     }
     // Declarative modifiers (governments, policies, wonders).
-    let ctx = Evaluation::for_city(state, city.owner, city_id);
+    let ctx = Evaluation::for_city(state, city_id);
     hundredths += ctx.sum_i32(TargetKind::City, Channel::Housing) * 100;
 
     hundredths.max(0) / 100
@@ -655,7 +655,7 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
         if let Some(d) = state.districts().get(did)
             && d.completed
         {
-            let mut ctx = Evaluation::for_city(state, city.owner, city_id);
+            let mut ctx = Evaluation::for_city(state, city_id);
             ctx.plot = Some(d.plot);
             let (raw, adj) = if d.pillaged {
                 (Yields::ZERO, Yields::ZERO)
@@ -704,7 +704,7 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
     }
 
     // Unified declarative flat city yield modifiers (e.g. Urban Planning +1P, God King, Autocracy).
-    let ctx = Evaluation::for_city(state, city.owner, city_id);
+    let ctx = Evaluation::for_city(state, city_id);
     y += ctx.sum_yields(TargetKind::City, Channel::YieldFlat);
     if specialties > 0 {
         y.faith += 100 * specialties * ctx.sum_i32(TargetKind::City, Channel::FaithPerDistrict);
@@ -720,7 +720,7 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
 
 pub(super) fn food_surplus(s: &GameState, c: &crate::state::City, workers: &[PlotId]) -> i64 {
     let part = parts(s, c);
-    let ctx = Evaluation::for_city(s, c.owner, c.id);
+    let ctx = Evaluation::for_city(s, c.id);
     let (envoys, kilwa, _) =
         s.derived().envoys[c.owner.index()].yields(s, c, c.active_order().map(|o| o.item));
     let food = part.fixed.food
@@ -741,7 +741,7 @@ fn finish(
     item: Option<crate::state::ProductionItem>,
 ) -> OpeningYields {
     let city_id = city.id;
-    let ctx = Evaluation::for_city(state, city.owner, city_id);
+    let ctx = Evaluation::for_city(state, city_id);
     let routes = state.derived().trade.total(city.id);
     let mut y = parts.fixed + state.derived().regional[city_id.index()] + parts.worked;
     let ethiopia = state

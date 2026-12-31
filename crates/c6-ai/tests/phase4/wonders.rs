@@ -128,9 +128,9 @@ fn jebel_barkal_desert_hills_grant_six_iron_once_per_turn_and_faith_to_owned_cen
             assert_eq!(economy::can_produce(w.state(), city, item).is_ok(), legal);
         }
         economy::complete_item(w, city, item);
-        for (owner, c, faith) in [(A, city, 400), (A, near, 400), (A, far, 0), (B, enemy, 0)] {
+        for (c, faith) in [(city, 400), (near, 400), (far, 0), (enemy, 0)] {
             assert_eq!(
-                Evaluation::for_city(w.state(), owner, c)
+                Evaluation::for_city(w.state(), c)
                     .sum_yields(TargetKind::City, Channel::YieldFlat)
                     .faith,
                 faith
@@ -257,7 +257,7 @@ fn huey_lake_yields_move_on_capture_but_the_construction_grant_expires() {
 }
 
 fn local_percent(s: &GameState, city: CityId) -> c6_core::Yields {
-    Evaluation::for_city(s, A, city).sum_yields(TargetKind::City, Channel::LocalYieldPercent)
+    Evaluation::for_city(s, city).sum_yields(TargetKind::City, Channel::LocalYieldPercent)
 }
 
 #[test]

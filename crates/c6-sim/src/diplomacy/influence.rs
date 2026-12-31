@@ -278,7 +278,7 @@ fn retract_rates(w: &mut WorldMut<'_>, owner: PlayerId, kind: CityState) {
             }
             CityState::Mitla => {
                 let s = w.state();
-                let ctx = crate::modifiers::Evaluation::for_city(s, owner, id);
+                let ctx = crate::modifiers::Evaluation::for_city(s, id);
                 if ctx.matches(&Predicate::HasDistrict(c6_core::DistrictKind::Campus))
                     || s.players()
                         .get(owner)

@@ -779,8 +779,8 @@ fn limes_counts_both_tsikhe_bindings_and_finest_hour_tests_the_battle_and_unit_s
         w.set_leader(A, Some(Leader::Tamar));
         let city = found(w, A, 4);
         let walls = |w: &WorldMut<'_>| {
-            let mut ctx = Evaluation::for_city(w.state(), A, city);
-            ctx.production = Some(ProductionItem::Building(BuildingKind::Tsikhe));
+            let ctx = Evaluation::for_city(w.state(), city)
+                .producing(ProductionItem::Building(BuildingKind::Tsikhe));
             ctx.sum_i32(TargetKind::City, Channel::BuildingProductionPercent)
         };
         let base = walls(w);

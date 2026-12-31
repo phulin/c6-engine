@@ -27,8 +27,7 @@ fn plaza_titles_are_permanent_and_alternative_prerequisites_must_operate() {
         };
         let titles = |w: &WorldMut<'_>| w.state().players().get(A).unwrap().governor_titles;
         let loyalty = |w: &WorldMut<'_>| {
-            Evaluation::for_city(w.state(), A, city)
-                .sum_i32(TargetKind::City, Channel::LoyaltyPerTurn)
+            Evaluation::for_city(w.state(), city).sum_i32(TargetKind::City, Channel::LoyaltyPerTurn)
         };
         let base = loyalty(w);
         let prior = titles(w);
@@ -81,7 +80,7 @@ fn audience_chamber_tracks_established_governors_in_other_cities() {
             (
                 economy::city_housing(w.state(), city),
                 economy::city_net_amenities(w.state(), city),
-                Evaluation::for_city(w.state(), A, city)
+                Evaluation::for_city(w.state(), city)
                     .sum_i32(TargetKind::City, Channel::LoyaltyPerTurn),
             )
         };
@@ -191,7 +190,7 @@ fn warlords_throne_uses_the_latest_occupation_inclusive_through_five_turns() {
         Some(8)
     );
     let bonus = |w: &WorldMut<'_>| {
-        Evaluation::for_city(w.state(), A, city)
+        Evaluation::for_city(w.state(), city)
             .sum_yields(TargetKind::City, Channel::LocalYieldPercent)
             .production
     };

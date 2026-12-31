@@ -316,7 +316,7 @@ fn spanish_overseas_cities_get_builders_production_and_inquisitor_bonuses() {
                 .count(),
             1
         );
-        let mut eval = Evaluation::for_city(s, A, city);
+        let mut eval = Evaluation::for_city(s, city);
         eval.target = Some(UnitKind::Inquisitor);
         assert_eq!(eval.sum_i32(TargetKind::Player, Channel::SpreadCharges), 1);
         assert_eq!(

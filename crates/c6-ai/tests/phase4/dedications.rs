@@ -432,7 +432,7 @@ fn overseas_settlements_naval_and_embarked_units_use_exploration_bonuses() {
         for (city, population, loyalty) in [(home, 1, 0), (foreign, 4, 2)] {
             assert_eq!(w.state().cities().get(city).unwrap().population, population);
             assert_eq!(
-                c6_sim::modifiers::Evaluation::for_city(w.state(), A, city).sum_i32(
+                c6_sim::modifiers::Evaluation::for_city(w.state(), city).sum_i32(
                     c6_rules::TargetKind::City,
                     c6_rules::Channel::LoyaltyPerTurn
                 ),
@@ -558,7 +558,7 @@ fn industrial_bonuses_mirror_science_and_distinguish_combat_units() {
         dedicate(w, Age::Heroic, &[HeartbeatOfSteam, ToArms]);
         let after = economy::city_yields(w.state(), city);
         assert_eq!(after.production - before.production, 100);
-        let mut ctx = c6_sim::modifiers::Evaluation::for_city(w.state(), A, city);
+        let mut ctx = c6_sim::modifiers::Evaluation::for_city(w.state(), city);
         for (kind, pct) in [(UnitKind::Warrior, 15), (UnitKind::Builder, 0)] {
             ctx.target = Some(kind);
             assert_eq!(
@@ -583,7 +583,7 @@ fn industrial_bonuses_mirror_science_and_distinguish_combat_units() {
                     fraction: 0,
                 },
             );
-            let pct = c6_sim::modifiers::Evaluation::for_city(w.state(), A, city).sum_i32(
+            let pct = c6_sim::modifiers::Evaluation::for_city(w.state(), city).sum_i32(
                 c6_rules::TargetKind::City,
                 c6_rules::Channel::WonderProductionPercent,
             );

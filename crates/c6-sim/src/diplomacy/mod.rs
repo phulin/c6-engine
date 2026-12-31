@@ -337,7 +337,7 @@ fn favor_income(world: &mut WorldMut<'_>, actor: PlayerId) {
         + p.cities
             .iter()
             .map(|&city| {
-                crate::modifiers::Evaluation::for_city(state, actor, city).sum_i32(
+                crate::modifiers::Evaluation::for_city(state, city).sum_i32(
                     c6_rules::TargetKind::City,
                     c6_rules::Channel::DiplomaticFavor,
                 )

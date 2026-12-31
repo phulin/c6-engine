@@ -225,8 +225,8 @@ fn saladin_discount_follows_his_faith_abroad_but_the_yield_percent_stays_home() 
     sim.execute(A, buy(home, "pagoda")).unwrap();
     let mut sim = crate::pacts::reload(&sim, B, 3);
     sim.execute(B, buy(foreign, "pagoda")).unwrap();
-    for (actor, city, n) in [(A, home, 10), (B, foreign, 0)] {
-        let ctx = Evaluation::for_city(sim.state(), actor, city);
+    for (city, n) in [(home, 10), (foreign, 0)] {
+        let ctx = Evaluation::for_city(sim.state(), city);
         let y = ctx.sum_yields(TargetKind::City, Channel::LocalYieldPercent);
         assert_eq!((y.faith, y.science, y.culture), (n, n, n));
         assert_eq!(ctx.sum_i32(TargetKind::City, Channel::DiplomaticFavor), 1);

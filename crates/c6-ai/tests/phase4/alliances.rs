@@ -199,7 +199,7 @@ fn alliance_military_production_requires_a_major_war_and_promotions_require_leve
     scenario(&[PlayerKind::Major; 3], |w| {
         let (a, _) = pair(w, Alliance::Military, 320);
         let bonus = |w: &WorldMut<'_>, kind| {
-            let mut ctx = Evaluation::for_city(w.state(), A, a);
+            let mut ctx = Evaluation::for_city(w.state(), a);
             ctx.target = Some(kind);
             ctx.sum_i32(TargetKind::City, Channel::UnitProductionPercent)
         };
@@ -254,12 +254,12 @@ fn alliance_cultural_points_require_an_outgoing_route_and_poundmaker_shares_sigh
         let (a, b) = pair(w, Alliance::Cultural, 320);
         w.set_leader(B, Some(Leader::Poundmaker));
         route(w, a, b);
-        let bonus = |actor, city| {
-            Evaluation::for_city(w.state(), actor, city)
+        let bonus = |city| {
+            Evaluation::for_city(w.state(), city)
                 .sum_i32(TargetKind::Player, Channel::GreatPersonPointsFlat)
         };
-        assert_eq!(bonus(A, a), 1);
-        assert_eq!(bonus(B, b), 0);
+        assert_eq!(bonus(a), 1);
+        assert_eq!(bonus(b), 0);
     });
     assert!(
         PlayerView::from_simulator(&sim, A)

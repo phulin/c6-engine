@@ -204,7 +204,7 @@ fn pressure_for_owner(
             if state.board().geometry().distance(city.plot, source.plot) > LOYALTY_RADIUS + 1 {
                 continue;
             }
-            let mut ctx = Evaluation::for_city(state, id, site);
+            let mut ctx = Evaluation::for_city_as(state, id, site);
             ctx.plot = Some(city.plot);
             apply(ONE * ctx.sum_i32(TargetKind::Plot, Channel::LoyaltyPerTurn));
         }
@@ -316,7 +316,7 @@ fn local(state: &GameState, city: &City, opening: economy::OpeningYields) -> i32
     let Some(p) = state.players().get(owner) else {
         return 0;
     };
-    let mut ctx = Evaluation::for_city(state, owner, city.id);
+    let mut ctx = Evaluation::for_city(state, city.id);
     ctx.plot = Some(city.plot);
     let preslav = if state.has_city_state_bonus(owner, c6_rules::CityState::Preslav) {
         2 * economy::military_tiers(state, city)
@@ -367,8 +367,7 @@ fn local(state: &GameState, city: &City, opening: economy::OpeningYields) -> i32
         points += 8 + ctx.sum_i32(TargetKind::City, Channel::MartialLawLoyalty);
     }
     if let Some(garrison) = arrival.or(defender) {
-        let mut ctx = ctx;
-        ctx.unit = Some(garrison);
+        let ctx = ctx.with_unit(garrison.id);
         points += ctx.sum_i32(TargetKind::City, Channel::GarrisonLoyalty);
     }
     if p.kind == PlayerKind::FreeCities {
@@ -458,7 +457,7 @@ pub(crate) fn accumulate(c: &mut City, id: PlayerId, n: i64) {
 }
 
 fn loyalty_floor(state: &GameState, city: &City) -> i32 {
-    Evaluation::for_city(state, city.owner, city.id)
+    Evaluation::for_city(state, city.id)
         .sum_i32(TargetKind::City, Channel::LoyaltyFloor)
         .clamp(0, 100)
 }

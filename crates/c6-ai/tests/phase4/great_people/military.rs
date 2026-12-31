@@ -51,7 +51,7 @@ fn bonus(sim: &Simulator, id: UnitId, ch: Channel) -> i32 {
 }
 
 fn production(sim: &Simulator, city: CityId, k: UnitKind) -> i32 {
-    let mut ctx = Evaluation::for_city(sim.state(), A, city);
+    let mut ctx = Evaluation::for_city(sim.state(), city);
     ctx.target = Some(k);
     ctx.sum_i32(TargetKind::City, Channel::UnitProductionPercent)
 }

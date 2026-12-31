@@ -1,20 +1,20 @@
 use super::*;
 #[derive(Clone, Copy)]
 pub struct Evaluation<'a> {
-    pub(crate) state: &'a GameState,
-    pub player: Option<&'a crate::state::Player>,
-    pub city: Option<&'a crate::state::City>,
-    pub unit: Option<&'a crate::state::Unit>,
+    pub(super) state: &'a GameState,
+    pub(super) player: Option<&'a crate::state::Player>,
+    pub(super) city: Option<&'a crate::state::City>,
+    pub(super) unit: Option<&'a crate::state::Unit>,
     pub plot: Option<PlotId>,
-    pub foreign_player: Option<&'a crate::state::Player>,
+    pub(super) foreign_player: Option<&'a crate::state::Player>,
     pub combat: Option<CombatEvalFacts<'a>>,
     pub great_person: Option<c6_rules::GreatPersonClass>,
     pub work: Option<c6_rules::WorkKind>,
     pub adjacency: i32,
     /// Forecasts can replace the current queue item.
-    pub production: Option<crate::state::ProductionItem>,
+    pub(super) production: Option<crate::state::ProductionItem>,
     pub target: Option<c6_core::UnitKind>,
-    pub observer: Option<&'a crate::state::Player>,
+    pub(super) observer: Option<&'a crate::state::Player>,
     pub prior_city_state_bonus: Option<(c6_rules::CityState, bool)>,
     pub friendly: Option<bool>,
     pub(crate) movement: Option<MovementSite>,
@@ -42,30 +42,74 @@ impl<'a> Evaluation<'a> {
             ground: None,
         }
     }
-    pub fn for_city(state: &'a GameState, id: PlayerId, city: CityId) -> Self {
+    pub fn for_city(state: &'a GameState, id: CityId) -> Self {
+        let city = state.cities().get(id);
         Self {
-            city: state.cities().get(city),
-            ..Self::for_player(state, id)
+            city,
+            ..Self::for_player(state, city.map_or(PlayerId::NONE, |c| c.owner))
         }
     }
-    pub fn for_unit(state: &'a GameState, unit: &'a crate::state::Unit, plot: PlotId) -> Self {
+
+    /// A governor or visiting worker can act in a city owned by someone else.
+    pub fn for_city_as(state: &'a GameState, actor: PlayerId, id: CityId) -> Self {
+        Self {
+            city: state.cities().get(id),
+            ..Self::for_player(state, actor)
+        }
+    }
+
+    pub fn for_unit(state: &'a GameState, id: c6_core::UnitId) -> Self {
+        let Some(unit) = state.units().get(id) else {
+            return Self::for_player(state, PlayerId::NONE);
+        };
+        Self::for_projected_unit(state, unit, unit.plot)
+    }
+
+    pub(crate) fn for_projected_unit(
+        state: &'a GameState,
+        unit: &'a crate::state::Unit,
+        plot: PlotId,
+    ) -> Self {
         Self {
             unit: Some(unit),
             plot: Some(plot),
             ..Self::for_player(state, unit.owner)
         }
     }
-    pub(crate) fn for_trade(
-        state: &'a GameState,
-        origin: &'a crate::state::City,
-        partner: PlayerId,
-    ) -> Self {
-        Self {
-            city: Some(origin),
-            foreign_player: state.players().get(partner),
-            friendly: Some(origin.owner == partner),
-            ..Self::for_player(state, origin.owner)
-        }
+
+    pub(crate) fn with_unit(mut self, id: c6_core::UnitId) -> Self {
+        self.unit = self.state.units().get(id);
+        self
+    }
+
+    pub(crate) fn against(mut self, other: Option<PlayerId>) -> Self {
+        self.foreign_player = other.and_then(|id| self.state.players().get(id));
+        self
+    }
+
+    pub(crate) fn observed_by(mut self, observer: Option<PlayerId>) -> Self {
+        self.observer = observer.and_then(|id| self.state.players().get(id));
+        self
+    }
+
+    pub fn producing(mut self, item: crate::state::ProductionItem) -> Self {
+        self.production = Some(item);
+        self.target = item.unit();
+        self
+    }
+
+    pub(crate) fn city(&self) -> Option<&'a crate::state::City> {
+        self.city
+    }
+
+    pub(crate) fn state(&self) -> &'a GameState {
+        self.state
+    }
+
+    pub(crate) fn for_trade(state: &'a GameState, origin: CityId, partner: PlayerId) -> Self {
+        let mut ctx = Self::for_city(state, origin).against(Some(partner));
+        ctx.friendly = Some(ctx.owner() == partner);
+        ctx
     }
     pub fn owner(&self) -> PlayerId {
         self.player.map_or(PlayerId::NONE, |p| p.id)
@@ -273,7 +317,7 @@ mod tests {
         let peer = w.spawn_unit(*w.unit(id));
         let read = |s: &GameState, id: UnitId| {
             let u = s.units().get(id).unwrap();
-            let ctx = Evaluation::for_unit(s, u, u.plot);
+            let ctx = Evaluation::for_unit(s, u.id);
             let combat = |attacking| {
                 let mut fight = ctx;
                 fight.combat = Some(CombatEvalFacts {
@@ -333,7 +377,7 @@ mod tests {
         w.replace_unit_kind(id, UnitKind::Warrior);
         let read = |s: &GameState| {
             let u = s.units().get(id).unwrap();
-            let ctx = Evaluation::for_unit(s, u, u.plot);
+            let ctx = Evaluation::for_unit(s, u.id);
             let stat = |c| ctx.sum_i32(TargetKind::Unit, c);
             (
                 [
@@ -438,8 +482,8 @@ mod tests {
             let s = w.state();
             for ctx in [
                 Evaluation::for_player(s, owner),
-                Evaluation::for_city(s, owner, city),
-                Evaluation::for_unit(s, s.units().get(uid).unwrap(), plot),
+                Evaluation::for_city(s, city),
+                Evaluation::for_unit(s, uid),
             ] {
                 if ctx.city.is_some() {
                     let mut order = ctx;

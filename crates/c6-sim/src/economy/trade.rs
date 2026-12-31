@@ -120,7 +120,7 @@ pub fn trade_capacity(state: &GameState, actor: PlayerId) -> usize {
         let Some(c) = state.cities().get(cid) else {
             continue;
         };
-        cap += crate::modifiers::Evaluation::for_city(state, actor, cid)
+        cap += crate::modifiers::Evaluation::for_city(state, cid)
             .sum_i32(c6_rules::TargetKind::City, c6_rules::Channel::TradeCapacity)
             .max(0) as usize;
         // XP2 CityHasBuilding only reads BuildingType. Its test requires

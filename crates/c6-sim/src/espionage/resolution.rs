@@ -205,7 +205,7 @@ pub(super) fn threshold(
         - bonus(state, actor, Channel::SpyOffense)
         - home_bonus(rules, state.players().get(actor).unwrap(), true)
         + bonus(state, city.owner, Channel::SpyDefense)
-        + crate::modifiers::Evaluation::for_city(state, city.owner, city.id)
+        + crate::modifiers::Evaluation::for_city(state, city.id)
             .sum_i32(c6_rules::TargetKind::City, Channel::SpyDefense)
         + home_bonus(rules, defender, false)
 }

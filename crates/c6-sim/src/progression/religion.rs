@@ -378,7 +378,7 @@ pub fn founding_site(
             && rules.district(d.kind).role == c6_rules::DistrictRole::HolySite
     });
     let wonder = state.board().wonder(u.plot).is_some_and(|kind| {
-        let ctx = Evaluation::for_city(state, actor, city_id);
+        let ctx = Evaluation::for_city(state, city_id);
         rules
             .modifiers
             .flags(p.leader, c6_rules::RuleFlag::ProphetSite)

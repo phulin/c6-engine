@@ -52,7 +52,7 @@ pub(super) fn split_output(
     let auto = crate::modifiers::Evaluation::for_player(state, city.owner)
         .has_flag(c6_rules::RuleFlag::AutomaticTheme);
     let bonus = |channel| {
-        crate::modifiers::Evaluation::for_city(state, city.owner, city.id)
+        crate::modifiers::Evaluation::for_city(state, city.id)
             .sum_i32(c6_rules::TargetKind::City, channel)
     };
     output_with_theme(
@@ -66,7 +66,7 @@ pub(super) fn split_output(
         |venue| auto && auto_eligible(rules, city, venue),
         |work| {
             let kind = work.kind;
-            let mut ctx = crate::modifiers::Evaluation::for_city(state, city.owner, city.id);
+            let mut ctx = crate::modifiers::Evaluation::for_city(state, city.id);
             ctx.work = Some(kind);
             let extra = ctx.sum_i32(
                 c6_rules::TargetKind::City,

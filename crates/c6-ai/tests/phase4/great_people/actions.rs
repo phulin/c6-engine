@@ -388,7 +388,7 @@ fn sagan_requires_current_space_project_and_kwolek_installs_city_modifier() {
     let (mut sim, city, unit) = setup("stephanie_kwolek", Some(DistrictRole::Spaceport), |_, _| {});
     activate(&mut sim, unit);
     assert_eq!(
-        modifiers::Evaluation::for_city(sim.state(), A, city)
+        modifiers::Evaluation::for_city(sim.state(), city)
             .sum_i32(c6_rules::TargetKind::City, Channel::SpaceProductionPercent),
         100
     );

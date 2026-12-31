@@ -46,7 +46,7 @@ pub(super) fn districts(
     records: &mut Records,
 ) -> (i32, Option<(c6_rules::Era, i32)>) {
     let r = s.rules();
-    let ctx = Evaluation::for_city(s, city.owner, city.id);
+    let ctx = Evaluation::for_city(s, city.id);
     let mut total = 0;
     let mut changes = Vec::<(PlotId, i32)>::new();
     let mut coastal_bonus = 0;

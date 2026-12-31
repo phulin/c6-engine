@@ -25,8 +25,7 @@ pub fn sources(s: &GameState, observer: PlayerId, target: PlayerId) -> Visibilit
     {
         return active;
     }
-    let mut ctx = Evaluation::for_player(s, observer);
-    ctx.foreign_player = s.players().get(target);
+    let ctx = Evaluation::for_player(s, observer).against(Some(target));
     for m in ctx.matching(TargetKind::Player, Channel::DiplomaticVisibility) {
         active.insert(match m.def.predicate {
             Predicate::HasTech(_) => Source::Printing,

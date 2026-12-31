@@ -127,10 +127,10 @@ pub(crate) fn grant_at_origin(
         ),
     };
     let extra_charges = if def.flags.can_improve {
-        let ctx = Evaluation::for_city(world.state(), owner, city_id);
+        let ctx = Evaluation::for_city(world.state(), city_id);
         super::trained_builder_bonus(&ctx).max(0) as u8
     } else if def.flags.engineer {
-        let mut ctx = Evaluation::for_city(world.state(), owner, city_id);
+        let mut ctx = Evaluation::for_city(world.state(), city_id);
         ctx.target = Some(kind);
         ctx.sum_i32(TargetKind::City, Channel::BuilderCharges)
             .max(0) as u8
@@ -328,7 +328,7 @@ fn spread_bonus(s: &GameState, city: &crate::state::City, def: &c6_rules::UnitDe
     if !def.flags.can_spread_religion && !def.flags.requires_inquisition {
         return 0;
     }
-    let mut ctx = Evaluation::for_city(s, city.owner, city.id);
+    let mut ctx = Evaluation::for_city(s, city.id);
     ctx.target = Some(def.kind);
     [TargetKind::Player, TargetKind::City]
         .into_iter()

@@ -237,7 +237,7 @@ impl PlayerView<'_> {
             .visible_site(p)
             .then(|| self.visible_owning_city(p))??;
         Some(
-            Evaluation::for_city(self.sim.state(), self.actor, city)
+            Evaluation::for_city_as(self.sim.state(), self.actor, city)
                 .sum_i32(
                     c6_rules::TargetKind::City,
                     c6_rules::Channel::ImprovementTourismPercent,

@@ -42,7 +42,7 @@ pub(crate) fn calculate_appeal(state: &GameState, plot: PlotId) -> i32 {
     let Some(city) = b.city_owner(plot).and_then(|id| state.cities().get(id)) else {
         return base;
     };
-    base + crate::modifiers::Evaluation::for_city(state, city.owner, city.id)
+    base + crate::modifiers::Evaluation::for_city(state, city.id)
         .sum_i32(c6_rules::TargetKind::City, c6_rules::Channel::Appeal)
 }
 
@@ -110,7 +110,7 @@ fn base_appeal(state: &GameState, plot: PlotId) -> i32 {
         if matches!(b.feature(n), Feature::Rainforest | Feature::Marsh)
             && let Some(city) = b.city_owner(n).and_then(|id| state.cities().get(id))
         {
-            let mut ctx = crate::modifiers::Evaluation::for_city(state, city.owner, city.id);
+            let mut ctx = crate::modifiers::Evaluation::for_city(state, city.id);
             ctx.plot = Some(n);
             total += ctx.sum_i32(c6_rules::TargetKind::City, c6_rules::Channel::FeatureAppeal);
         }

@@ -123,7 +123,7 @@ fn relocation_moves_palace_works_home_and_conquest_target_but_only_evicts_foreig
     assert!(!posts.contains(&old) && p.governor_assignments.contains(&new));
     assert_eq!(s.players().get(C).unwrap().original_capital, minor);
     let floor =
-        |city| Evaluation::for_city(s, A, city).sum_i32(TargetKind::City, Channel::LoyaltyFloor);
+        |city| Evaluation::for_city(s, city).sum_i32(TargetKind::City, Channel::LoyaltyFloor);
     assert_eq!((floor(old), floor(new)), (0, 100));
     assert!(economy::can_produce(s, new, item).is_err());
     assert!(economy::can_produce(s, third, item).is_ok());

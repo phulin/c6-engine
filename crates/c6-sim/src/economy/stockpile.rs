@@ -229,7 +229,7 @@ pub fn capacity(state: &GameState, player: &Player) -> i32 {
             .cities
             .iter()
             .map(|&id| {
-                Evaluation::for_city(state, player.id, id)
+                Evaluation::for_city(state, id)
                     .sum_i32(TargetKind::City, Channel::StockpileCapacity)
             })
             .sum::<i32>()
@@ -413,7 +413,7 @@ fn with_grants(state: &GameState, player: &Player, mut gains: [i32; 64]) -> [i32
         let mut improved = c6_core::BitMask64::EMPTY;
         for &city in &player.cities {
             improved.0 |= modifiers::improved_types(
-                &Evaluation::for_city(state, actor, city),
+                &Evaluation::for_city(state, city),
                 Some(ResourceClass::Strategic),
             )
             .0;
@@ -435,7 +435,7 @@ fn with_grants(state: &GameState, player: &Player, mut gains: [i32; 64]) -> [i32
         }
     }
     for &cid in &player.cities {
-        let ctx = Evaluation::for_city(state, actor, cid);
+        let ctx = Evaluation::for_city(state, cid);
         for m in ctx.matching(TargetKind::City, Channel::FreeResource) {
             if let c6_rules::ModifierOp::ResourceGrant(res, n) = m.def.op {
                 gains[res.index()] += n;
@@ -449,7 +449,6 @@ fn with_grants(state: &GameState, player: &Player, mut gains: [i32; 64]) -> [i32
 /// Direct grants contribute to stock without breaking dispatch ties.
 pub(super) fn extraction(state: &GameState, player: &Player) -> [i32; 64] {
     let rules = state.rules();
-    let actor = player.id;
     let b = state.board();
     let mut gains = [0i32; 64];
     for &cid in &player.cities {
@@ -458,7 +457,7 @@ pub(super) fn extraction(state: &GameState, player: &Player) -> [i32; 64] {
         };
         // Each extracting plot receives the city's entire accumulation
         // modifier, including Defense Logistics and strategic diversity.
-        let local = Evaluation::for_city(state, actor, cid)
+        let local = Evaluation::for_city(state, cid)
             .sum_i32(TargetKind::City, Channel::ResourceExtraction)
             .max(0);
         for &plot in &c.territory {
@@ -482,7 +481,7 @@ pub(super) fn extraction(state: &GameState, player: &Player) -> [i32; 64] {
                 || b.wonder(plot).is_some()
                 || b.wonder_site(plot).is_some_and(|site| site.city == cid)
             {
-                let mut ctx = Evaluation::for_city(state, actor, cid);
+                let mut ctx = Evaluation::for_city(state, cid);
                 ctx.plot = Some(plot);
                 let bonus = ctx.sum_i32(TargetKind::Plot, Channel::ResourceExtraction);
                 let rewards = player.competition_rewards;

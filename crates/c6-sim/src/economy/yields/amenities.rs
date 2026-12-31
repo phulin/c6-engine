@@ -188,7 +188,7 @@ pub(in crate::economy) fn amenities_before_token(
         }
     }
     result.regional = crate::economy::regional::amenities(state, city);
-    let mut ctx = Evaluation::for_city(state, city.owner, city_id);
+    let mut ctx = Evaluation::for_city(state, city_id);
     ctx.prior_city_state_bonus = prior;
     ctx.scalar_contributions(TargetKind::City, Channel::Amenities, |m, amount| {
         match (&m.def.op, m.source) {

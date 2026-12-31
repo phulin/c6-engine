@@ -114,16 +114,16 @@ fn zeus_grants_unique_army_in_modifier_order_and_transfers_only_production() {
         army.iter().map(|t| t.1).collect::<Vec<_>>(),
         [6, 4, 6, 4, 6, 6, 6].map(plot)
     );
-    let bonus = |s: &GameState, owner, city, kind| {
-        let mut ctx = Evaluation::for_city(s, owner, city);
+    let bonus = |s: &GameState, city, kind| {
+        let mut ctx = Evaluation::for_city(s, city);
         ctx.target = Some(kind);
         ctx.sum_i32(TargetKind::City, Channel::UnitProductionPercent)
     };
-    assert_eq!(bonus(w.state(), A, other, hoplite), 50);
-    assert_eq!(bonus(w.state(), A, other, UnitKind::Archer), 0);
+    assert_eq!(bonus(w.state(), other, hoplite), 50);
+    assert_eq!(bonus(w.state(), other, UnitKind::Archer), 0);
     w.transfer_city(city, B);
-    assert_eq!(bonus(w.state(), A, other, hoplite), 0);
-    assert_eq!(bonus(w.state(), B, rival, UnitKind::Spearman), 50);
+    assert_eq!(bonus(w.state(), other, hoplite), 0);
+    assert_eq!(bonus(w.state(), rival, UnitKind::Spearman), 50);
     assert_eq!(
         w.state()
             .units()

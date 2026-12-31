@@ -39,7 +39,7 @@ impl ForeignMarket {
             return None;
         }
         let (base, district_gold, minor_offer) = income::destination_terms(state, orig, dest);
-        let mut eval = crate::modifiers::Evaluation::for_city(state, orig.owner, orig.id);
+        let mut eval = crate::modifiers::Evaluation::for_city(state, orig.id);
         eval.plot = Some(dest.plot);
         Some(Self {
             actor: orig.owner,

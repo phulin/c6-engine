@@ -45,11 +45,11 @@ pub(super) fn at_event(
     let unique = def.unique;
     let mut y = Yields::ZERO;
     if let Some(city) = b.city_owner(plot) {
-        let mut ctx = Evaluation::for_city(state, owner, city);
+        let mut ctx = Evaluation::for_city_as(state, owner, city);
         ctx.plot = Some(plot);
         // GetPlayerYieldFrom indexes dynamic city bonuses by the queried
         // district, including an empty plot before construction begins.
-        ctx.production = Some(crate::state::ProductionItem::District {
+        ctx = ctx.producing(crate::state::ProductionItem::District {
             kind: district_kind,
             plot,
         });

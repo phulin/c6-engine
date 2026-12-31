@@ -271,8 +271,7 @@ pub(super) fn player_strength(
     // The Military Alliance effect adjusts the player's proposed strength.
     // Its versus-type requirement accepts only unit-on-unit proposals,
     // including religious combat, and excludes both locations and districts.
-    let mut ctx = Evaluation::for_player(s, owner);
-    ctx.foreign_player = opposing_unit.and_then(|u| s.players().get(u.owner));
+    let ctx = Evaluation::for_player(s, owner).against(opposing_unit.map(|u| u.owner));
     ctx.sum_i32(TargetKind::Player, Channel::CombatStrength)
 }
 
@@ -684,34 +683,29 @@ pub(super) fn observed_strength_q8(
             total += effects.hill_strength;
         }
     }
-    let eval_ctx = Evaluation {
-        foreign_player: opp_owner.and_then(|id| state.players().get(id)),
-        observer: viewer,
-        combat: Some(CombatEvalFacts {
-            attacking,
-            detached: unit.escort.is_some()
-                && def.domain == Domain::Sea
-                && projection.is_some_and(|p| {
-                    state.units().get(p.primary).is_some_and(|lead| {
-                        lead.id != unit.id
-                            && lead.plot != defender_plot
-                            && lead.escort == unit.escort
-                    }) && crate::movement::projected_mooring(state, p.viewer, defender_plot)
-                }),
-            // Proposed combats use the weapon, even when the final result
-            // is classified as air combat.
-            method: (role != StrengthRole::SupportComparison).then_some(method),
-            opponent: opp_def,
-            opponent_fortified: attacking && turns > 0,
-            opponent_is_barbarian: opp_owner
-                .is_some_and(|o| modifiers::is_barbarian_player(state, o)),
-            opponent_is_wounded: opp_unit.is_some_and(|u| u.hp < Unit::MAX_HP),
-            opponent_is_site: opp_is_site,
-            attacker_plot,
-            defender_plot,
-        }),
-        ..Evaluation::for_unit(state, unit, unit_plot)
-    };
+    let mut eval_ctx = Evaluation::for_projected_unit(state, unit, unit_plot)
+        .against(opp_owner)
+        .observed_by(viewer.map(|p| p.id));
+    eval_ctx.combat = Some(CombatEvalFacts {
+        attacking,
+        detached: unit.escort.is_some()
+            && def.domain == Domain::Sea
+            && projection.is_some_and(|p| {
+                state.units().get(p.primary).is_some_and(|lead| {
+                    lead.id != unit.id && lead.plot != defender_plot && lead.escort == unit.escort
+                }) && crate::movement::projected_mooring(state, p.viewer, defender_plot)
+            }),
+        // Proposed combats use the weapon, even when the final result
+        // is classified as air combat.
+        method: (role != StrengthRole::SupportComparison).then_some(method),
+        opponent: opp_def,
+        opponent_fortified: attacking && turns > 0,
+        opponent_is_barbarian: opp_owner.is_some_and(|o| modifiers::is_barbarian_player(state, o)),
+        opponent_is_wounded: opp_unit.is_some_and(|u| u.hp < Unit::MAX_HP),
+        opponent_is_site: opp_is_site,
+        attacker_plot,
+        defender_plot,
+    });
     total += eval_ctx.sum_i32(TargetKind::Combat, Channel::CombatStrength);
 
     // Unlevied units remain with their city-state. Levied units belong to
@@ -918,9 +912,7 @@ pub(crate) fn city_strike_strength(state: &GameState, city_id: CityId) -> i32 {
 }
 
 pub(super) fn strike_bonus(state: &GameState, city_id: CityId) -> i32 {
-    let city = state.cities().get(city_id).unwrap();
-    Evaluation::for_city(state, city.owner, city_id)
-        .sum_i32(TargetKind::City, Channel::RangedStrikeStrength)
+    Evaluation::for_city(state, city_id).sum_i32(TargetKind::City, Channel::RangedStrikeStrength)
 }
 
 /// Unit-only strength modifiers also apply in neutral combat comparisons.

@@ -221,7 +221,7 @@ fn opening_handicaps_scale_city_yields_and_combat_with_distinct_thresholds_and_o
             );
         }
         let s = w.state();
-        let bonus = Evaluation::for_city(w.state(), A, city)
+        let bonus = Evaluation::for_city(w.state(), city)
             .sum_yields(TargetKind::City, Channel::LocalYieldPercent);
         assert_eq!(
             bonus,

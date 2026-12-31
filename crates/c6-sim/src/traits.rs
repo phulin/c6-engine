@@ -258,18 +258,18 @@ fn apply(w: &mut WorldMut<'_>, owner: PlayerId, event: Event) {
         use Event::*;
         match event {
             NewContinent(id, _) | Conquered(id) | Acquired(id) | Found(id, _) => {
-                ctx.city = s.cities().get(id)
+                ctx = Evaluation::for_city_as(s, owner, id)
             }
             Route(from, to) => {
-                ctx.city = s.cities().get(from);
+                ctx = Evaluation::for_city_as(s, owner, from);
                 ctx.plot = s.cities().get(to).map(|c| c.plot);
             }
             District(id, _, plot) => {
-                ctx.city = s.cities().get(id);
+                ctx = Evaluation::for_city_as(s, owner, id);
                 ctx.plot = Some(plot);
             }
             TraderMoved(id, plot) | Kill(id, _, _, plot) | Camp(Some(id), plot) => {
-                ctx.unit = s.units().get(id);
+                ctx = ctx.with_unit(id);
                 ctx.plot = Some(plot);
             }
             Camp(None, plot) => ctx.plot = Some(plot),

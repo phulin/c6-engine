@@ -15,7 +15,7 @@ use c6_rules::{
 pub(super) fn policy_percent(mut ctx: Evaluation, role: DistrictRole, raw: Yields) -> i32 {
     ctx.adjacency = adjacency_value(role, raw);
     let erased = ctx
-        .city
+        .city()
         .and_then(|c| c.erased_building_percent.iter().find(|(k, _)| *k == role))
         .map_or(0, |&(_, n)| n);
     ctx.sum_i32(City, BuildingYieldPercent) - erased
@@ -123,7 +123,7 @@ pub(super) fn intrinsic(s: &GameState, city: &crate::state::City, b: &BuildingDe
 // ApplyYieldModifiers includes power and regular building changes before
 // percentages. The normal city modifier pass already credits these once.
 fn base(s: &GameState, ctx: &Evaluation, b: &BuildingDef, powered: Option<bool>) -> Yields {
-    let mut base = ctx.city.map_or(b.yields, |city| intrinsic(s, city, b));
+    let mut base = ctx.city().map_or(b.yields, |city| intrinsic(s, city, b));
     for m in &b.modifiers {
         if m.channel == YieldFlat
             && m.target == City
@@ -189,7 +189,7 @@ fn project_building(
     let r = s.rules();
     let c = s.cities().get(id)?;
     let b = r.buildings.get(kind.index())?;
-    let mut ctx = Evaluation::for_city(s, c.owner, id);
+    let mut ctx = Evaluation::for_city(s, id);
     let flat = |channel, ctx: &Evaluation| ctx.sum_i32(City, channel);
     let local = ctx.sum_yields(City, LocalYieldPercent);
     let pct = flat(YieldPercent, &ctx) + happiness;

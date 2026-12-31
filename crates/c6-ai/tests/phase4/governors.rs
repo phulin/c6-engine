@@ -49,7 +49,7 @@ fn pingala_counts_every_citizen_and_doubles_local_scientist_points_after_establi
     });
     let mut state = sim.snapshot();
     let flat =
-        |s: &GameState, id| Evaluation::for_city(s, A, id).sum_yields(TargetKind::City, YieldFlat);
+        |s: &GameState, id| Evaluation::for_city(s, id).sum_yields(TargetKind::City, YieldFlat);
     let before = flat(&state, city);
     let before_other = economy::city_yields(&state, other);
     let mut context = c6_sim::SimRuntime::setup();
@@ -64,7 +64,7 @@ fn pingala_counts_every_citizen_and_doubles_local_scientist_points_after_establi
         (400, 400)
     );
     assert_eq!(before_other, economy::city_yields(w.state(), other));
-    let mut ctx = Evaluation::for_city(w.state(), A, city);
+    let mut ctx = Evaluation::for_city(w.state(), city);
     let pct = ctx.sum_yields(TargetKind::City, LocalYieldPercent);
     assert_eq!((pct.science, pct.culture), (15, 15));
     assert_eq!(ctx.sum_i32(TargetKind::City, SpaceProductionPercent), 30);
@@ -130,7 +130,7 @@ fn magnus_bonuses_follow_the_destination_and_truncate_chops_before_the_local_bon
     assert_eq!(bonus(city, home), 0);
     assert_eq!(bonus(rival, city), 0);
     assert_eq!(
-        Evaluation::for_city(&state, A, city).sum_i32(TargetKind::City, GrowthPercent),
+        Evaluation::for_city(&state, city).sum_i32(TargetKind::City, GrowthPercent),
         20
     );
     for (id, action) in [(builder, RemoveFeature), (farmer, HarvestResource)] {
@@ -169,7 +169,7 @@ fn liang_adds_a_builder_charge_only_in_her_established_city() {
                 rules.unit(UnitKind::Builder).charges + u8::from(id == city)
             );
             assert_eq!(
-                Evaluation::for_city(w.state(), A, id)
+                Evaluation::for_city(w.state(), id)
                     .sum_i32(TargetKind::City, DistrictProductionPercent),
                 if id == city { 20 } else { 0 }
             );
@@ -184,13 +184,13 @@ fn reyna_and_amani_bonuses_stay_in_their_own_city() {
         let other = found(w, A, 10);
         found(w, B, 17);
         w.set_city_population(city, 5);
-        let base = Evaluation::for_city(w.state(), A, city).sum_yields(TargetKind::City, YieldFlat);
+        let base = Evaluation::for_city(w.state(), city).sum_yields(TargetKind::City, YieldFlat);
         establish(w, city, G::Reyna, &[P::Harbormaster, P::TaxCollector], 5);
         establish(w, other, G::Amani, &[P::Emissary, P::LocalInformants], 5);
-        let y = Evaluation::for_city(w.state(), A, city).sum_yields(TargetKind::City, YieldFlat);
+        let y = Evaluation::for_city(w.state(), city).sum_yields(TargetKind::City, YieldFlat);
         assert_eq!(y.gold - base.gold, 1000);
         let value =
-            |id, channel| Evaluation::for_city(w.state(), A, id).sum_i32(TargetKind::City, channel);
+            |id, channel| Evaluation::for_city(w.state(), id).sum_i32(TargetKind::City, channel);
         assert_eq!((value(city, SpyDefense), value(other, SpyDefense)), (0, 3));
         assert_eq!(
             (
@@ -235,7 +235,7 @@ fn victor_strength_and_arms_race_apply_to_his_city_and_weapon_projects() {
                 fraction: 0,
             },
         );
-        let bonus = Evaluation::for_city(w.state(), A, city)
+        let bonus = Evaluation::for_city(w.state(), city)
             .sum_i32(TargetKind::City, ProjectProductionPercent);
         assert_eq!(bonus, if p.weapon.is_some() { 30 } else { 0 });
     }
@@ -268,7 +268,7 @@ fn harbormaster_doubles_gold_adjacency_only_for_commercial_hubs_and_harbors() {
         let after = economy::city_yields(w.state(), city);
         assert!(after.gold > before.gold);
         for (x, bonus) in [(1, 100), (3, 100), (4, 0)] {
-            let mut ctx = Evaluation::for_city(w.state(), A, city);
+            let mut ctx = Evaluation::for_city(w.state(), city);
             ctx.plot = Some(plot(x));
             assert_eq!(
                 ctx.sum_i32(TargetKind::City, DistrictAdjacencyPercent),

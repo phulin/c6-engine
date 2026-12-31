@@ -35,7 +35,7 @@ pub(super) fn district(w: &mut WorldMut<'_>, city: CityId, plot: PlotId) {
         .district(plot)
         .and_then(|id| s.districts().get(id))
         .map(|d| r.district(d.kind).role);
-    let mut ctx = Evaluation::for_city(s, c.owner, city);
+    let mut ctx = Evaluation::for_city(s, city);
     ctx.plot = Some(plot);
     let capture = s
         .congress()
@@ -61,7 +61,7 @@ fn annex(w: &mut WorldMut<'_>, city: CityId, plot: PlotId, capture: bool) {
     };
     let owner = c.owner;
     let center = c.plot;
-    let mut ctx = Evaluation::for_city(w.state(), owner, city);
+    let mut ctx = Evaluation::for_city(w.state(), city);
     ctx.plot = Some(plot);
     let converts = ctx.has_flag(RuleFlag::CultureBombConversion);
     for p in w

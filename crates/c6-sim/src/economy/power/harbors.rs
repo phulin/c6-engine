@@ -15,10 +15,7 @@ pub(crate) fn building_power(w: &WorldMut<'_>, city: CityId) -> Option<i32> {
     if c.ever_generated_power && c.pending_power_changes.is_empty() {
         return None;
     }
-    Some(
-        Evaluation::for_city(w.state(), c.owner, city)
-            .sum_i32(TargetKind::City, Channel::CityPower),
-    )
+    Some(Evaluation::for_city(w.state(), city).sum_i32(TargetKind::City, Channel::CityPower))
 }
 pub(crate) fn update_building_power(w: &mut WorldMut<'_>, city: CityId, previous: Option<i32>) {
     if previous.is_some() && previous != building_power(w, city) {
@@ -78,7 +75,7 @@ impl Cardiff {
                 .unwrap()
                 .cities_in_slot_order()
                 .filter(|&id| {
-                    let ctx = Evaluation::for_city(w.state(), actor, id);
+                    let ctx = Evaluation::for_city(w.state(), id);
                     r.modifiers
                         .slice(TargetKind::City, Channel::CityPower)
                         .iter()

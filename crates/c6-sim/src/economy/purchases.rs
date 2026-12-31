@@ -115,7 +115,7 @@ fn district(
         ProductionItem::District { kind, plot }
     };
     can_produce(s, city, check).ok()?;
-    let discount = Evaluation::for_city(s, owner, city).sum_i32(TargetKind::City, channel);
+    let discount = Evaluation::for_city(s, city).sum_i32(TargetKind::City, channel);
     Some(price(
         district_cost::current(s, owner, kind) * if gold { 4 } else { 2 },
         discount,

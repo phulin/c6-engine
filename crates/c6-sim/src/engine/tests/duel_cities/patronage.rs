@@ -44,8 +44,7 @@ fn visiting_informants_protect_the_host_once_and_only_after_establishment() {
     let mut w = s.world_mut(&mut context);
     let city = stage(&mut w, BOLOGNA);
     let defense = |s: &GameState| {
-        modifiers::Evaluation::for_city(s, BOLOGNA, city)
-            .sum_i32(TargetKind::City, Channel::SpyDefense)
+        modifiers::Evaluation::for_city(s, city).sum_i32(TargetKind::City, Channel::SpyDefense)
     };
     let base = defense(w.state());
     w.set_governor_titles(ROME, 3);

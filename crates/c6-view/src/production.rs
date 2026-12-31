@@ -629,7 +629,7 @@ impl<'a> PlayerView<'a> {
             None
         };
         let board = self.sim.state().board();
-        let mut ctx = Evaluation::for_city(self.sim.state(), self.actor, city);
+        let mut ctx = Evaluation::for_city(self.sim.state(), city);
         Some(
             self.city_radius(city)
                 .filter(|&p| {

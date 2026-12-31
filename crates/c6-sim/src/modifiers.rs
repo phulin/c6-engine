@@ -36,7 +36,7 @@ pub(crate) use movement::{MovementSite, movement_bonuses};
 mod conditions;
 #[inline]
 pub fn unit_bonus(state: &GameState, u: &crate::state::Unit, channel: Channel) -> i32 {
-    let value = Evaluation::for_unit(state, u, u.plot).sum_i32(TargetKind::Unit, channel);
+    let value = Evaluation::for_projected_unit(state, u, u.plot).sum_i32(TargetKind::Unit, channel);
     if channel == Channel::WoundPenaltyDiscount {
         value.min(100)
     } else {
@@ -46,7 +46,7 @@ pub fn unit_bonus(state: &GameState, u: &crate::state::Unit, channel: Channel) -
 
 #[inline]
 pub fn has_ability(state: &GameState, u: &crate::state::Unit, flag: c6_rules::RuleFlag) -> bool {
-    Evaluation::for_unit(state, u, u.plot).has_flag(flag)
+    Evaluation::for_projected_unit(state, u, u.plot).has_flag(flag)
 }
 
 impl Evaluation<'_> {
@@ -582,7 +582,7 @@ mod tests {
             let target = TargetKind::Unit;
             let channel = Channel::MovementAllowance;
             for (i, actual) in movement_bonuses(s, u).into_iter().enumerate() {
-                let mut ctx = Evaluation::for_unit(s, u, u.plot);
+                let mut ctx = Evaluation::for_projected_unit(s, u, u.plot);
                 ctx.movement = Some(MovementSite::ROWS[i]);
                 let expected = rules
                     .modifiers

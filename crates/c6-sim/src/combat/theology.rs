@@ -163,7 +163,7 @@ pub(super) fn strength_q8(
             let city = state.cities().get(id)?;
             (city.majority_religion()? == unit.religion?).then(|| {
                 city.inherited_religion.combat_strength
-                    + modifiers::Evaluation::for_city(state, city.owner, id)
+                    + modifiers::Evaluation::for_city(state, id)
                         .sum_i32(c6_rules::TargetKind::City, Channel::TheologicalStrength)
             })
         })
@@ -187,9 +187,9 @@ pub(super) fn strength_q8(
     } else {
         defender_plot
     };
-    let mut ctx = modifiers::Evaluation::for_unit(state, unit, plot);
-    ctx.observer = viewer;
-    ctx.foreign_player = opponent.and_then(|p| state.players().get(p));
+    let mut ctx = modifiers::Evaluation::for_projected_unit(state, unit, plot)
+        .against(opponent)
+        .observed_by(viewer.map(|p| p.id));
     ctx.ground = Some(memory.map_or_else(
         || {
             (

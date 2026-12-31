@@ -35,8 +35,7 @@ fn scientist(s: &GameState, owner: PlayerId) -> bool {
 }
 
 fn rate(s: &GameState, city: CityId) -> Yields {
-    let c = s.cities().get(city).unwrap();
-    Evaluation::for_city(s, c.owner, city).sum_yields(TargetKind::City, Channel::LocalYieldPercent)
+    Evaluation::for_city(s, city).sum_yields(TargetKind::City, Channel::LocalYieldPercent)
 }
 
 #[test]

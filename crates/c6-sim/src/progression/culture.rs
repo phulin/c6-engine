@@ -32,8 +32,7 @@ fn bonus(s: &GameState, id: PlayerId, channel: Channel) -> i32 {
 }
 
 pub(super) fn religious_tourism_bonus(s: &GameState, city: &crate::state::City) -> i32 {
-    Evaluation::for_city(s, city.owner, city.id)
-        .sum_i32(TargetKind::City, Channel::ReligiousTourismPercent)
+    Evaluation::for_city(s, city.id).sum_i32(TargetKind::City, Channel::ReligiousTourismPercent)
 }
 
 fn wonder_tourism(
@@ -44,8 +43,8 @@ fn wonder_tourism(
 ) -> i32 {
     let r = s.rules();
     let base = 2 + (player.era as i32 - r.wonder(kind).era as i32).max(0);
-    let extra = Evaluation::for_city(s, player.id, id)
-        .sum_i32(TargetKind::City, Channel::WonderTourismPercent);
+    let extra =
+        Evaluation::for_city(s, id).sum_i32(TargetKind::City, Channel::WonderTourismPercent);
     base * (100 + extra) / 100
 }
 
@@ -82,7 +81,7 @@ fn output(s: &GameState, player: &Player, record: bool) -> Output {
         }
         by_city[city.index()] += amount;
     };
-    let local = |id, channel| Evaluation::for_city(s, actor, id).sum_i32(TargetKind::City, channel);
+    let local = |id, channel| Evaluation::for_city(s, id).sum_i32(TargetKind::City, channel);
     for park in s.parks() {
         // Parks are stored north-first here, XP2 identifies them by the southern tile.
         let plot = park.plots[3];
@@ -150,7 +149,7 @@ fn output(s: &GameState, player: &Player, record: bool) -> Output {
                 .records
                 .collection(s, city, crate::state::works::Venue::Wonder(kind), value);
         }
-        let green = Evaluation::for_city(s, actor, id)
+        let green = Evaluation::for_city(s, id)
             .sum_i32(TargetKind::City, Channel::GreenEnergyTourismPercent);
         if green > 0 {
             regular += green * crate::economy::power::free_power(s, city).max(0) / 100;
@@ -242,7 +241,7 @@ fn tile_tourism(
     records: &mut locations::Records,
 ) -> i32 {
     let b = s.board();
-    let ctx = Evaluation::for_city(s, player.id, city.id);
+    let ctx = Evaluation::for_city(s, city.id);
     let local = |channel| ctx.sum_i32(TargetKind::City, channel);
     let per_feature = local(Channel::TourismPerFeature).max(0);
     let mut amount = 0;

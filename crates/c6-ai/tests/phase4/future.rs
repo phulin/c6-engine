@@ -272,7 +272,7 @@ fn repeatables_reset_progress_and_accumulate_grants_and_project_production() {
         assert_eq!((p.science_overflow, p.culture_overflow), (7 * n, 11 * n));
         assert_eq!(p.repeated_techs, n as u32 - 1);
         assert_eq!(p.repeated_civics, n as u32 - 1);
-        let ctx = Evaluation::for_city(w.state(), A, city);
+        let ctx = Evaluation::for_city(w.state(), city);
         assert_eq!(
             ctx.sum_i32(TargetKind::City, Channel::ProjectProductionPercent),
             5 * n

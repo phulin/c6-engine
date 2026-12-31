@@ -589,7 +589,7 @@ fn oxford_and_ruhr_rates_follow_the_captured_city_without_granting_more_technolo
         (city, other, spawn(w, A, UnitKind::Warrior, 7))
     });
     let rates = |s: &GameState, owner, city| {
-        let y = Evaluation::for_city(s, owner, city)
+        let y = Evaluation::for_city_as(s, owner, city)
             .sum_yields(TargetKind::City, Channel::LocalYieldPercent);
         (y.science, y.production)
     };

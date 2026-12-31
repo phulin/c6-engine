@@ -201,7 +201,7 @@ impl GameState {
     pub(super) fn formation_changed(&mut self, id: UnitId) {
         use c6_rules::Channel::{AntiAirStrength, BombardFormationStrength, FormationStrength};
         let u = self.units().get(id).unwrap();
-        let ctx = crate::modifiers::Evaluation::for_unit(self, u, u.plot);
+        let ctx = crate::modifiers::Evaluation::for_unit(self, u.id);
         // Include any independent AA grants, such as the GDR upgrade.
         let strengths =
             [FormationStrength, BombardFormationStrength, AntiAirStrength].map(|channel| {

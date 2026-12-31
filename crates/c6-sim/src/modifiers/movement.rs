@@ -89,7 +89,7 @@ pub(crate) fn movement_bonuses(
     }
     let target = TargetKind::Unit;
     let channel = Channel::MovementAllowance;
-    let ctx = Evaluation::for_unit(state, u, u.plot);
+    let ctx = Evaluation::for_projected_unit(state, u, u.plot);
     let table = ctx.table(target);
     let base = table.map_or(0, |t| t.scalars[channel as usize]);
     let mut total = [base; MovementSite::COUNT];

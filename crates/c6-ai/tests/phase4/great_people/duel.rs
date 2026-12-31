@@ -234,7 +234,7 @@ fn hypatia_respects_construction_bans_but_still_improves_existing_libraries() {
     let other = sim.state().players().get(A).unwrap().cities[1];
     // Isolate the building bonus before the second city's amenity penalty.
     let science = |state: &GameState| {
-        c6_sim::modifiers::Evaluation::for_city(state, A, other)
+        c6_sim::modifiers::Evaluation::for_city_as(state, A, other)
             .sum_yields(c6_rules::TargetKind::City, c6_rules::Channel::YieldFlat)
             .science
     };

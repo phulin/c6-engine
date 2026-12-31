@@ -11,7 +11,7 @@ pub fn district_output(state: &GameState, id: c6_core::DistrictId) -> Option<Yie
     if !district.completed || district.pillaged {
         return Some(Yields::ZERO);
     }
-    let mut ctx = Evaluation::for_city(state, city.owner, city.id);
+    let mut ctx = Evaluation::for_city(state, city.id);
     ctx.plot = Some(district.plot);
     Some(output(district, ctx).1)
 }
@@ -20,7 +20,8 @@ pub fn district_output(state: &GameState, id: c6_core::DistrictId) -> Option<Yie
 /// district's full yield. A mirror reads its modified adjacency once, before
 /// any flat yields or other mirrors are added.
 pub(super) fn output(d: &District, ctx: Evaluation) -> (Yields, Yields) {
-    let (rules, state) = (ctx.state.rules(), ctx.state);
+    let state = ctx.state();
+    let rules = state.rules();
     let role = rules.district(d.kind).role;
     let (raw, mut adj) = adjacency(state, d, ctx);
     if role == HolySite && adj.faith > 0 {

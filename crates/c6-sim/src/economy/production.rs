@@ -53,8 +53,7 @@ pub(super) fn award_points(
 /// The production bonus for a specific building also applies to a
 /// conversion project that creates it. District-wide bonuses do not.
 fn building_factor(state: &GameState, city: &City, kind: c6_core::BuildingKind) -> i64 {
-    let mut ctx = Evaluation::for_city(state, city.owner, city.id);
-    ctx.production = Some(ProductionItem::Building(kind));
+    let ctx = Evaluation::for_city(state, city.id).producing(ProductionItem::Building(kind));
     ONE + i64::from(ctx.production_bonus_q8(Channel::BuildingProductionPercent))
         + ONE * super::congress::plant_percent(state, kind) / 100
 }
@@ -82,9 +81,8 @@ fn production_scale(
     calculation: Calculation,
 ) -> i64 {
     let rules = state.rules();
-    let mut ctx = Evaluation::for_city(state, city.owner, city.id);
-    ctx.production = Some(item);
-    ctx.target = item.unit();
+    let ctx = Evaluation::for_city(state, city.id).producing(item);
+
     let factor = |channel| ONE + i64::from(ctx.production_bonus_q8(channel));
     let mut scale = ONE;
     let channel = match item {

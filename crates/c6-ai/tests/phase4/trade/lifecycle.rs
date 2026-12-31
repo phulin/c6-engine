@@ -16,8 +16,7 @@ fn reyna(w: &mut WorldMut<'_>, actor: PlayerId, city: CityId, turns: u8) {
 }
 
 fn credit(s: &GameState, city: CityId) -> i32 {
-    let c = s.cities().get(city).unwrap();
-    Evaluation::for_city(s, c.owner, city)
+    Evaluation::for_city(s, city)
         .sum_yields(TargetKind::City, Channel::YieldFlat)
         .gold
 }

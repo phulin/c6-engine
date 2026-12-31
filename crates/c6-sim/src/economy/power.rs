@@ -115,7 +115,7 @@ pub fn free_power(state: &crate::state::GameState, c: &crate::state::City) -> i3
         .map(|p| renewable_at(state, c, p, bonus))
         .sum::<i32>();
     let local = renewable
-        + crate::modifiers::Evaluation::for_city(state, actor, city)
+        + crate::modifiers::Evaluation::for_city(state, city)
             .sum_i32(c6_rules::TargetKind::City, c6_rules::Channel::CityPower);
     local * (100 + free_power_bonus(state, c)) / 100
 }
@@ -149,7 +149,7 @@ pub(crate) fn renewable_host(w: &WorldMut<'_>, actor: PlayerId) -> Option<CityId
             .any(|m| {
                 matches!(m.source, ModifierSource::Building(_))
                     && m.def.predicate == Predicate::EstablishedPromotion(RenewableEnergy)
-                    && crate::modifiers::Evaluation::for_city(s, actor, city).active(m)
+                    && crate::modifiers::Evaluation::for_city(s, city).active(m)
             })
     };
     (improvement || building()).then_some(city)
@@ -203,7 +203,7 @@ fn renewable_at(
 }
 
 fn free_power_bonus(s: &crate::state::GameState, c: &crate::state::City) -> i32 {
-    crate::modifiers::Evaluation::for_city(s, c.owner, c.id)
+    crate::modifiers::Evaluation::for_city(s, c.id)
         .sum_i32(
             c6_rules::TargetKind::City,
             c6_rules::Channel::FreePowerPercent,
@@ -231,7 +231,7 @@ pub fn free_power_at_plot(s: &crate::state::GameState, plot: c6_core::PlotId) ->
         renewable_at(s, city, plot, renewable_bonus(player, city.id))
     } else if plot == city.plot || s.board().district(plot).is_some() {
         let mut amount = 0;
-        Evaluation::for_city(s, city.owner, city.id).scalar_contributions(
+        Evaluation::for_city(s, city.id).scalar_contributions(
             TargetKind::City,
             Channel::CityPower,
             |m, n| {
