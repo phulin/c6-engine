@@ -481,9 +481,17 @@ pub fn apply_pillage(world: &mut WorldMut<'_>, actor: PlayerId, plan: PillagePla
     if plan.bonus_faith > 0 {
         world.change_faith(actor, i64::from(plan.bonus_faith) * 100);
     }
-    award(world, actor, plan.plunder, plan.amount);
-    if let Some((kind, n)) = plan.additional {
-        award(world, actor, kind, n);
+    let mut recipients = world
+        .board()
+        .owner(plan.plot)
+        .and_then(|enemy| crate::combat::joint_war(world.state(), enemy))
+        .map_or(c6_core::BitMask64::EMPTY, |(partners, _)| partners);
+    recipients.remove(actor.index());
+    for id in std::iter::once(actor).chain(recipients.iter_ones().map(PlayerId::from_index)) {
+        award(world, id, plan.plunder, plan.amount);
+        if let Some((kind, n)) = plan.additional {
+            award(world, id, kind, n);
+        }
     }
 }
 

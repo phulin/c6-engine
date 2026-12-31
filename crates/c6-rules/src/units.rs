@@ -495,8 +495,8 @@ pub(crate) fn install(r: &mut Ruleset) {
             });
         }
         if unit.key=="digger" {
-            use crate::Predicate::{NearCoast,Not,CombatInFriendlyTerritory};
-            for (predicate,n) in [(NearCoast,10),(Not(Box::new(CombatInFriendlyTerritory)),5)]{
+            use crate::Predicate::{NearCoast,CombatOutsideOwnTerritory};
+            for (predicate,n) in [(NearCoast,10),(CombatOutsideOwnTerritory,5)]{
                 unit.modifiers.push(crate::ModifierDef {
                     target:crate::TargetKind::Combat,channel:crate::Channel::CombatStrength,
                     predicate,op:crate::ModifierOp::Add(n),

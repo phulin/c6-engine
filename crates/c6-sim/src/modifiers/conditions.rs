@@ -166,7 +166,12 @@ impl Evaluation<'_> {
                 matches!(enemy.kind, PlayerKind::Major | PlayerKind::CityState)
                     && state.is_at_war(owner, enemy.id)
                     && state.living_allies(owner).any(|(other, kind)| {
-                        kind == c6_rules::Alliance::Military && state.is_at_war(other, enemy.id)
+                        state.is_at_war(other, enemy.id)
+                            && (kind == c6_rules::Alliance::Military
+                                || [owner, other].into_iter().any(|id| {
+                                    state.players().get(id).and_then(|p| p.leader)
+                                        == Some(c6_rules::Leader::Gilgamesh)
+                                }))
                     })
             }
             Age(age) => player?.ages.age == *age,
@@ -325,9 +330,9 @@ impl Evaluation<'_> {
             DivineWind => {
                 let p = combat.as_ref()?.defender_plot;
                 let tags = definition()?.flags.ability_tags;
-                tags.matches(c6_rules::AbilityTags::LAND_TRAINING) && b.is_coastal_land(p)
-                    || tags.matches(c6_rules::AbilityTags::ADMIRAL)
-                        && b.terrain(p) == c6_rules::Terrain::Coast
+                tags.matches(
+                    c6_rules::AbilityTags::LAND_TRAINING.or(c6_rules::AbilityTags::ADMIRAL),
+                ) && (b.is_coastal_land(p) || b.terrain(p) == c6_rules::Terrain::Coast)
             }
             HappyCity => crate::economy::city_net_amenities(state, city?.id) >= 3,
             EstablishedGovernor(g) => {
@@ -408,7 +413,7 @@ impl Evaluation<'_> {
             NearbyFriendlyUnit(_) | AdjacentFriendlyHoplite | NearFriendlyReligiousUnit => {
                 // The Hoplite checks adjacency before attaching its strength bonus.
                 let adjacent = matches!(pred, AdjacentFriendlyHoplite);
-                let center = if adjacent {
+                let center = if adjacent || matches!(pred, NearFriendlyReligiousUnit) {
                     plot?
                 } else {
                     combat?.defender_plot
@@ -454,7 +459,7 @@ impl Evaluation<'_> {
                     == c6_rules::Terrain::Ocean
             }
             NearPark | NearOwnedPark => {
-                let center = combat?.defender_plot;
+                let center = plot?;
                 state.parks().iter().any(|park| {
                     (!matches!(pred, NearOwnedPark)
                         || state
@@ -644,6 +649,7 @@ impl Evaluation<'_> {
                     .max(d.prereq_civic.map(|c| rules.civic(c).era))
                     .is_some_and(|e| e >= *era)
             }
+            CombatOutsideOwnTerritory => self.owner_at(combat?.defender_plot) != Some(owner),
             CombatInFriendlyTerritory => {
                 use crate::movement::borders::{Territory, territory_of};
                 let territory = self.owner_at(combat?.defender_plot);

@@ -151,6 +151,36 @@ pub(super) fn award(
     share(w, unit, xp, opponent, location);
 }
 
+pub(crate) fn joint_war(s: &GameState, opponent: PlayerId) -> Option<(c6_core::BitMask64, u32)> {
+    if s.players()
+        .get(opponent)
+        .is_none_or(|p| p.kind == PlayerKind::Barbarian)
+    {
+        return None;
+    }
+    let at_war = || {
+        s.players()
+            .iter()
+            .filter(|(id, p)| p.alive && p.kind == PlayerKind::Major && s.is_at_war(*id, opponent))
+    };
+    // The last qualifying major supplies the range. Eligible allies are
+    // visited in player and unit order, replacing only on strictly less distance.
+    let (source, range) = at_war()
+        .filter_map(|(id, _)| {
+            let range = Evaluation::for_player(s, id)
+                .sum_i32(TargetKind::Player, Channel::JointWarExperienceRange);
+            (range > 0).then_some((id, range as u32))
+        })
+        .last()?;
+    let mut partners = c6_core::BitMask64::bit(source.index());
+    for (id, _) in at_war() {
+        if s.diplomacy().get(source, id).alliance {
+            partners.insert(id.index());
+        }
+    }
+    Some((partners, range))
+}
+
 pub(super) fn share(
     w: &mut WorldMut<'_>,
     unit: UnitId,
@@ -164,34 +194,14 @@ pub(super) fn share(
     }
     let Some(opponent) = opponent else { return };
     let s = w.state();
-    if s.players()
-        .get(opponent)
-        .is_none_or(|p| p.kind == PlayerKind::Barbarian)
-    {
-        return;
-    }
     let combatant = s.units().get(unit).unwrap().owner;
-    let at_war = || {
-        s.players()
-            .iter()
-            .filter(|(id, p)| p.alive && p.kind == PlayerKind::Major && s.is_at_war(*id, opponent))
-    };
-    // The last qualifying major supplies the range. Eligible allies are
-    // visited in player and unit order, replacing only on strictly less distance.
-    let Some((source, range)) = at_war()
-        .filter_map(|(id, _)| {
-            let range = Evaluation::for_player(s, id)
-                .sum_i32(TargetKind::Player, Channel::JointWarExperienceRange);
-            (range > 0).then_some((id, range as u32))
-        })
-        .last()
-    else {
+    let Some((partners, range)) = joint_war(s, opponent) else {
         return;
     };
     let mut nearest = None;
     let mut best = range + 1;
-    for (pid, p) in at_war() {
-        if pid == combatant || (pid != source && !s.diplomacy().get(source, pid).alliance) {
+    for (pid, p) in s.players().iter() {
+        if pid == combatant || !partners.contains(pid.index()) {
             continue;
         }
         for id in p.units_in_slot_order() {

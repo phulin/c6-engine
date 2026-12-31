@@ -3,12 +3,11 @@ use c6_core::UnitKind;
 use c6_rules::AbilityTags as Tags;
 
 /// The two enemy penalties attach to the recipient. Tagma grants an ability
-/// to its own army, then checks for a friendly Tagma at the battle itself.
+/// to its own army, then checks for a friendly Tagma around the recipient.
 fn nearby_strength(
     state: &GameState,
     unit: &Unit,
     at: PlotId,
-    battle: PlotId,
     viewer: Option<&crate::state::Player>,
 ) -> i32 {
     let geo = state.board().geometry();
@@ -38,11 +37,11 @@ fn nearby_strength(
         return penalty;
     }
     for other in geo
-        .neighborhood(battle, 1)
+        .neighborhood(at, 1)
         .skip(usize::from(!religious))
         .flat_map(|p| state.units_at(p))
         .filter_map(|id| state.units().get(id))
-        .filter(|u| u.kind == UnitKind::ByzantineTagma && visible(u))
+        .filter(|u| u.id != unit.id && u.kind == UnitKind::ByzantineTagma && visible(u))
     {
         if other.owner == unit.owner && (religious || geo.distance(at, other.plot) <= 2) {
             return penalty + 4;
@@ -410,7 +409,7 @@ pub(super) fn observed_strength_q8(
         unit.plot
     };
     let player_bonus = cards
-        + nearby_strength(state, unit, unit_plot, defender_plot, viewer)
+        + nearby_strength(state, unit, unit_plot, viewer)
         + 3 * holy_cities
         + intelligence
         + player_strength(state, unit.owner, opp_unit)

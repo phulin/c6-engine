@@ -10,6 +10,7 @@ mod capture;
 pub use capture::CapturePreview;
 mod conquest;
 mod experience;
+pub(crate) use experience::joint_war;
 pub(crate) mod history;
 pub use experience::{forecast_experience, influence_strength, weapon_strength};
 mod observation;

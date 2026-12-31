@@ -995,7 +995,7 @@ pub(crate) fn populate(def: &mut LeaderDef) {
                 ..Y::ZERO
             }),
         )],
-        Leader::MenelikII => vec![combat(All(vec![CombatUnit, Hills]), 4)],
+        Leader::MenelikII => vec![combat(All(vec![CombatUnit, CombatOnHills]), 4)],
         Leader::Magnificence => vec![plot(FestivalLuxury, culture + culture)],
         Leader::Amanitore => vec![
             city(DistrictProductionPercent, Always, 20),

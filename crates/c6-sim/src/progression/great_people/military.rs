@@ -312,7 +312,7 @@ pub(super) fn area_effect(
             }
             TrainNearby(t) => w.add_unit_training(id, t),
             ResetNearby => {
-                w.set_unit_movement(id, crate::movement::max_movement(w.state(), id));
+                w.reset_unit_movement(id);
                 w.set_unit_attacks_remaining(
                     id,
                     crate::combat::attacks_per_turn(w.state(), w.unit(id)),
