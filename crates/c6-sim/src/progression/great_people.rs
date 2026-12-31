@@ -195,6 +195,13 @@ fn recurring_points(
             .iter_ones()
             .filter(|&i| !c.pillaged_buildings.contains(i))
         {
+            if p.leader == Some(c6_rules::Leader::Kristina) {
+                match rules.buildings[bi].kind {
+                    c6_core::BuildingKind::University => local[Class::Scientist as usize] += 1,
+                    c6_core::BuildingKind::Factory => local[Class::Engineer as usize] += 1,
+                    _ => {}
+                }
+            }
             for &(class, amount) in &rules.buildings[bi].person_points {
                 local[class as usize] += i32::from(amount);
             }
@@ -204,6 +211,24 @@ fn recurring_points(
                 && d.completed
                 && !d.pillaged
             {
+                match (p.leader, d.kind) {
+                    (Some(c6_rules::Leader::BasilII), c6_core::DistrictKind::HolySite) => {
+                        local[Class::Prophet as usize] += 1
+                    }
+                    (
+                        Some(c6_rules::Leader::RobertTheBruce),
+                        c6_core::DistrictKind::Campus | c6_core::DistrictKind::IndustrialZone,
+                    ) => {
+                        let class = if d.kind == c6_core::DistrictKind::Campus {
+                            Class::Scientist
+                        } else {
+                            Class::Engineer
+                        };
+                        let net = crate::economy::city_net_amenities(rules, s, cid);
+                        local[class as usize] += i32::from(net >= 3) + i32::from(net >= 5);
+                    }
+                    _ => {}
+                }
                 for &(class, points) in &rules.district(d.kind).person_points {
                     ctx.great_person = Some(class);
                     let bonus = ctx.sum_i32(

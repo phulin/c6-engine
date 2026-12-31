@@ -478,7 +478,6 @@ fn free_city_research_orders_survive_the_last_transfer_and_restore() {
     for transfer in [false, true] {
         let (mut sim, home) = scenario(&[CityState, FreeCities, Major, Major], |w| {
             found(w, A, 21);
-            w.set_human_difficulty(C, Some(c6_rules::Difficulty::Prince));
             let pressure = found(w, C, 6);
             found(w, PlayerId::new(3), 17);
             if !transfer {

@@ -318,7 +318,23 @@ fn local(
     } else {
         0
     };
-    let mut points = i32::from(city.military_loyalty)
+    let routes = if p.leader == Some(c6_rules::Leader::Wilhelmina) {
+        2 * state
+            .trade_routes()
+            .iter()
+            .filter(|(_, r)| {
+                r.origin == city.id
+                    && state
+                        .cities()
+                        .get(r.destination)
+                        .is_some_and(|d| d.owner == owner)
+            })
+            .count() as i32
+    } else {
+        0
+    };
+    let mut points = routes
+        + i32::from(city.military_loyalty)
         + state.congress().emergency_loyalty(city.plot)
         + preslav
         + ctx.sum_i32(TargetKind::City, Channel::LoyaltyPerTurn);

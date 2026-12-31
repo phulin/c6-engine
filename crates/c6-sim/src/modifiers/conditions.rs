@@ -293,6 +293,23 @@ impl Evaluation<'_, '_> {
             CityTerrainCount(..) | CityCapitalDistance(..) | UnitNearCapital(_) => {
                 plots::location(*self, pred)
             }
+            EcstaticCity => crate::economy::city_net_amenities(rules, state, city?.id) >= 5,
+            AdjacentPyramid => b
+                .geometry()
+                .neighbors_raw(city?.plot)
+                .into_iter()
+                .filter_map(c6_core::PlotId::into_option)
+                .any(|p| {
+                    b.improvement(p) == Some(c6_core::ImprovementKind::Pyramid)
+                        && !b.is_improvement_pillaged(p)
+                }),
+            DivineWind => {
+                let p = combat.as_ref()?.defender_plot;
+                let tags = definition()?.flags.ability_tags;
+                tags.matches(c6_rules::AbilityTags::LAND_TRAINING) && b.is_coastal_land(p)
+                    || tags.matches(c6_rules::AbilityTags::ADMIRAL)
+                        && b.terrain(p) == c6_rules::Terrain::Coast
+            }
             HappyCity => crate::economy::city_net_amenities(rules, state, city?.id) >= 3,
             EstablishedGovernor(g) => {
                 player?.governor_assignments[*g as usize] == city?.id && player?.is_established(*g)

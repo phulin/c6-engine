@@ -126,6 +126,12 @@ fn tile<const NATURAL: bool>(
         };
     }
     let mut y = b.terrain(plot).base_yields();
+    // Only Inca mountains pass the workability check.
+    if b.terrain(plot) == c6_rules::Terrain::Mountain
+        && state.world_era() >= c6_rules::Era::Industrial
+    {
+        y.production += 100;
+    }
     if b.is_hills(plot) {
         y.production += 100;
     }
@@ -785,7 +791,24 @@ fn finish(
         state.derived().envoys[city.owner.index()].yields(rules, city, order);
     let production = y.production;
     y += envoys;
-    let extra = ctx.sum_yields(TargetKind::City, Channel::LocalYieldPercent);
+    let mut extra = ctx.sum_yields(TargetKind::City, Channel::LocalYieldPercent);
+    if let Some(player) = state.players().get(city.owner)
+        && let Some(g) = player
+            .governor_at(city.id)
+            .filter(|&g| player.is_established(g))
+    {
+        match player.leader {
+            Some(c6_rules::Leader::Seondeok) => {
+                let bonus = 3 * i32::from(player.governor_title_count(g));
+                extra.science += bonus;
+                extra.culture += bonus;
+            }
+            Some(c6_rules::Leader::Lautaro) if city.original_owner != city.owner => {
+                extra.production += 15
+            }
+            _ => {}
+        }
+    }
     // XP2 combines local, production-kind, happiness and loyalty modifiers
     // in one attribute, then clamps the combined percentage once.
     let amenities = city_net_amenities(rules, state, city_id);

@@ -125,6 +125,19 @@ fn grant_envoy(world: &mut WorldMut<'_>, actor: PlayerId, city_state: PlayerId) 
             influence::grant(world, actor, city_state, religious_bonus as u16);
         }
     }
+    let s = world.state();
+    if s.players()
+        .get(actor)
+        .is_some_and(|p| p.leader == Some(c6_rules::Leader::RoughRider))
+        && s.trade_routes().iter().any(|(_, route)| {
+            s.cities().get(route.destination).is_some_and(|dest| {
+                (route.owner, dest.owner) == (actor, city_state)
+                    || (route.owner, dest.owner) == (city_state, actor)
+            })
+        })
+    {
+        influence::grant(world, actor, city_state, 1);
+    }
     influence::grant(world, actor, city_state, 1);
 }
 

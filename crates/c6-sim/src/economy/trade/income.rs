@@ -173,6 +173,14 @@ pub(super) fn destination_terms(
         }
     }
     let district_gold = total.gold;
+    if state
+        .players()
+        .get(orig.owner)
+        .is_some_and(|p| p.leader == Some(c6_rules::Leader::Philip))
+        && state.board().continent(orig.plot) != state.board().continent(dest.plot)
+    {
+        total += Yields::whole(0, 2, 6, 0, 0, 4);
+    }
     let offer = route_modifiers(rules, state, dest, orig, Channel::TradeToOrigin);
     let mut minor_offer = None;
     if !domestic && let Some(kind) = state.players().get(dest.owner).and_then(|p| p.city_state) {

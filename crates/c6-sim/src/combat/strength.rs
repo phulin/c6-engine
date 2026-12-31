@@ -208,17 +208,7 @@ pub(super) fn player_strength(
     // including religious combat, and excludes both locations and districts.
     let mut ctx = Evaluation::for_player(r, s, owner);
     ctx.foreign_player = opposing_unit.and_then(|u| s.players().get(u.owner));
-    let cards = s
-        .players()
-        .get(owner)
-        .filter(|p| p.leader == Some(c6_rules::Leader::Gorgo))
-        .map_or(0, |p| {
-            p.active_policies
-                .iter()
-                .filter(|&&k| r.policy(k).slot == c6_rules::PolicySlotKind::Military)
-                .count() as i32
-        });
-    cards + ctx.sum_i32(TargetKind::Player, Channel::CombatStrength)
+    ctx.sum_i32(TargetKind::Player, Channel::CombatStrength)
 }
 
 // A support comparison has no target plot in XP2. Positional support and
@@ -313,7 +303,23 @@ pub(super) fn observed_strength_q8(
         })
     };
 
-    let player_bonus = intelligence
+    let cards = state
+        .players()
+        .get(unit.owner)
+        .filter(|p| {
+            def.flags
+                .ability_tags
+                .matches(Tags::ALPINE.or(Tags::ADMIRAL).or(Tags::AIRCRAFT))
+                && p.leader == Some(c6_rules::Leader::Gorgo)
+        })
+        .map_or(0, |p| {
+            p.active_policies
+                .iter()
+                .filter(|&&k| rules.policy(k).slot == c6_rules::PolicySlotKind::Military)
+                .count() as i32
+        });
+    let player_bonus = cards
+        + intelligence
         + player_strength(rules, state, unit.owner, opp_unit)
         + opp_owner.map_or(0, |id| {
             state

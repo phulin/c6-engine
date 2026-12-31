@@ -515,6 +515,7 @@ pub fn projected_improvement_site(
     if kind == ImprovementKind::Farm
         && player.leader == Some(c6_rules::Leader::Laurier)
         && b.terrain(plot) == c6_rules::Terrain::Tundra
+        && (!b.is_hills(plot) || player.has_civic(c6_core::CivicKind::CivilEngineering))
     {
         return Ok(plot);
     }

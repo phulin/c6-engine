@@ -242,7 +242,14 @@ impl<'a> WorldMut<'a> {
         self.state.refresh_era_yields();
         for i in 0..self.board().plot_count() {
             let p = PlotId::from_index(i);
-            if self.board().natural_wonder(p).is_some() {
+            if self.board().natural_wonder(p).is_some()
+                || self.board().terrain(p) == c6_rules::Terrain::Mountain
+                    && self
+                        .board()
+                        .owner(p)
+                        .and_then(|id| self.state.players.get(id)?.leader)
+                        == Some(c6_rules::Leader::Pachacuti)
+            {
                 self.state.refresh_nearby_yields(p);
             }
         }

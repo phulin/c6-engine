@@ -112,7 +112,7 @@ fn worker_contract_uses_an_open_task_or_existing_builder_and_survives_checkpoint
 #[test]
 fn scientific_minor_builds_its_own_specialty_and_skips_other_categories() {
     let (sim, city) = minor(|w, city| {
-        for x in [9, 13] {
+        for x in [8, 9, 13, 14] {
             w.claim_plot_for_city(city, plot(x));
         }
         spawn(w, C, UnitKind::Builder, 11);
@@ -244,7 +244,7 @@ fn upgrade_cannot_draw_from_unrelated_accounts_even_with_full_treasury_price() {
 #[test]
 fn specialty_preserves_the_farm_when_an_open_site_is_available() {
     let (sim, city) = minor(|w, city| {
-        for x in [9, 13] {
+        for x in [8, 9, 13, 14] {
             w.claim_plot_for_city(city, plot(x));
         }
         spawn(w, C, UnitKind::Builder, 11);
@@ -358,7 +358,7 @@ fn minor_and_free_cities_cannot_buy_visible_neutral_resource_plots() {
 #[test]
 fn minor_deferred_campus_reserves_a_site_separate_from_worker_goal() {
     let (sim, city) = minor(|w, city| {
-        for x in [9, 13] {
+        for x in [8, 9, 13, 14] {
             w.claim_plot_for_city(city, plot(x));
         }
         spawn(w, C, UnitKind::Builder, 11);

@@ -336,15 +336,21 @@ fn units(
         } else {
             base + w.draw_gameplay(source.damage_span()) as i16
         };
-        if source == Source::Hurricane {
+        if matches!(source, Source::Hurricane | Source::Blizzard) {
             let s = w.state();
-            let divine = |id| {
+            let protected = |id| {
                 s.players()
                     .get(id)
                     .and_then(|p| r.leader(p.leader))
-                    .is_some_and(|l| l.divine_wind)
+                    .is_some_and(|l| {
+                        if source == Source::Blizzard {
+                            l.civilization == c6_rules::Civilization::Russia
+                        } else {
+                            l.divine_wind
+                        }
+                    })
             };
-            if divine(owner) {
+            if protected(owner) {
                 if civilians {
                     continue;
                 }
@@ -352,7 +358,7 @@ fn units(
             } else if !civilians
                 && let Some(host) = s.board().owner(p)
                 && s.is_at_war(owner, host)
-                && divine(host)
+                && protected(host)
             {
                 damage *= 2;
             }

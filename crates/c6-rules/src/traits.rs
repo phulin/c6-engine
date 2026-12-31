@@ -24,6 +24,11 @@ pub(crate) fn populate(def: &mut LeaderDef) {
             CapitalUnit(UnitTrigger::CapitalFounded, UnitKind::Builder),
         ],
         Leader::Dido => vec![StartBoost(TechKind::Writing)],
+        Leader::Tamar => vec![KillYield {
+            yield_kind: RewardYield::Faith,
+            percent: 50,
+            earlier_era_only: false,
+        }],
         Leader::Gorgo => vec![KillYield {
             yield_kind: RewardYield::Culture,
             percent: 50,
@@ -155,6 +160,23 @@ pub(crate) fn populate(def: &mut LeaderDef) {
             abilities
         }
         C::Nubia => vec![
+            plot(
+                All(vec![
+                    Improvement(ImprovementKind::Mine),
+                    Any(vec![
+                        ImprovedResource(crate::ResourceClass::Bonus),
+                        ImprovedResource(crate::ResourceClass::Luxury),
+                    ]),
+                ]),
+                gold + gold,
+            ),
+            plot(
+                All(vec![
+                    Improvement(ImprovementKind::Mine),
+                    ImprovedResource(crate::ResourceClass::Strategic),
+                ]),
+                production,
+            ),
             city(
                 UnitProductionPercent,
                 TrainingClass {
@@ -292,7 +314,10 @@ pub(crate) fn populate(def: &mut LeaderDef) {
         ],
         C::Portugal => vec![
             ModifierDef::flag(crate::RuleFlag::NoForeignLandTrade, Always),
-            ModifierDef::flag(crate::RuleFlag::TraderEmbark, Always),
+            ModifierDef::flag(
+                crate::RuleFlag::TraderEmbark,
+                HasCivic(CivicKind::ForeignTrade),
+            ),
             player(InternationalTradeYieldPercent, 50),
             player(TradeWaterRange, 15),
             effect(
@@ -328,12 +353,16 @@ pub(crate) fn populate(def: &mut LeaderDef) {
             city(DistrictProductionPercent, ProducingNearRiver, 15),
             city(WonderProductionPercent, ProducingNearRiver, 15),
         ],
-        C::France => vec![city(
-            WonderProductionPercent,
-            WonderEraBetween(Era::Medieval, Era::Industrial),
-            20,
-        )],
+        C::France => vec![
+            city(WonderTourismPercent, Always, 100),
+            city(
+                WonderProductionPercent,
+                WonderEraBetween(Era::Medieval, Era::Industrial),
+                20,
+            ),
+        ],
         C::Brazil => vec![
+            city(FeatureAppeal, Feature(F::Rainforest), 2),
             rain(D::Campus, science),
             rain(D::HolySite, faith),
             rain(D::TheaterSquare, culture),
@@ -343,7 +372,6 @@ pub(crate) fn populate(def: &mut LeaderDef) {
             Player,
             GreatPersonPointsPercent,
             Any(vec![
-                GpClass(G::Writer),
                 GpClass(G::Artist),
                 GpClass(G::Musician),
                 GpClass(G::Merchant),
@@ -383,7 +411,7 @@ pub(crate) fn populate(def: &mut LeaderDef) {
             ),
             ModifierDef::grant(AnnexTradePlot(3), Always),
         ],
-        C::Scotland => vec![local(HappyCity, 5, 5, 0)],
+        C::Scotland => vec![local(HappyCity, 5, 5, 0), local(EcstaticCity, 5, 5, 0)],
         C::Phoenicia => vec![
             city(LoyaltyFloor, FoundedCoastalHomeContinent, 100),
             effect(Unit, EmbarkedMovement, UnitType(UnitKind::Settler), Add(2)),
@@ -482,6 +510,22 @@ pub(crate) fn populate(def: &mut LeaderDef) {
                     Any(vec![Feature(F::Woods), Feature(F::Rainforest)]),
                 ]),
                 production,
+            ),
+            plot(
+                All(vec![
+                    HasNotImproved,
+                    Any(vec![Feature(F::Woods), Feature(F::Rainforest)]),
+                    HasCivic(CivicKind::Mercantilism),
+                ]),
+                production,
+            ),
+            plot(
+                All(vec![
+                    HasNotImproved,
+                    Any(vec![Feature(F::Woods), Feature(F::Rainforest)]),
+                    HasCivic(CivicKind::Conservation),
+                ]),
+                production + production,
             ),
             plot(Improvement(ImprovementKind::FishingBoats), food),
         ],
@@ -692,7 +736,20 @@ pub(crate) fn populate(def: &mut LeaderDef) {
             ]),
             -1,
         )],
-        Leader::Frederick => vec![player(MilitarySlots, 1), combat(OpponentMinor, 7)],
+        Leader::Frederick => vec![
+            player(MilitarySlots, 1),
+            combat(
+                All(vec![
+                    OpponentMinor,
+                    AbilityTags(
+                        crate::AbilityTags::LAND_TRAINING
+                            .or(crate::AbilityTags::ADMIRAL)
+                            .or(crate::AbilityTags::AIRCRAFT),
+                    ),
+                ]),
+                7,
+            ),
+        ],
         // Rulers of the Sahara grants 30% on both, then subtracts
         // 15% on ordinary buildings only.
         Leader::Ramses => vec![
@@ -729,7 +786,7 @@ pub(crate) fn populate(def: &mut LeaderDef) {
             ModifierDef::flag(crate::RuleFlag::FreePromotion, UnitType(UnitKind::Spy)),
         ],
         Leader::Hojo => vec![
-            combat(NearCoast, 5),
+            combat(DivineWind, 5),
             city(
                 DistrictProductionPercent,
                 Any(vec![
@@ -817,7 +874,7 @@ pub(crate) fn populate(def: &mut LeaderDef) {
                 yields(CityCapitalDistance(7, 999), -15),
                 combat(
                     All(vec![
-                        AbilityTags(crate::AbilityTags::MILITARY),
+                        AbilityTags(crate::AbilityTags::MILITARY.or(crate::AbilityTags::ROBOT)),
                         UnitNearCapital(6),
                     ]),
                     5,
@@ -860,7 +917,7 @@ pub(crate) fn populate(def: &mut LeaderDef) {
         ],
         Leader::Philip => vec![combat(DifferentReligion, 5)],
         Leader::Pericles => vec![effect(
-            City,
+            Player,
             LocalYieldPercent,
             Always,
             PerSuzerainty(Y {
@@ -868,6 +925,10 @@ pub(crate) fn populate(def: &mut LeaderDef) {
                 ..Y::ZERO
             }),
         )],
+        Leader::Amanitore => vec![
+            city(DistrictProductionPercent, Always, 20),
+            city(DistrictProductionPercent, AdjacentPyramid, 20),
+        ],
         Leader::Wilhelmina => vec![
             route(culture + culture),
             effect(
@@ -877,7 +938,7 @@ pub(crate) fn populate(def: &mut LeaderDef) {
                 AddYields(culture + culture),
             ),
         ],
-        Leader::Seondeok => vec![local(HasGovernor, 0, 3, 3)],
+
         Leader::Lautaro => vec![combat(
             Any(vec![
                 OpponentAge(crate::Age::Golden),

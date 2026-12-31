@@ -434,7 +434,9 @@ impl Evaluation<'_, '_> {
                 ModifierOp::PerTerritoryTerrain(t, y) => {
                     if let Some(city) = eval.city {
                         for &p in &city.territory {
-                            if state.board().terrain(p) == t {
+                            if state.board().terrain(p) == t
+                                && state.board().geometry().distance(city.plot, p) <= 3
+                            {
                                 total += y;
                             }
                         }

@@ -148,6 +148,14 @@ pub(crate) fn apply(
         world.add_gold_spent_levying(commander, (cost / 100) as i32);
     }
     super::influence::levied(world, commander, city_state);
+    if world
+        .state()
+        .players()
+        .get(commander)
+        .is_some_and(|p| p.leader == Some(c6_rules::Leader::Matthias))
+    {
+        super::influence::grant(world, commander, city_state, 2);
+    }
 }
 
 pub(crate) fn recall(world: &mut WorldMut<'_>, index: usize, destroyed: Option<PlayerId>) {
