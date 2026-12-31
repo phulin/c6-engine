@@ -67,6 +67,19 @@ fn nearby_strength(
     penalty
 }
 
+pub(super) fn adjacency_q8(state: &GameState, unit: &Unit, allies: i32, attacking: bool) -> i32 {
+    if allies == 0 {
+        return 0;
+    }
+    let channel = if attacking {
+        Channel::FlankingPercent
+    } else {
+        Channel::SupportPercent
+    };
+    let percent = modifiers::unit_bonus(state, unit, channel);
+    allies * 2 * (256 + percent * 256 / 100)
+}
+
 /// Count friendly adjacent combat units for Flanking/Support using `SimRuntime::units_at` (O(1) spatial!).
 fn count_adjacent_allies(
     world: crate::World<'_>,
@@ -420,17 +433,15 @@ pub(super) fn observed_strength_q8(
                             .is_some_and(|p| p.religion != other.religion)
                     })
             });
-        return 256
-            * (theology::strength(
-                world,
-                unit,
-                attacker_plot,
-                defender_plot,
-                attacking,
-                observer,
-                opp_owner,
-            ) + player_bonus
-                + 10 * i32::from(alliance))
+        return theology::strength_q8(
+            world,
+            unit,
+            attacker_plot,
+            defender_plot,
+            attacking,
+            observer,
+            opp_owner,
+        ) + 256 * (player_bonus + 10 * i32::from(alliance))
             - wound_q8(state, unit, i32::from(Unit::MAX_HP - unit.hp));
     }
 
@@ -809,20 +820,7 @@ pub(super) fn observed_strength_q8(
             attacking,
             observer,
         );
-        let percent = if allies > 0 {
-            modifiers::unit_bonus(
-                state,
-                unit,
-                if attacking {
-                    Channel::FlankingPercent
-                } else {
-                    Channel::SupportPercent
-                },
-            )
-        } else {
-            0
-        };
-        total += allies * 2 * (100 + percent) / 100;
+        fractional += adjacency_q8(state, unit, allies, attacking);
     }
 
     // CalculateDamage receives the signed sum of the base weapon and

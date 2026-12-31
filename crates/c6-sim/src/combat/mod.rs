@@ -595,14 +595,16 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
             // the destination improvement's fortification.
             world.set_unit_fortified_turns(plan.attacker, 0);
             let atk_remaining_hp = world.damage_unit(plan.attacker, nums.attacker_damage as i16);
-            experience::award(
+            experience::change(world, def_id, def_xp);
+            experience::change(world, plan.attacker, atk_xp);
+            experience::share(
                 world,
                 def_id,
                 def_xp,
                 Some(attacker_owner),
                 plan.target_plot,
             );
-            experience::award(world, plan.attacker, atk_xp, opponent, plan.target_plot);
+            experience::share(world, plan.attacker, atk_xp, opponent, plan.target_plot);
 
             if atk_remaining_hp <= 0 {
                 history::loss(world, plan.attacker, opponent.unwrap());
@@ -727,7 +729,8 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
                 plan.mode != AttackMode::Melee
                     && (!matches!(plan.target, CombatTarget::Location(_)) || nums.pillaged)
             });
-            experience::award(world, plan.attacker, atk_xp, share_with, plan.target_plot);
+            experience::change(world, plan.attacker, atk_xp);
+            experience::share(world, plan.attacker, atk_xp, share_with, plan.target_plot);
             let defeated = match plan.target {
                 CombatTarget::City(id) => world.state().cities().get(id).is_some_and(|c| c.hp <= 0),
                 CombatTarget::District(id) => {

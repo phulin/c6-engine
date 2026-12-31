@@ -110,7 +110,7 @@ fn terrain(
     territory + site
 }
 
-pub(super) fn strength(
+pub(super) fn strength_q8(
     world: crate::World<'_>,
     unit: &Unit,
     attacker_plot: PlotId,
@@ -200,13 +200,12 @@ pub(super) fn strength(
         },
         |m| (m.feature.vegetation(), m.owner() == Some(unit.owner)),
     ));
-    (base
+    let strength = base
         + city_bonus
         + congress
         + local
-        + 2 * adjacent
-        + ctx.sum_i32(c6_rules::TargetKind::Unit, Channel::TheologicalStrength))
-    .max(1)
+        + ctx.sum_i32(c6_rules::TargetKind::Unit, Channel::TheologicalStrength);
+    (strength * 256 + super::strength::adjacency_q8(state, unit, adjacent, attacking)).max(256)
 }
 
 /// ResolveReligiousUnitVsUnitCombat places the winner before the pressure
@@ -264,14 +263,12 @@ pub(super) fn victory(
     {
         return;
     }
-    if !s.players().get(loser.owner).is_some_and(|p| {
+    let can_spread = s.players().get(loser.owner).is_some_and(|p| {
         matches!(
             p.kind,
             crate::state::PlayerKind::Major | crate::state::PlayerKind::CityState
         )
-    }) {
-        return;
-    }
+    });
     let Some(player) = s.players().get(victor.owner) else {
         return;
     };
@@ -289,7 +286,9 @@ pub(super) fn victory(
             crate::state::works::RelicSource::ReligiousUnit,
         );
     }
-    spread(world, actor, gain, &loser, center, 250);
+    if can_spread {
+        spread(world, actor, gain, &loser, center, 250);
+    }
 }
 
 pub(super) fn condemn(world: &mut WorldMut<'_>, actor: PlayerId, loser: &Unit) {

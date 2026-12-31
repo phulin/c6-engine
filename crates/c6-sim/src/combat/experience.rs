@@ -1,11 +1,11 @@
 //! Combat awards use unmodified weapon strengths and round twice. Joint war
 //! partners receive the award before the recipient's promotion cap.
 use super::*;
-use crate::progression::experience::{change, multiplier_q8};
+use crate::progression::experience::multiplier_q8;
 use crate::state::PlayerKind;
 use c6_rules::{CityState, GreatPersonClass};
 
-pub(super) use crate::progression::experience::eligible;
+pub(super) use crate::progression::experience::{change, eligible};
 
 pub(super) fn modified(s: &GameState, u: &Unit, raw: i32, attacking: bool) -> u16 {
     let multiplier = multiplier_q8(s, u, attacking);
@@ -141,7 +141,7 @@ pub fn forecast_experience(world: crate::World<'_>, plan: AttackPlan) -> u16 {
     crate::progression::experience::credited(s, attacker, xp)
 }
 
-pub(super) fn award(
+pub(super) fn share(
     w: &mut WorldMut<'_>,
     unit: UnitId,
     xp: u16,
@@ -152,7 +152,6 @@ pub(super) fn award(
     if xp == 0 {
         return;
     }
-    change(w, unit, xp);
     let Some(opponent) = opponent else { return };
     let s = w.state();
     if s.players()
@@ -185,7 +184,7 @@ pub(super) fn award(
         if pid == combatant || (pid != source && !s.diplomacy().get(source, pid).alliance) {
             continue;
         }
-        for &id in &p.units {
+        for id in p.units_in_slot_order() {
             let Some(u) = s.units().get(id) else { continue };
             if !r.unit(u.kind).is_combat() || u.can_promote() {
                 continue;
