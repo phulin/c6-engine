@@ -4,11 +4,11 @@ use c6_core::{PlotId, UnitId};
 use c6_rules::Domain;
 use c6_view::PlayerView;
 
-type Hex = (i32, i32);
+pub(super) type Hex = (i32, i32);
 
 // Twice the axial inner product. The common factor cancels in the
 // projection. Keep the two truncations separate before converting to rows.
-fn dot((x, y): Hex, (u, v): Hex) -> i32 {
+pub(super) fn dot((x, y): Hex, (u, v): Hex) -> i32 {
     x * (2 * u + v) + y * (2 * v + u)
 }
 

@@ -86,6 +86,7 @@ pub(super) fn same_controller(
 pub(super) enum Scope<'a> {
     Field,
     Nearby,
+    March(crate::npc::staging::Hex),
     Defense(&'a [UnitId]),
     Assault(&'a [UnitId]),
     Districts,
@@ -102,7 +103,10 @@ pub(super) fn collect(
     scope: Scope<'_>,
 ) {
     let defense = matches!(scope, Scope::Defense(_));
-    let units_only = matches!(scope, Scope::Nearby | Scope::Defense(_) | Scope::Assault(_));
+    let units_only = matches!(
+        scope,
+        Scope::Nearby | Scope::March(_) | Scope::Defense(_) | Scope::Assault(_)
+    );
     let role = TacticalOrder::for_unit(v, ops, u.id);
     let order = role.as_ref();
     let objective = assault::objective(order, u, v).filter(|_| !units_only);
@@ -136,8 +140,19 @@ pub(super) fn collect(
         }
         if attack.tracked_hp.is_some() && !matches!(scope, Scope::Field)
             || attack.tracked_hp.is_none() && v.visible_target(attack.mode, p) != Some(target)
-            || !eligible(v, battle, u, order, target, p)
         {
+            continue;
+        }
+        if let Scope::March(center) = scope {
+            let Some(CityAssault(f)) = order else {
+                continue;
+            };
+            if !battle.collected(v, target, p)
+                || !team::ahead(v.map_width(), center, f.proposal.plot, p)
+            {
+                continue;
+            }
+        } else if !eligible(v, battle, u, order, target, p) {
             continue;
         }
         let hp = if let Some(hp) = attack.tracked_hp {

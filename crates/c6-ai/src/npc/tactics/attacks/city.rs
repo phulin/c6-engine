@@ -7,6 +7,7 @@ use crate::npc::AssaultStage;
 enum Node {
     Alpha(Domain),
     Units(Domain),
+    March(Domain, crate::npc::staging::Hex),
     Formation,
     AirApproach,
     AirAttack,
@@ -40,20 +41,28 @@ impl Pass {
         after: AssaultStage,
         siege: bool,
         alpha: bool,
-        contact: &[Node],
+        contact: &[(Domain, Option<crate::npc::staging::Hex>)],
     ) {
         use Node::*;
         // A completed Move still clears pending orders on its way out.
         // A Sequence can enter another branch on this very update.
         if before == AssaultStage::Assemble {
-            self.nodes.extend_from_slice(contact);
+            self.nodes.extend(contact.iter().map(|&(d, _)| Units(d)));
             if siege {
                 self.nodes.push(Formation);
             }
             self.nodes.push(Clear);
+            if siege && after != AssaultStage::Assemble {
+                // Siege node 29 tests the line of march on leaving rally.
+                for &(domain, center) in contact {
+                    if let Some(center) = center {
+                        self.nodes.push(March(domain, center));
+                    }
+                }
+            }
         }
         if before != AssaultStage::Attack && after != AssaultStage::Assemble {
-            self.nodes.extend_from_slice(contact);
+            self.nodes.extend(contact.iter().map(|&(d, _)| Units(d)));
             if siege {
                 self.nodes.push(AirApproach);
             }
@@ -63,7 +72,7 @@ impl Pass {
             if alpha {
                 self.nodes.extend([Alpha(Domain::Land), Alpha(Domain::Sea)]);
             }
-            self.nodes.extend_from_slice(contact);
+            self.nodes.extend(contact.iter().map(|&(d, _)| Units(d)));
             self.nodes.extend([Districts, Siege, Fort]);
             if siege {
                 self.nodes.push(AirAttack);
@@ -212,7 +221,6 @@ impl MinorSeat {
         q: &mut SpatialQueries<'_>,
         slot: usize,
     ) {
-        use Node::*;
         let Some(old) = self.operations.iter().find_map(|op| match op {
             NpcOperation::Assault(f) if f.slot == slot => Some(f),
             _ => None,
@@ -244,7 +252,17 @@ impl MinorSeat {
                         && (!previous.contains(&id) || team::in_area(v, targets, u))
                 })
             }) {
-                contact.push(Units(domain));
+                // Battle lines use the roster before new recruits join. Keep
+                // the center fixed through earlier attacks in this same pass.
+                let center = if before == AssaultStage::Assemble
+                    && f.stage != AssaultStage::Assemble
+                    && f.proposal.operation.siege()
+                {
+                    team::midpoint(v, targets, &previous, domain)
+                } else {
+                    None
+                };
+                contact.push((domain, center));
             }
         }
         pass.schedule(
@@ -297,11 +315,11 @@ impl MinorSeat {
         }
         while let Some(&node) = self.activation.assaults.nodes.last() {
             let cmd = match node {
-                Alpha(domain) | Attack(domain) | Units(domain) => {
+                Alpha(domain) | Attack(domain) | Units(domain) | March(domain, _) => {
                     // One PlanCombatMoves call per team. A saved volley
                     // resumes its remaining orders, never a fresh scan.
                     self.activation.assaults.nodes.pop();
-                    let shots = self.team_shots(v, targets, domain, matches!(node, Units(_)));
+                    let shots = self.team_shots(v, targets, domain, node);
                     self.activation.volley.plan_raid(v, shots);
                     if let Some(cmd) = self.fire(v, targets, q) {
                         return Some(cmd);
@@ -489,8 +507,9 @@ impl MinorSeat {
         v: &PlayerView<'_>,
         targets: &Targets,
         domain: Domain,
-        units: bool,
+        node: Node,
     ) -> Vec<Shot> {
+        let units = matches!(node, Node::Units(_) | Node::March(..));
         let mut shots = Vec::new();
         let members = self
             .activation
@@ -513,10 +532,10 @@ impl MinorSeat {
             if u.attacks_remaining == 0 || !v.rules().unit(u.kind).is_combat() {
                 continue;
             }
-            let scope = if units {
-                volley::Scope::Assault(&members)
-            } else {
-                volley::Scope::Districts
+            let scope = match node {
+                Node::March(_, center) => volley::Scope::March(center),
+                Node::Units(_) => volley::Scope::Assault(&members),
+                _ => volley::Scope::Districts,
             };
             volley::collect(
                 v,
@@ -611,7 +630,7 @@ mod tests {
             AssaultStage::Attack,
             true,
             true,
-            &[Units(Land)],
+            &[(Land, Some((2, 3)))],
         );
         pass.nodes.reverse();
         assert_eq!(
@@ -620,6 +639,7 @@ mod tests {
                 Units(Land),
                 Formation,
                 Clear,
+                March(Land, (2, 3)),
                 Units(Land),
                 AirApproach,
                 Pillage,

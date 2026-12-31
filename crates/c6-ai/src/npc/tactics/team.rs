@@ -1,6 +1,7 @@
 //! OperationTeam's contact radius and Operation Attack Units' target
 //! radius are separate tests. Only the latter uses remaining movement.
 use super::*;
+use crate::npc::staging::{Hex, dot};
 use c6_core::{CityId, TribeId};
 
 /// An operation retains its team through the approach, fighting and return
@@ -338,4 +339,66 @@ impl LocalStrength {
         }
         nearby
     }
+}
+
+// FindBattleLinesAgainst uses absolute hex coordinates, even at the seam.
+fn axial(width: u16, plot: PlotId) -> Hex {
+    let i = plot.index() as i32;
+    let y = i / i32::from(width);
+    (i % i32::from(width) - y / 2, y)
+}
+
+pub(super) fn midpoint(
+    v: &PlayerView<'_>,
+    targets: &Targets,
+    members: &[UnitId],
+    domain: Domain,
+) -> Option<Hex> {
+    let mut enemies = Vec::new();
+    let mut ours = (0, 0);
+    let mut count = 0;
+    for u in members
+        .iter()
+        .filter_map(|&id| v.own_unit(id))
+        .filter(|u| v.rules().unit(u.kind).domain == domain)
+    {
+        let (x, y) = axial(v.map_width(), u.plot);
+        ours.0 += x;
+        ours.1 += y;
+        count += 1;
+        contacts(v, targets, u, |p, id| {
+            if !enemies.contains(&(p, id)) {
+                enemies.push((p, id));
+            }
+            false
+        });
+    }
+    if enemies.is_empty() {
+        return None;
+    }
+    let n = enemies.len() as i32;
+    let (x, y) = enemies
+        .into_iter()
+        .map(|(p, _)| axial(v.map_width(), p))
+        .fold((0, 0), |(x, y), (a, b)| (x + a, y + b));
+    // Each side gets equal weight after separately truncating its center.
+    Some(((ours.0 / count + x / n) / 2, (ours.1 / count + y / n) / 2))
+}
+
+pub(super) fn ahead(width: u16, (x, y): Hex, goal: PlotId, target: PlotId) -> bool {
+    let relative = |plot| {
+        let (a, b) = axial(width, plot);
+        (a - x, b - y)
+    };
+    dot(relative(goal), relative(target)) > 0
+}
+
+#[test]
+fn siege_march_uses_a_strict_forward_half_plane_in_hex_space() {
+    // Row two, column five is (4,2). The goal is due east.
+    let goal = PlotId::new(29);
+    assert!(ahead(10, (4, 2), goal, PlotId::new(26)));
+    assert!(!ahead(10, (4, 2), goal, PlotId::new(24)));
+    assert!(!ahead(10, (4, 2), goal, PlotId::new(45)));
+    assert!(ahead(10, (4, 2), goal, PlotId::new(35)));
 }
