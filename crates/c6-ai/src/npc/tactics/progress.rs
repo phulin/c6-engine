@@ -6,6 +6,7 @@ use crate::npc::{ActivationPhase, production::EconomicActivation, research::Trac
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::npc) struct HomelandPass {
     pub(in crate::npc) settlers: Option<crate::npc::settlement::Plan>,
+    pub(super) outside: Option<Vec<(UnitId, PlotId, Option<Command>)>>,
     pub(super) evacuations: Option<Vec<refuge::Evacuation>>,
 }
 
@@ -38,6 +39,7 @@ pub(in crate::npc) struct MovementBatch {
     // advances to the next scouting pass, including after a checkpoint.
     pub(in crate::npc) orders: Option<Vec<QueuedStep>>,
     // Default Barbarian HL chooses all safety points before exploration.
+    pub(super) outside: Option<Vec<(UnitId, PlotId, Option<Command>)>>,
     pub(super) evacuations: Option<Vec<refuge::Evacuation>>,
     // Once scouting starts, a reassignment can invalidate the queued
     // orders but never resets the scout pass or its reserved destinations.

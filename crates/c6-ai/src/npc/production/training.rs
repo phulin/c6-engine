@@ -23,7 +23,7 @@ pub(super) enum Source {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::npc) struct Receipt {
     pub(super) source: Source,
-    item: ProductionItem,
+    pub(super) item: ProductionItem,
     pub(super) value: i32,
     pub(super) cities: Vec<CityId>,
     pub(super) working: Option<CityId>,
@@ -227,14 +227,14 @@ impl Contracts {
                 }
             }
             Event::Worker(city) => {
-                if let Some(value) = self.builder_request(v, city)
+                if let Some((builder, value)) = self.builder_request(v, city)
                     && let Some((plot, _)) = self.reservation(v, city)
                 {
                     self.receive(
                         v,
                         reviews,
                         Source::Worker(city, plot),
-                        ProductionItem::Unit(c6_core::UnitKind::Builder),
+                        ProductionItem::Unit(builder),
                         value / 256 * 256,
                     );
                 }

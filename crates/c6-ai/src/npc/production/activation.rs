@@ -131,7 +131,7 @@ impl MinorSeat {
                         v,
                         &mut self.savings,
                         origin,
-                        ProductionItem::Unit(c6_core::UnitKind::Builder),
+                        active.receipts.iter().find(|r| r.source == source)?.item,
                         threatened(origin),
                     )
                 })?;

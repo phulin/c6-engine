@@ -259,7 +259,12 @@ pub(super) fn improvement(
     housing: i32,
 ) -> Option<i32> {
     let d = v.rules().improvement(kind);
-    let mut flow = 3 * ONE + normalize(v.improvement_base_yields(plot, kind)?);
+    let wars = v
+        .iter_known_players()
+        .filter(|&(_, kind, war)| war && kind == c6_sim::state::PlayerKind::Major)
+        .count() as i32;
+    let fort = d.defense_bonus.min(wars.max(1)) + i32::from(d.grant_fortification).min(wars);
+    let mut flow = (3 + fort) * ONE + yield_value(v, v.improvement_base_yields(plot, kind)?);
     if d.appeal_tourism || d.science_from_appeal_percent != 0 {
         let appeal = v.worker_appeal(plot)?;
         // ValueManager normalizes the fractional yield before discounting.

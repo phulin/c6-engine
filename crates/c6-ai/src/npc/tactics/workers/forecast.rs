@@ -27,9 +27,26 @@ pub(in crate::npc) fn resource<'a>(
     add: i32,
     cities: impl Iterator<Item = c6_view::ProductionForecast<'a>>,
 ) -> i32 {
+    resource_at(
+        v,
+        k,
+        start,
+        add,
+        cities,
+        v.game_speed().inverse_q8(512),
+        v.game_speed().adjust(100),
+    )
+}
+pub(in crate::npc) fn resource_at<'a>(
+    v: &PlayerView<'_>,
+    k: ResourceKind,
+    start: i32,
+    add: i32,
+    cities: impl Iterator<Item = c6_view::ProductionForecast<'a>>,
+    discount: i32,
+    turns: i32,
+) -> i32 {
     let def = v.rules().resource(k);
-    let discount = v.game_speed().inverse_q8(512);
-    let turns = v.game_speed().adjust(100);
     match def.class {
         ResourceClass::Luxury => {
             let min = income(384, discount, turns) - income(384, discount, start);
@@ -146,9 +163,15 @@ impl<'a> Budget<'a> {
             value::improvement(v, plot, kind, self.discount, start, end, food)?
         };
         let repair = action == Some(BuilderAction::RepairImprovement);
+        let clear = if action.is_some() && !repair {
+            v.worker_clearance(plot, kind, true)?
+        } else {
+            vec![]
+        };
+        let action = clear.first().copied().or(action);
         if !repair {
             value -= value::fixed(self.charge, self.discount, start);
-            if let Some(a) = action {
+            for &a in &clear {
                 value += value::harvest(v, plot, a, self.discount, start, self.turns)?;
                 if a == BuilderAction::RemoveImprovement {
                     if kind == m.improvement {
@@ -170,7 +193,7 @@ impl<'a> Budget<'a> {
                 }
             }
         }
-        if m.resource.is_some() && action != Some(BuilderAction::HarvestResource) {
+        if m.resource.is_some() && !clear.contains(&BuilderAction::HarvestResource) {
             let def = v.rules().resource(m.resource);
             let add = if !repair && def.class == ResourceClass::Strategic {
                 let rate = def.extraction * 256;
@@ -213,17 +236,8 @@ pub(super) fn best_outside(
     plot: PlotId,
     legal: &[ImprovementKind],
 ) -> Option<ImprovementKind> {
-    v.visible_owning_city(plot)
-        .and_then(|city| Budget::new(v, city))
-        .and_then(|b| {
-            legal
-                .iter()
-                .rev()
-                .filter_map(|&k| b.task(v, plot, k, None))
-                .max_by_key(|t| t.value)
-                .map(|t| t.kind)
-        })
-        .or_else(|| legal.first().copied())
+    let candidates = v.worker_improvements_at(plot);
+    candidates.first().copied().filter(|k| legal.contains(k))
 }
 
 /// AnalyzeTerrain chooses a type before GetBestLocationFor selects the

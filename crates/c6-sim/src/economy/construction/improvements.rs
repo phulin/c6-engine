@@ -114,7 +114,7 @@ pub fn improvement_site(
     plot: PlotId,
     kind: ImprovementKind,
 ) -> Result<PlotId, &'static str> {
-    projected_improvement_site(state, actor, plot, kind, None, false)
+    projected_improvement_site(state, actor, plot, kind, &[], false)
 }
 
 pub fn apply_build_improvement(
@@ -223,7 +223,7 @@ pub fn projected_improvement_site(
     actor: PlayerId,
     plot: PlotId,
     kind: ImprovementKind,
-    clearing: Option<actions::BuilderAction>,
+    clearing: &[actions::BuilderAction],
     prospective: bool,
 ) -> Result<PlotId, &'static str> {
     let rules = state.rules();
@@ -281,14 +281,14 @@ pub fn projected_improvement_site(
     }
     use actions::BuilderAction::{HarvestResource, RemoveFeature, RemoveImprovement};
     let b = state.board();
-    let feature = if clearing == Some(RemoveFeature) {
+    let feature = if clearing.contains(&RemoveFeature) {
         c6_rules::Feature::None
     } else {
         b.feature(plot)
     };
     let resource = b
         .resource(plot)
-        .filter(|_| clearing != Some(HarvestResource));
+        .filter(|_| !clearing.contains(&HarvestResource));
     if b.natural_wonder(plot).is_some() {
         return Err("natural wonder");
     }
@@ -376,7 +376,7 @@ pub fn projected_improvement_site(
         return Err("improvement cannot be built in this territory");
     }
     if let Some(industry) = enterprise {
-        if kind == industry.corporation && clearing == Some(RemoveImprovement) {
+        if kind == industry.corporation && clearing.contains(&RemoveImprovement) {
             return Err("requires an existing Industry");
         }
         return crate::economy::luxuries::industry_site(
@@ -386,7 +386,7 @@ pub fn projected_improvement_site(
             resource,
             industry,
             kind == industry.corporation,
-            clearing == Some(RemoveImprovement),
+            clearing.contains(&RemoveImprovement),
         );
     }
     // OnePerCity counts all plots belonging to the builder's city, including
@@ -395,7 +395,7 @@ pub fn projected_improvement_site(
         && let Some(city) = b.city_owner(plot).and_then(|id| state.cities().get(id))
         && city.owner == actor
         && city.territory.iter().any(|&p| {
-            b.improvement(p) == Some(kind) && !(p == plot && clearing == Some(RemoveImprovement))
+            b.improvement(p) == Some(kind) && !(p == plot && clearing.contains(&RemoveImprovement))
         })
     {
         return Err("improvement already present in city");
@@ -407,7 +407,7 @@ pub fn projected_improvement_site(
     }
     if state.city_at_plot(plot).is_some()
         || b.has_structure(plot)
-        || (b.improvement(plot).is_some() && clearing != Some(RemoveImprovement))
+        || (b.improvement(plot).is_some() && !clearing.contains(&RemoveImprovement))
         || b.has_camp(plot)
         || b.has_goody(plot)
     {

@@ -251,7 +251,7 @@ fn city_value(v: &PlayerView<'_>, c: &City) -> i32 {
     if !resources.is_empty() {
         let (_, cities) = v.income_and_production();
         for k in resources {
-            total += workers::resource(v, k, 0, 1, cities.iter().copied());
+            total += workers::resource_at(v, k, 0, 1, cities.iter().copied(), 512, 100);
         }
     }
     total >> 8

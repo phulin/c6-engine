@@ -9,7 +9,7 @@ use c6_sim::BuilderAction;
 
 mod forecast;
 use forecast::Task;
-pub(in crate::npc) use forecast::resource;
+pub(in crate::npc) use forecast::{resource, resource_at};
 
 fn outside(v: &PlayerView<'_>, u: &Unit) -> Option<PlotId> {
     v.neighborhood(u.plot, 10).find(|&p| {
@@ -21,14 +21,12 @@ fn outside(v: &PlayerView<'_>, u: &Unit) -> Option<PlotId> {
         };
         m.owner() == Some(v.actor())
             && m.improvement.is_none()
-            && m.resource.is_some()
-            && {
-                let k = m.resource;
+            && v.homeland_resource(p).is_some_and(|k| {
                 matches!(
                     v.rules().resource(k).class,
                     ResourceClass::Luxury | ResourceClass::Strategic
                 )
-            }
+            })
             && v.owned_cities()
                 .any(|(id, c)| id == owner && v.distance(c.plot, p) >= 4)
     })
@@ -227,7 +225,12 @@ impl Contract {
             && matches!(self.action, None | Some(BuilderAction::RepairImprovement))
         {
             self.action = (v.repairable_improvement(self.plot) == Some(self.kind))
-                .then_some(BuilderAction::RepairImprovement);
+                .then_some(BuilderAction::RepairImprovement)
+                .or_else(|| {
+                    v.worker_clearance(self.plot, self.kind, true)?
+                        .first()
+                        .copied()
+                });
         }
         self.active(v)
     }
@@ -350,7 +353,7 @@ impl Contracts {
                         Some(id) == origin
                             && city
                                 .active_order()
-                                .is_some_and(|o| o.item.unit() == Some(UnitKind::Builder))
+                                .is_some_and(|o| o.item.unit() == v.worker_type(c.kind))
                     })
             };
             if working {
@@ -368,13 +371,17 @@ impl Contracts {
 
     // Build City Improvement nodes 13 and 23 do not set Required City.
     // A city may train a builder for a different city's reserved site.
-    pub(in crate::npc) fn builder_request(&self, v: &PlayerView<'_>, city: CityId) -> Option<i32> {
+    pub(in crate::npc) fn builder_request(
+        &self,
+        v: &PlayerView<'_>,
+        city: CityId,
+    ) -> Option<(UnitKind, i32)> {
         let task = self.workers.iter().find(|task| task.city == city)?;
         if !task.can_dispatch(v) {
             return None;
         }
         let (_, score) = self.reservation(v, city)?;
-        let builder = UnitKind::Builder;
+        let builder = v.worker_type(task.kind)?;
         if v.units_in_slot_order().any(|(id, u)| {
             u.kind == builder
                 && u.charges > 0
@@ -386,7 +393,7 @@ impl Contracts {
         {
             return None;
         }
-        Some(score)
+        Some((builder, score))
     }
 
     pub(super) fn release_worker(&mut self, unit: UnitId) {
@@ -404,8 +411,10 @@ impl Contracts {
         let builders: Vec<_> = v
             .units_in_slot_order()
             .filter_map(|(_, u)| {
-                (u.kind == UnitKind::Builder && u.charges > 0 && activation.homeland_recruit(v, u))
-                    .then_some(u)
+                (v.rules().unit(u.kind).build_charges
+                    && u.charges > 0
+                    && activation.homeland_recruit(v, u))
+                .then_some(u)
             })
             .collect();
         if builders.is_empty() {
@@ -435,10 +444,18 @@ impl Contracts {
             let Some(destination) = contract.destination(v) else {
                 continue;
             };
+            let Some(kind) = v.worker_type(contract.kind) else {
+                continue;
+            };
+            let builders = builders
+                .iter()
+                .copied()
+                .filter(|u| u.kind == kind)
+                .collect::<Vec<_>>();
             let bound = contract
                 .builder
                 .and_then(|id| v.own_unit(id))
-                .filter(|u| u.kind == UnitKind::Builder && u.charges > 0);
+                .filter(|u| u.kind == kind && u.charges > 0);
             let policy = c6_sim::movement::search::MovementPolicy::KNOWN_SAFE;
             // Use the first controlled worker able to build this turn.
             let onsite = builders.iter().copied().find(|u| {
@@ -514,33 +531,50 @@ impl Contracts {
         v: &PlayerView<'_>,
         scratch: &mut SpatialScratch,
     ) -> Option<Command> {
-        for (unit, u) in v.units_in_slot_order() {
-            if u.charges == 0
-                || !v.rules().unit(u.kind).build_charges
-                || !activation.homeland_recruit(v, u)
-                || self.workers.iter().any(|c| c.builder == Some(unit))
-            {
-                continue;
+        if activation.homeland_pass().outside.is_none() {
+            let mut orders = Vec::new();
+            let mut q = v.spatial_queries(std::mem::take(scratch));
+            let danger = q.observed_influence();
+            for (unit, u) in v.units_in_slot_order() {
+                if u.charges == 0
+                    || !v.rules().unit(u.kind).build_charges
+                    || !activation.homeland_recruit(v, u)
+                    || self.workers.iter().any(|c| c.builder == Some(unit))
+                {
+                    continue;
+                }
+                let Some(plot) = outside(v, u) else { continue };
+                let order = if plot == u.plot {
+                    None
+                } else {
+                    q.route_avoiding(unit, plot, &danger, false)
+                        .and_then(|path| movement(v, u, path))
+                };
+                orders.push((unit, plot, order));
             }
-            let Some(plot) = outside(v, u) else { continue };
-            if plot == u.plot {
+            *scratch = q.into_scratch(None);
+            orders.reverse();
+            activation.homeland_pass().outside = Some(orders);
+        }
+        while let Some((unit, plot, order)) = activation.homeland_pass().outside.as_mut()?.pop() {
+            let Some(u) = v
+                .own_unit(unit)
+                .filter(|u| activation.homeland_recruit(v, u))
+            else {
+                continue;
+            };
+            activation.done.push(unit);
+            if u.plot == plot {
                 if let Some(improvement) =
                     forecast::best_outside(v, plot, &v.legal_improvements(unit))
                 {
-                    activation.done.push(unit);
                     return Some(Command::Unit(UnitOrder::ImproveTile {
                         builder: unit,
                         improvement,
                     }));
                 }
-            } else {
-                activation.done.push(unit);
-                let mut q = v.spatial_queries(std::mem::take(scratch));
-                let cmd = q.route(unit, plot).and_then(|path| movement(v, u, path));
-                *scratch = q.into_scratch(None);
-                if cmd.is_some() {
-                    return cmd;
-                }
+            } else if order.is_some() {
+                return order;
             }
         }
         None

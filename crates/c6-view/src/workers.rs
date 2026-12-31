@@ -45,53 +45,84 @@ impl PlayerView<'_> {
         Option<(BuilderAction, Vec<ImprovementKind>)>,
     ) {
         let direct = self.worker_sites(p, None, true);
-        let clearing = self.clearing(p).and_then(|action| {
-            let replacements = self.worker_sites(p, Some(action), true);
-            (!replacements.is_empty()).then_some((action, replacements))
+        let clearing = self.clearings(p).first().copied().and_then(|a| {
+            let choices = self.worker_sites(p, Some(a), true);
+            (!choices.is_empty()).then_some((a, choices))
         });
         (direct, clearing)
     }
-
-    fn clearing(&self, p: PlotId) -> Option<BuilderAction> {
+    pub fn homeland_resource(&self, p: PlotId) -> Option<c6_core::ResourceKind> {
+        (self.player.kind == c6_sim::state::PlayerKind::CityState && self.visible_site(p))
+            .then(|| self.sim.state().board().resource(p))
+            .flatten()
+    }
+    pub fn worker_type(&self, k: ImprovementKind) -> Option<UnitKind> {
+        let d = self.rules().improvement(k);
+        let kind = d.exclusive_builder.unwrap_or(if d.engineer_only {
+            UnitKind::MilitaryEngineer
+        } else {
+            UnitKind::Builder
+        });
+        (self.trainable_unit_type(kind) || self.owned_units().any(|(_, u)| u.kind == kind))
+            .then_some(kind)
+    }
+    fn clearings(&self, p: PlotId) -> Vec<BuilderAction> {
+        use BuilderAction::*;
+        let s = self.sim.state();
+        let b = s.board();
+        let mut result = Vec::new();
+        if !self.visible_site(p) || s.fallout(p) > 0 || b.is_flooded(p) {
+            return result;
+        }
+        if let Some(k) = b.improvement(p) {
+            if !self.rules().improvement(k).removable {
+                return result;
+            }
+            result.push(RemoveImprovement);
+        }
+        for action in [RemoveFeature, HarvestResource] {
+            if self.harvest_credit(p, action).is_some() {
+                result.push(action);
+            }
+        }
+        result
+    }
+    pub fn worker_clearance(
+        &self,
+        p: PlotId,
+        k: ImprovementKind,
+        forecast: bool,
+    ) -> Option<Vec<BuilderAction>> {
         if !self.visible_site(p) {
             return None;
         }
-        let b = self.sim.state().board();
-        let action = if let Some(k) = b.improvement(p) {
-            if !self.rules().improvement(k).removable
-                || self.sim.state().fallout(p) > 0
-                || b.is_flooded(p)
-            {
-                return None;
-            }
-            BuilderAction::RemoveImprovement
-        } else {
-            // Lakes are a terrain marker here, not a removable feature.
-            let feature = !matches!(
-                b.feature(p),
-                c6_rules::Feature::None | c6_rules::Feature::Lake
-            );
-            if !feature
-                && !b.resource(p).is_some_and(|k| {
-                    self.sim
-                        .state()
-                        .sees_resource(self.player, self.rules().resource(k))
-                })
-            {
-                return None;
-            }
-            let action = if feature {
-                BuilderAction::RemoveFeature
-            } else {
-                BuilderAction::HarvestResource
-            };
-            self.harvest_credit(p, action)?;
-            action
+        self.worker_type(k)?;
+        let valid = |a: &[_]| {
+            economy::projected_improvement_site(self.sim.state(), self.actor, p, k, a, forecast)
+                .is_ok()
         };
-        Some(action)
+        if valid(&[]) {
+            return Some(vec![]);
+        }
+        let actions = self.clearings(p);
+        for n in 1..=actions.len() {
+            for mask in 1..1u32 << actions.len() {
+                if mask.count_ones() != n as u32 {
+                    continue;
+                }
+                let plan = actions
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, &a)| (mask >> i & 1 == 1).then_some(a))
+                    .collect::<Vec<_>>();
+                if valid(&plan) {
+                    return Some(plan);
+                }
+            }
+        }
+        None
     }
 
-    /// Definition-based AI valuation, independent of current harvest legality.
     pub fn harvest_credit(&self, p: PlotId, action: BuilderAction) -> Option<Yields> {
         if !self.visible_site(p) && !self.district_expansion_site(p) {
             return None;
@@ -182,12 +213,8 @@ impl PlayerView<'_> {
         clearing: Option<BuilderAction>,
         forecast: bool,
     ) -> bool {
-        let (r, s) = (self.rules(), self.sim.state());
-        self.visible_site(p)
-            && r.builder_improvements().contains(kind.index())
-            && (clearing.is_none() || self.clearing(p) == clearing)
-            && economy::projected_improvement_site(s, self.actor, p, kind, clearing, forecast)
-                .is_ok()
+        self.worker_clearance(p, kind, forecast)
+            .is_some_and(|plan| plan.first().copied() == clearing)
     }
 
     fn worker_sites(
@@ -199,14 +226,23 @@ impl PlayerView<'_> {
         if !self.visible_site(p) {
             return vec![];
         }
-        let (r, s) = (self.rules(), self.sim.state());
-        let mut candidates = self.improvement_candidates(p, clearing);
-        candidates.0 &= r.builder_improvements().0;
+        let mut candidates = self.improvement_candidates(p, None);
+        if clearing.is_some() {
+            for &a in &self.clearings(p) {
+                candidates.0 |= self.improvement_candidates(p, Some(a)).0;
+            }
+            let b = self.sim.state().board();
+            candidates.0 |= self
+                .rules()
+                .improvement_candidates(b.terrain(p), b.is_hills(p), c6_rules::Feature::None, None)
+                .0;
+        }
         candidates
             .iter_ones()
-            .map(|i| r.improvements[i].kind)
+            .map(|i| self.rules().improvements[i].kind)
             .filter(|&k| {
-                economy::projected_improvement_site(s, self.actor, p, k, clearing, forecast).is_ok()
+                self.worker_clearance(p, k, forecast)
+                    .is_some_and(|plan| plan.is_empty() == clearing.is_none())
             })
             .collect()
     }

@@ -9,7 +9,6 @@ struct ImprovementMasks {
     clear: [[BitMask64; Terrain::COUNT]; 2],
     features: [BitMask64; Feature::COUNT],
     enterprises: BitMask64,
-    builders: BitMask64,
 }
 
 impl ImprovementMasks {
@@ -18,9 +17,6 @@ impl ImprovementMasks {
         let mut masks = Self::default();
         for d in r.available_improvements() {
             let i = d.kind.index();
-            if !d.engineer_only && d.exclusive_builder.is_none_or(|u| u == UnitKind::Builder) {
-                masks.builders.insert(i);
-            }
             if r.industry
                 .as_ref()
                 .is_some_and(|mode| mode.enterprise(d.kind))
@@ -74,10 +70,6 @@ pub struct CompiledRules {
 }
 
 impl CompiledRules {
-    pub fn builder_improvements(&self) -> BitMask64 {
-        self.improvement_masks.builders
-    }
-
     pub fn improvement_candidates(
         &self,
         terrain: Terrain,

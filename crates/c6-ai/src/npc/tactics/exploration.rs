@@ -32,7 +32,9 @@ fn destination(
     let (best, fallback) = choices.choices();
     if best.is_none()
         && pass.pass == 0
-        && let Some(stop) = q.barbarian_scout_regional_stop(u.id).filter(|&p| valid(p))
+        && let Some(stop) = q
+            .barbarian_scout_regional_stop(u.id)
+            .filter(|p| !pass.forbidden.contains(p))
     {
         return Some(stop);
     }
@@ -99,8 +101,8 @@ impl MinorSeat {
             if let Some(to) = goal
                 && let Some(path) = q.take_path_to(id, to)
             {
-                self.activation
-                    .queue_arrivals(v, u, path, &mut reserved.forbidden);
+                reserved.forbidden.push(to);
+                self.activation.queue_arrivals(v, u, path, &mut Vec::new());
             }
         }
         *scratch = q.into_scratch(None);

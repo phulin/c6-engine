@@ -129,23 +129,41 @@ impl MinorSeat {
 
             // Operation Move uses the same future-blocker allowance as
             // the expedition. An occupied camp needs a legal ring station.
+            let region = v.npc_region(goal);
+            let different = |p| region != 0 && v.npc_region(p) != 0 && region != v.npc_region(p);
             let station = if linked && q.observed_stop(guard, goal).is_none() {
                 q.reach(guard, 2)
                     .iter()
-                    .find(|a| a.can_stop && v.distance(a.plot, goal) == 1)
+                    .find(|a| a.can_stop && !different(a.plot) && v.distance(a.plot, goal) == 1)
                     .map(|a| a.plot)
                     .or_else(|| {
                         v.ring(goal, 1)
                             .filter(|&p| q.observed_stop(guard, p).is_some())
-                            .min_by_key(|&p| v.distance(g.plot, p))
+                            .min_by_key(|&p| (different(p), v.distance(g.plot, p)))
                     })
                     .unwrap_or(goal)
             } else {
                 goal
             };
+            let levels = danger.get(q);
+            let guard_strength = v
+                .observed_weapon(guard, AttackMode::Melee)
+                .unwrap_or(0)
+                .max(0) as u16;
+            let policy = if !linked && mover.id == charge
+                || linked && guard_strength < levels[goal.index()]
+            {
+                MovePolicy::KNOWN.avoiding(levels)
+            } else if v.rules().unit(mover.kind).domain == c6_rules::Domain::Land
+                && (!linked || v.rules().unit(g.kind).domain != c6_rules::Domain::Sea)
+            {
+                MovePolicy::KNOWN.avoiding_water(levels)
+            } else {
+                MovePolicy::KNOWN
+            };
             let cmd = self
                 .routes
-                .ordered(v, q, mover, station, MovePolicy::KNOWN)
+                .ordered(v, q, mover, station, policy)
                 .and_then(|path| movement(v, mover, path));
 
             if cmd.is_some() {
