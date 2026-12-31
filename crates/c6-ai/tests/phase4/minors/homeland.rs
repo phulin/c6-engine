@@ -439,7 +439,7 @@ fn free_city_retaliates_for_combat_and_pillage_against_the_first_city_only() {
 
 #[test]
 fn free_city_independence_inherits_and_spawns_only_eligible_guards() {
-    let (mut sim, home) = scenario(&[CityState, Major, Major, Major], |w| {
+    let (mut sim, home) = scenario(&[CityState, Major, Major, Major, FreeCities], |w| {
         found(w, A, 21);
         let id = found(w, B, 6);
         found(w, B, 16);

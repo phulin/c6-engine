@@ -293,12 +293,8 @@ impl MinorSeat {
                         self.savings.observe_markets(v);
                         self.development.review_sites(v);
                     }
-                    // FreeCities::Manager issues empty-queue orders at
-                    // activation priority 4, ahead of Research (3) and
-                    // the military trees in the subsequent DoTurn pass.
                     match kind {
                         PlayerKind::Barbarian => Tribe,
-                        PlayerKind::FreeCities => FreeProduction(0),
                         _ => Research(Default::default()),
                     }
                 }
@@ -339,22 +335,6 @@ impl MinorSeat {
                     }
                     self.prune_roster(v);
                     Garrison(0)
-                }
-                FreeProduction(cursor) => {
-                    while let Some(&city) = v.player().cities.get(*cursor) {
-                        *cursor += 1;
-                        if let Some(c) = v.own_city(city)
-                            && c.queue.is_empty()
-                            && let Some(item) = homeland::production(v, c)
-                        {
-                            return Command::City(CityOrder::Produce {
-                                append: false,
-                                city,
-                                item,
-                            });
-                        }
-                    }
-                    Research(Default::default())
                 }
                 Garrison(_) => {
                     if let Some(order) =

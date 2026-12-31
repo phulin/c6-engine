@@ -559,7 +559,7 @@ fn free_city_prioritizes_inherited_walls_then_queues_ordinary_builds_after_resea
         found(w, B, 22);
         let new = found(w, C, 7);
         let old = found(w, C, 15);
-        w.set_active_player(C);
+        w.set_active_player(B);
         // GOTM 228 has a prior Crossbowman and the City Center
         // production resolution. Newly created Free Cities start
         // without a trained unit, which changes the competing unit bid.
@@ -602,6 +602,13 @@ fn free_city_prioritizes_inherited_walls_then_queues_ordinary_builds_after_resea
         }
         (old, new)
     });
+    sim.execute(B, Command::ForceEndTurn).unwrap();
+    let cities = sim.state().cities();
+    assert_eq!(
+        cities.get(old).unwrap().active_order().unwrap().item,
+        Building(BuildingKind::MedievalWalls)
+    );
+    assert!(cities.get(new).unwrap().queue.is_empty());
     let mut ai = NpcDriver::new();
     let mut builds = Vec::new();
     let mut research = false;
@@ -625,11 +632,5 @@ fn free_city_prioritizes_inherited_walls_then_queues_ordinary_builds_after_resea
             bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
         );
     }
-    assert_eq!(
-        builds,
-        [
-            (old, Building(BuildingKind::MedievalWalls), false),
-            (new, Building(BuildingKind::MedievalWalls), true)
-        ]
-    );
+    assert_eq!(builds, [(new, Building(BuildingKind::MedievalWalls), true)]);
 }

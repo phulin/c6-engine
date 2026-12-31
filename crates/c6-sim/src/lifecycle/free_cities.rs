@@ -233,7 +233,59 @@ pub(crate) fn activate(w: &mut WorldMut<'_>, actor: PlayerId) {
             }
         }
         w.set_city_identity_independent(id, Some(f));
+        if let Some(order) = next_order(w.state(), id) {
+            economy::queue::place_request(w, id, order, false, None);
+        }
     }
+}
+
+// FreeCities::OnTurnActivate checks each queue before recruiting at the
+// next city. Repair by definition order, then build the last inherited wall.
+fn next_order(s: &GameState, id: CityId) -> Option<crate::state::ProductionOrder> {
+    use ProductionItem::*;
+    let city = s.cities().get(id)?;
+    if !city.queue.is_empty() {
+        return None;
+    }
+    let rules = s.rules();
+    let districts = city.districts.iter().filter_map(|&d| s.districts().get(d));
+    let allowed = |&item: &ProductionItem| economy::can_produce(s, id, item).is_ok();
+    let item = districts
+        .clone()
+        .filter(|d| {
+            d.pillaged
+                && !districts
+                    .clone()
+                    .any(|other| other.kind == d.kind && !other.pillaged)
+        })
+        .filter(|d| allowed(&RepairDistrict(d.id)))
+        .min_by_key(|d| rules.district(d.kind).collection_index)
+        .map(|d| RepairDistrict(d.id))
+        .or_else(|| {
+            city.pillaged_buildings
+                .iter_ones()
+                .map(|i| &rules.buildings[i])
+                .filter(|b| allowed(&RepairBuilding(b.kind)))
+                .min_by_key(|b| b.collection_index)
+                .map(|b| RepairBuilding(b.kind))
+        })
+        .or_else(|| {
+            city.identity
+                .independent
+                .as_ref()?
+                .walls
+                .iter()
+                .copied()
+                .filter(|&k| allowed(&Building(k)))
+                .max_by_key(|&k| rules.building(k).collection_index)
+                .map(Building)
+        })?;
+    Some(crate::state::ProductionOrder {
+        item,
+        cost: economy::city_production_cost_hundredths(s, city, item),
+        progress: 0,
+        fraction: 0,
+    })
 }
 
 pub(crate) fn can_mobilize(s: &GameState, actor: PlayerId, home: CityId, units: &[UnitId]) -> bool {
