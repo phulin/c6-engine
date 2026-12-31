@@ -976,7 +976,7 @@ pub(crate) fn populate(def: &mut LeaderDef) {
                 Unit,
                 PressureRemoval,
                 UnitType(UnitKind::Inquisitor),
-                Add(25),
+                AddPercent(25),
             ),
             combat(All(vec![DifferentReligion, AbilityTags(conventional)]), 5),
             effect(
