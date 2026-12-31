@@ -752,6 +752,30 @@ impl Run {
         let s = self.sim.state();
         let name = a["name"].as_str().ok_or("no name")?;
         let player = s.players().get(actor).ok_or("missing player")?;
+        // These are nested consequences of a declaration or envoy change.
+        // The initiating order must already have brought the ally into war.
+        if name == "declare_war" {
+            use c6_sim::state::diplomacy::WarCause::*;
+            let target = seat(number(a, "choice")?);
+            let cause = match a["arg"].as_i64().ok_or("missing declaration cause")? as i32 {
+                1348783716 => Some(Suzerain(s.suzerain(actor).ok_or("missing suzerain")?)),
+                -82274681 => Some(DefensivePact),
+                32824901 => Some(Emergency),
+                _ => None,
+            };
+            if let Some(cause) = cause {
+                let war = s.diplomacy().get(actor, target);
+                return if war.at_war && war.initiated_war == Some(cause) {
+                    Ok(())
+                } else {
+                    Err(format!(
+                        "expected {actor:?} to join war against {target:?} via {cause:?}, got {:?}",
+                        war.initiated_war
+                    )
+                    .into())
+                };
+            }
+        }
         if actor != s.active_player() || a["turn"] != s.turn() {
             return Err(format!(
                 "expected {:?} on {}, got {:?} on {}",
@@ -788,6 +812,29 @@ impl Run {
                     return Ok(());
                 }
                 self.issue(actor, Command::Movement(MovementOrder::Cancel { unit }))
+            }
+            "declare_war" => {
+                use c6_sim::state::diplomacy::WarCause::*;
+                // Types.Hash in the Windows gameplay database (KIND_WAR).
+                let target = seat(number(a, "choice")?);
+                let cause = match a["arg"].as_i64().ok_or("missing declaration cause")? as i32 {
+                    1133958949 => Surprise,
+                    1941490022 => Formal,
+                    166064814 => Holy,
+                    1970445516 => Reconquest,
+                    -566258 => Liberation,
+                    290135188 => Protectorate,
+                    567508968 => Colonial,
+                    1167699519 => Territorial,
+                    -682098451 => GoldenAge,
+                    954940652 => Retribution,
+                    -1420171028 => Ideological,
+                    other => return Err(format!("unsupported war cause {other}").into()),
+                };
+                self.issue(
+                    actor,
+                    Command::Diplomacy(DiplomacyOrder::DeclareWarWithCause { target, cause }),
+                )
             }
             "player_operation" if a["type_key"] == "BRIBE_CLAN" => {
                 let camp = c6_core::PlotId::new(number(&a["fields"], "0d893a64")?);
