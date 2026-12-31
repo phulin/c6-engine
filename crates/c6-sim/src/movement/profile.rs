@@ -34,6 +34,7 @@ pub(super) struct TileNav {
     rivers: u8,
     cliffs: u8,
     unfinished_shores: Option<bool>,
+    claimed_water: bool,
     pub(super) polder: bool,
 }
 
@@ -98,6 +99,7 @@ impl TileNav {
             route,
             polder: false,
             unfinished_shores: None,
+            claimed_water: false,
             rivers: rivers | (bridge as u8) * BRIDGE | (canal as u8) * CANAL,
             cliffs: cliffs
                 | match district_shores {
@@ -125,6 +127,7 @@ impl TileNav {
                 .map(|d| r.district(d.kind).free_embark),
         )
         .with_landmark(b.landmark(p));
+        tile.claimed_water = tile.water() && b.city_owner(p).is_some();
         tile.unfinished_shores = district
             .filter(|d| !d.completed)
             .map(|d| r.district(d.kind).free_embark);
@@ -309,10 +312,16 @@ pub(super) struct Member {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Exemptions(u8);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct MoveClass(Domain, bool, bool, Exemptions);
+pub(super) struct MoveClass(Domain, bool, bool, bool, Exemptions);
 impl Member {
     pub fn movement_class(self) -> MoveClass {
-        MoveClass(self.domain, self.can_embark, self.ocean, self.exemptions)
+        MoveClass(
+            self.domain,
+            self.can_embark,
+            self.started_embarked,
+            self.ocean,
+            self.exemptions,
+        )
     }
     pub fn denied(self, e: Edge) -> bool {
         e.closed && !self.open
@@ -602,9 +611,13 @@ impl Member {
                 && from.water() != to.water()
                 && !self.exemptions.has(Exemptions::SHORES)
                 && !if from.water() {
-                    to.district_shores()
-                        .or_else(|| from.district_shores())
-                        .unwrap_or(false)
+                    // XP2 Disembarking skips water whose city attributes
+                    // already allow the formation's starting domain (sea).
+                    self.started_embarked && from.claimed_water
+                        || to
+                            .district_shores()
+                            .or_else(|| from.district_shores())
+                            .unwrap_or(false)
                 } else {
                     from.district_shores().is_some_and(|free| {
                         to.unfinished_shores

@@ -2145,7 +2145,9 @@ fn ocean_access_does_not_replace_a_shallow_embarkation_site() {
 }
 
 #[test]
-fn water_ownership_does_not_waive_the_landing_surcharge() {
+fn embarked_builder_leaves_claimed_water_without_a_landing_surcharge() {
+    // Standard 47, 134039 and 51, 179496. Compare the unclaimed
+    // departure in Standard 48, 229095.
     let actor = PlayerId::new(0);
     let [home, start, coast, land] = [49, 51, 52, 53].map(PlotId::new);
     for claimed in [false, true] {
@@ -2181,9 +2183,13 @@ fn water_ownership_does_not_waive_the_landing_surcharge() {
         )
         .unwrap();
         let u = sim.state().units().get(unit).unwrap();
-        assert_eq!((u.plot, u.movement, u.embarked), (coast, Mp::ONE, true));
-        let landing = evaluate_step(sim.state(), unit, coast, land, u.embarked, false).unwrap();
-        assert_eq!(landing.cost, Mp::from_whole(3));
+        if claimed {
+            assert_eq!((u.plot, u.movement, u.embarked), (land, Mp::ZERO, false));
+        } else {
+            assert_eq!((u.plot, u.movement, u.embarked), (coast, Mp::ONE, true));
+            let landing = evaluate_step(sim.state(), unit, coast, land, u.embarked, false).unwrap();
+            assert_eq!(landing.cost, Mp::from_whole(3));
+        }
     }
 }
 
