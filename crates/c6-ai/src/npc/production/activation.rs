@@ -263,6 +263,11 @@ impl MinorSeat {
                         && let Some((order, saved)) = military::reduce_maintenance(v, |id| {
                             self.activation.defense.claimed(id)
                                 || self.controllers.refit_owner(id).is_some()
+                                || self
+                                    .patrols
+                                    .iter()
+                                    .flatten()
+                                    .any(|team| team.members.contains(&id))
                         })
                     {
                         *need -= saved;

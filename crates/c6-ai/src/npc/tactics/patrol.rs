@@ -1,5 +1,6 @@
 //! City states have one land and one naval objective independent of war.
 use super::*;
+use crate::npc::NpcOperation;
 use c6_sim::movement::search::MovementPolicy;
 use c6_sim::state::PlayerKind;
 
@@ -7,9 +8,10 @@ use c6_sim::state::PlayerKind;
 pub(in crate::npc) struct Patrol {
     rally: PlotId,
     goal: PlotId,
-    members: Vec<UnitId>,
+    pub(in crate::npc) members: Vec<UnitId>,
     updated: u32,
-    sailing: bool,
+    deployed: bool,
+    pursuit: bool,
     destinations: Vec<PlotId>,
 }
 
@@ -75,7 +77,7 @@ impl MinorSeat {
         best
     }
 
-    fn recruit_patrol_team(&mut self, v: &PlayerView<'_>, naval: bool) {
+    fn recruit_patrol_team(&mut self, v: &PlayerView<'_>, targets: &Targets, naval: bool) {
         let index = naval as usize;
         if self.patrols[index]
             .as_ref()
@@ -97,21 +99,49 @@ impl MinorSeat {
             goal,
             members: vec![],
             updated: v.turn(),
-            sailing: false,
+            deployed: false,
+            pursuit: false,
             destinations: vec![],
         });
         team.updated = v.turn();
         team.destinations.clear();
-        team.rally = rally;
-        team.goal = goal;
+        // NavalChooseTarget measures from the operation's last target. Ties
+        // keep the first contact in the tactical list.
+        let enemy = naval
+            .then(|| {
+                targets
+                    .enemies
+                    .iter()
+                    .filter(|e| {
+                        v.remembered_plot(e.plot)
+                            .is_some_and(|p| p.terrain.is_water())
+                    })
+                    .min_by_key(|e| v.distance(team.goal, e.plot))
+                    .map(|e| e.plot)
+            })
+            .flatten();
+        team.pursuit = enemy.is_some();
+        team.rally = enemy.unwrap_or(rally);
+        team.goal = enemy.unwrap_or(goal);
         let domain = if naval { Domain::Sea } else { Domain::Land };
-        let mut choices=v.units_in_slot_order().filter_map(|(id,u)|{
-            let d=v.rules().unit(u.kind);
-            (d.domain==domain && d.is_combat() && !d.flags.explorer && !v.player().unit_obsolete(d)
-                && self.activation.available(id) && !self.defense_reserved(v,id)
-                && !self.operations.iter().any(|op|matches!(op,crate::npc::NpcOperation::Assault(f) if f.units.contains(&id))))
-                .then_some(id)
-        }).collect::<Vec<_>>();
+        let mut choices = v
+            .units_in_slot_order()
+            .filter_map(|(id, u)| {
+                let d = v.rules().unit(u.kind);
+                let assigned = self
+                    .operations
+                    .iter()
+                    .any(|op| matches!(op, NpcOperation::Assault(f) if f.units.contains(&id)));
+                (d.domain == domain
+                    && d.is_combat()
+                    && !d.flags.explorer
+                    && !v.player().unit_obsolete(d)
+                    && self.activation.available(id)
+                    && !self.defense_reserved(v, id)
+                    && !assigned)
+                    .then_some(id)
+            })
+            .collect::<Vec<_>>();
         team.members.retain(|id| choices.contains(id));
         choices.retain(|id| !team.members.contains(id));
         choices.sort_by_key(|&id| v.distance(team.rally, v.own_unit(id).unwrap().plot));
@@ -153,7 +183,7 @@ impl MinorSeat {
             team.members.push(id);
             strength += power(v, id);
         }
-        team.sailing = team.members.iter().any(melee) && (team.sailing || strength >= resistance);
+        team.deployed = team.members.iter().any(melee) && (team.deployed || strength >= resistance);
         self.standing.release(&team.members);
         self.patrols[index] = Some(team);
     }
@@ -165,11 +195,14 @@ impl MinorSeat {
         scratch: &mut SpatialScratch,
         naval: bool,
     ) -> Option<Command> {
-        self.recruit_patrol_team(v, naval);
+        if v.player().kind != PlayerKind::CityState {
+            return None;
+        }
+        targets.observe(v);
+        self.recruit_patrol_team(v, targets, naval);
         let index = naval as usize;
         let mut team = self.patrols[index].take()?;
         let mut q = v.spatial_queries(std::mem::take(scratch));
-        targets.observe(v);
         let cmd = self
             .fire(v, targets, &mut q)
             .or_else(|| self.team_volley(v, targets, &mut q, &team.members, false))
@@ -185,8 +218,8 @@ impl MinorSeat {
                     if u.movement.is_zero() {
                         continue;
                     }
-                    let mut goal = if team.sailing { team.goal } else { team.rally };
-                    if naval && team.sailing {
+                    let mut goal = if team.deployed { team.goal } else { team.rally };
+                    if naval && team.deployed && !team.pursuit {
                         if v.can_pillage(id) {
                             return Some(Command::Combat(CombatOrder::Pillage { unit: id }));
                         }

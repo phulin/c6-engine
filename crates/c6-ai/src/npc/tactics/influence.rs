@@ -131,6 +131,45 @@ mod tests {
     }
 
     #[test]
+    fn city_state_recruits_against_a_distant_camp_and_patrols_with_a_weak_fleet_in_peace() {
+        let mut state = GameState::new(
+            Board::new(24, 8, false, Terrain::Grassland),
+            c6_sim::GameSettings::default(),
+        );
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
+        let [minor, major] = [PlayerKind::CityState, PlayerKind::Major]
+            .map(|kind| w.add_player(format!("{kind:?}"), kind, c6_core::GovernmentKind::Chiefdom));
+        w.set_active_player(minor);
+        for x in 2..9 {
+            w.set_terrain(plot(x), Terrain::Coast, false);
+        }
+        lifecycle::apply_found_city(&mut w, minor, UnitId::NONE, plot(9), "Home".into());
+        lifecycle::apply_found_city(&mut w, major, UnitId::NONE, plot(23), "Other".into());
+        w.set_highest_melee_strength(major, 100);
+        w.place_camp(plot(15), 1);
+        let warrior = spawn(&mut w, minor, UnitKind::Warrior, 13);
+        let galley = spawn(&mut w, minor, UnitKind::Galley, 8);
+        let sim = restore(state);
+        let v = PlayerView::from_simulator(&sim, minor).unwrap();
+        assert!(!v.is_at_war(major));
+        let mut seat = MinorSeat::default();
+        let mut targets = Targets::default();
+        let mut scratch = SpatialScratch::default();
+        assert_eq!(
+            seat.patrol(&v, &mut targets, &mut scratch, false),
+            Some(Command::Movement(MovementOrder::AttackMove {
+                unit: warrior,
+                destination: plot(15)
+            }))
+        );
+        assert_eq!(v.npc_naval_objective().unwrap().2, 100);
+        seat.patrol(&v, &mut targets, &mut scratch, true);
+        assert_eq!(seat.patrols[0].as_ref().unwrap().members, [warrior]);
+        assert_eq!(seat.patrols[1].as_ref().unwrap().members, [galley]);
+    }
+
+    #[test]
     fn military_influence_includes_unseen_live_fire() {
         let (state, _, _) = position();
         let mut sim = restore(state);
