@@ -30,6 +30,9 @@ class BoundaryTest(unittest.TestCase):
         self.assertEqual(header["seed"], 42)
         self.assertEqual(save["random"], [794569203, 20393])
         self.assertEqual(len(save["cities"]), 41)
+        titles, posts = save["governors"][0]
+        self.assertEqual(titles, 7)
+        self.assertEqual(posts[1], [0, 65536, [30, 31, 32], [(0, 65536, 5)], 0])
         self.assertEqual(len(save["units"]), 121)
         self.assertEqual(len(save["land"]), 598)
         self.assertEqual(len(save["districts"]), 142)
@@ -42,6 +45,9 @@ class BoundaryTest(unittest.TestCase):
         self.assertEqual(len(save["named_rivers"]), 18)
         self.assertEqual(sum(u["builds"] for u in save["units"]), 33)
         self.assertFalse(save["unknown"])
+        _, next_save = frames(Path(os.environ["C6_STANDARD_42"]), turn=208)
+        moksha = next(p for p in next_save["governors"][3][1] if p[2][0] == 12)
+        self.assertEqual(moksha[4], 7)
 
     @unittest.skipUnless(
         os.getenv("C6_STANDARD_42") and os.getenv("C6_NATIVE_REPLAY"),

@@ -1,0 +1,246 @@
+//! XP2 stores six promotion rows per governor. The first is earned at appointment.
+use super::{Result, compare::Report, import::Frame, seat};
+use c6_core::{CityId, PlayerId};
+use c6_rules::{GovernorKind as G, GovernorPromotion as P};
+use c6_sim::{Command, ProgressionOrder as Order, Simulator, WorldMut};
+use serde_json::Value;
+use std::collections::HashMap;
+
+type Cities = HashMap<(PlayerId, u32), CityId>;
+pub type Roster = (u8, Vec<(i32, u32, Vec<usize>, Vec<(i32, u32, u8)>, u8)>);
+fn governor(i: usize) -> Result<G> {
+    use G::*;
+    [
+        Victor, Amani, Moksha, Magnus, Liang, Pingala, Reyna, Ibrahim,
+    ]
+    .get(i)
+    .copied()
+    .ok_or_else(|| format!("unknown governor {i}").into())
+}
+fn bit(i: usize) -> u8 {
+    // Affluence, Local Informants and Reyna's two final promotions
+    // occupy opposite slots in the native and simulation trees.
+    1 << (match i {
+        8 => 9,
+        9 => 8,
+        40 => 41,
+        41 => 40,
+        n => n,
+    } % 6)
+}
+
+pub fn restore(w: &mut WorldMut<'_>, cities: &Cities, frame: &Frame) -> Result<()> {
+    for (owner, (points, posts)) in frame.governors.iter().enumerate() {
+        let actor = seat(owner as u32);
+        let mut available = *points;
+        for (host, city, skills, sites, neutralized) in posts {
+            let g = governor(skills.first().ok_or("missing base ability")? / 6)?;
+            available = available
+                .checked_sub(skills.len() as u8)
+                .ok_or("overspent governor titles")?;
+            w.appoint_governor(actor, g);
+            w.set_governor_neutralized(actor, g, *neutralized);
+            w.set_governor_earned(actor, g, skills.iter().fold(0, |bits, &i| bits | bit(i)));
+            if *host >= 0 {
+                let id = cities
+                    .get(&(seat(*host as u32), *city))
+                    .ok_or("missing governor city")?;
+                w.set_governor_assignment(actor, g, *id);
+            }
+            for &(raw, id, time) in sites {
+                if raw >= 0
+                    && let Some(&id) = cities.get(&(seat(raw as u32), id))
+                {
+                    w.add_governor_site(actor, g, id, time);
+                }
+            }
+        }
+        w.set_governor_titles(actor, available);
+    }
+    Ok(())
+}
+
+pub fn request(
+    sim: &mut Simulator,
+    report: &mut Report,
+    cities: &Cities,
+    kind: &str,
+    a: &Value,
+) -> Result<()> {
+    let event = a["event_index"].as_u64().ok_or("event")?;
+    let callback = a["name"] != "player_operation";
+    let actor = seat(a["owner"].as_u64().ok_or("owner")? as u32);
+    let field = |key: &str, name: &str| -> Result<i64> {
+        (if callback {
+            &a[name]
+        } else {
+            &a["fields"][key]
+        })
+        .as_i64()
+        .ok_or_else(|| format!("missing {name} at {event}").into())
+    };
+    let g = governor(field("af5e1625", "choice")? as usize)?;
+    let p = sim
+        .state()
+        .players()
+        .get(actor)
+        .ok_or("unknown governor owner")?;
+    let current = p.governor_assignments[g as usize];
+    let entity = format!("player/{}/{g:?}", actor.index());
+    let command = match kind {
+        "APPOINT_GOVERNOR" => Order::AppointGovernor { governor: g },
+        "appoint_governor" => {
+            report.check(
+                "governor_calls",
+                event,
+                &entity,
+                "appointed",
+                true,
+                p.has_governor(g),
+            );
+            return Ok(());
+        }
+        "promote_governor" | "PROMOTE_GOVERNOR" => {
+            let i = field("6d4bd4ea", "promotion")? as usize;
+            if governor(i / 6)? != g {
+                return Err("invalid governor promotion".into());
+            }
+            if callback {
+                report.check(
+                    "governor_calls",
+                    event,
+                    &entity,
+                    "promotion",
+                    true,
+                    p.governors.earned[g as usize] & bit(i) != 0,
+                );
+                return Ok(());
+            }
+            let promotion = *P::ALL
+                .iter()
+                .find(|p| p.governor() == g && p.bit() == bit(i))
+                .ok_or("invalid base promotion")?;
+            Order::PromoteGovernor { promotion }
+        }
+        "ASSIGN_GOVERNOR" | "assign_governor" => {
+            let raw = field("0483191c", "city_owner")?;
+            let local = field("e5f2cf9b", "city")? as u32;
+            // Player::Governors::AssignGovernor returns before looking up
+            // an invalid target. The instance hook runs *before* CanAssignGovernor,
+            // including for duplicate and neutralized attempts.
+            if raw == -1 && local == u32::MAX || p.governors.neutralized[g as usize] != 0 {
+                report
+                    .count(if callback {
+                        "governor_calls"
+                    } else {
+                        "governor_orders"
+                    })
+                    .skipped += 1;
+                return Ok(());
+            }
+            let host = seat(raw as u32);
+            let Some(&city) = cities.get(&(host, local)) else {
+                report.count("governor_orders").unknown += 1;
+                return Ok(());
+            };
+            if !callback && current == city {
+                report.count("governor_orders").skipped += 1;
+                return Ok(());
+            }
+            if callback {
+                report.check(
+                    "governor_calls",
+                    event,
+                    &entity,
+                    "assignment",
+                    city,
+                    current,
+                );
+                return Ok(());
+            }
+            Order::AssignGovernor { governor: g, city }
+        }
+        _ => unreachable!(),
+    };
+    let mut w = sim.world_mut();
+    w.set_active_player(actor);
+    w.set_turn(a["turn"].as_u64().ok_or("turn")? as u32);
+    let error = sim
+        .execute(actor, Command::Progression(command))
+        .err()
+        .map(|e| format!("{e:?}"));
+    report.check("governor_orders", event, &entity, "rejection", None, error);
+    Ok(())
+}
+
+// Compare native handles, including retained establishment at former posts.
+// A location outside the imported city table is not an unassigned governor.
+pub fn check(sim: &Simulator, report: &mut Report, cities: &Cities, frame: &Frame) -> Result<()> {
+    let names: HashMap<_, _> = cities
+        .iter()
+        .map(|(&(p, n), &id)| (id, (p.index() as i32, n)))
+        .collect();
+    let name = |id: CityId| {
+        if id.is_none() {
+            (-1, u32::MAX)
+        } else {
+            names.get(&id).copied().unwrap_or((-2, u32::MAX))
+        }
+    };
+    let event = frame.event_index;
+    for (owner, (titles, posts)) in frame.governors.iter().enumerate() {
+        let p = sim.state().players().get(seat(owner as u32)).unwrap();
+        let entity = format!("player/{owner}");
+        let spent = posts.iter().map(|post| post.2.len()).sum::<usize>();
+        report.check(
+            "governor_save",
+            event,
+            &entity,
+            "titles",
+            *titles as usize - spent,
+            p.governor_titles as usize,
+        );
+        let mut earned = [0; G::COUNT];
+        for &(host, city, ref skills, ref sites, neutralized) in posts {
+            let g = governor(skills[0] / 6)?;
+            let entity = format!("{entity}/{g:?}");
+            report.check(
+                "governor_save",
+                event,
+                &entity,
+                "neutralized",
+                neutralized,
+                p.governors.neutralized[g as usize],
+            );
+            earned[g as usize] = skills.iter().fold(0, |bits, &i| bits | bit(i));
+            report.check(
+                "governor_save",
+                event,
+                &entity,
+                "posting",
+                (host, city),
+                name(p.governor_assignments[g as usize]),
+            );
+            let mut want: Vec<_> = sites.iter().map(|&(raw, id, n)| ((raw, id), n)).collect();
+            let mut got: Vec<_> = p
+                .governors
+                .sites
+                .iter()
+                .filter(|s| s.0 == g)
+                .map(|&(_, id, n)| (name(id), n))
+                .collect();
+            want.sort_unstable();
+            got.sort_unstable();
+            report.check("governor_save", event, &entity, "progress", want, got);
+        }
+        report.check(
+            "governor_save",
+            event,
+            &entity,
+            "promotions",
+            earned,
+            p.governors.earned,
+        );
+    }
+    Ok(())
+}

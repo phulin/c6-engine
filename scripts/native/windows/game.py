@@ -515,6 +515,13 @@ def prepare(run, limit=None, deals_from=None):
                 frame["camps"] = camp_orders(data)
                 frame["civic_queues"] = civic_queues(data, names)
                 yield frame
+            elif not stack and b'"hash":"da3ef23d"' in line:
+                # Title changes are inputs to the isolated governor checks.
+                # A village grant inside a unit order belongs to its result.
+                grant = json.loads(line)
+                payload = bytes.fromhex(grant.pop("payload"))
+                amount, owner = struct.unpack_from("<i16xi", payload, 40)
+                yield dict(grant, kind="grant", owner=owner, titles=amount)
             # XP2 also emits this event for progress awarded by a village.
             # Only use the report at activation as a choice of current civic.
             elif not stack and b'"name":"civic_selected"' in line:

@@ -22,6 +22,7 @@ pub struct Frame {
     pub(super) random: [u32; 2],
     pub(super) units: Vec<Sample>,
     pub(super) cities: Vec<(u32, u32, u32, u16, u32, u32, bool, bool)>,
+    pub(super) governors: [super::governors::Roster; 6],
     contacts: Vec<(u32, u32, bool, bool)>,
     named_rivers: Vec<u32>,
     named_places: Vec<(u32, u16, u32)>,
@@ -66,7 +67,7 @@ pub(super) struct Sample {
 // a dependent command. An absent account is distinct from a zero balance.
 pub const UNRESOLVED: &[&str] = &[
     "phase, controller cursor and pending choices",
-    "player survival, era, economy, policies, governors, religion, research grants, treaties and open borders",
+    "player survival, era, economy, policies, governor title sources, religion, research grants, treaties and open borders",
     "historical plot memory, shared sight sources, espionage and gossip",
     "city production, buildings, loyalty, workers, damage and founding history",
     "district health, costs, progress, wonder completion and trade routes",
@@ -431,6 +432,7 @@ impl Template {
                 w.set_alive(seat(raw), false);
             }
         }
+        super::governors::restore(&mut w, &cities, f).map_err(|e| e.to_string())?;
         for (&raw, (known, visible)) in self.owners.iter().zip(&f.sight) {
             let actor = seat(raw);
             w.clear_discovered(actor);

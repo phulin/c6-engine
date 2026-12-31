@@ -104,6 +104,49 @@ def districts(data, names, tiles):
     return sites
 
 
+# Player::Governors v6, allocation header and Governor::Instance v16.
+GOVERNORS = re.compile(rb"\x06\0\0\0.\0\0\0\x01\x00\x01\x00\x10\0\0\0", re.S)
+
+
+def governors(data):
+    players = []
+    for table in GOVERNORS.finditer(data):
+        points, capacity, count = struct.unpack_from("<I8xII", data, table.start() + 4)
+        if points > 48 or capacity not in (0, 8) or count > 7:
+            continue
+        if count and not data.startswith(b"LOC_GOVERNOR_", table.start() + 44):
+            continue
+        p = table.start() + 24
+        posts = []
+        for index in range(count):
+            slot, version, _, _, length = struct.unpack_from("<5I", data, p)
+            if slot != index or version != 16 or length > 128:
+                raise ValueError("invalid governor slot")
+            p += 20 + length
+            host, _, city, owner = struct.unpack_from("<hhIi", data, p)
+            neutralized, = struct.unpack_from("<i", data, p + 37)
+            size, = struct.unpack_from("<I", data, p + 78)
+            sites = list(struct.iter_unpack("<hhIi", data[p+82:p+82+12*size]))
+            p += 82 + 12 * size
+            if owner != len(players) or struct.unpack_from("<I", data, p)[0] != 48:
+                raise ValueError("invalid governor promotion table")
+            # The pinned XP2 catalog has six promotions per governor,
+            # including the base ability granted by appointment.
+            earned = [j for j in range(48) if data[p + 8 + 5*j]]
+            if not earned or earned[0] % 6 or earned[-1] >= earned[0] + 6:
+                raise ValueError("mixed governor promotions")
+            # EditTurnsOnSite keeps zeroes until the following tick and
+            # writes one turn against the invalid city while unassigned.
+            # Neither grants progress at any location.
+            sites = [(raw, local, n) for raw, _, local, n in sites if raw >= 0 and n]
+            posts.append([host, city, earned, sites, neutralized])
+            p += 4 + 5 * 48 + 5
+        players.append([points, posts])
+    if len(players) != 17:
+        raise ValueError(f"expected 17 governor tables, found {len(players)}")
+    return players[:6]
+
+
 def visibility(data, players):
     """XP2 visibility instances in save seat order. Layer zero is combined sight."""
     n = 74 * 46
@@ -197,6 +240,7 @@ def decode(data, header, frame, names, unit_types):
         "civic": research(data, names, "CIVIC_CODE_OF_LAWS", 61),
         "suzerains": suzerains(data),
         "contacts": contacts(data, players),
+        "governors": governors(data),
         "unknown": unknown,
     }
 

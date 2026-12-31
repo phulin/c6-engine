@@ -37,12 +37,12 @@ pub struct Call {
 }
 
 #[derive(Default, Serialize)]
-struct Counts {
+pub(super) struct Counts {
     compared: u64,
     divergent: u64,
-    unknown: u64,
+    pub(super) unknown: u64,
     unsupported: u64,
-    skipped: u64,
+    pub(super) skipped: u64,
 }
 
 #[derive(Default, Serialize)]
@@ -67,7 +67,7 @@ impl Report {
             ..Self::default()
         }
     }
-    fn count(&mut self, scope: &'static str) -> &mut Counts {
+    pub(super) fn count(&mut self, scope: &'static str) -> &mut Counts {
         self.counts.entry(scope).or_default()
     }
     fn diff(
@@ -82,11 +82,11 @@ impl Report {
         println!(
             "{}",
             json!({"seed":self.seed,"turn":self.turn,"step":self.step,"event":event,
-            "conditional":matches!(scope,"commands"|"command_rng"|"routes"|"unit_save"|"research_save"|"city_save"),
+            "conditional":matches!(scope,"commands"|"command_rng"|"routes"|"unit_save"|"research_save"|"city_save"|"governor_save"|"governor_orders"|"governor_calls"),
             "scope":scope,"entity":entity,"field":field,"expected":expected,"actual":actual})
         );
     }
-    fn check<T: PartialEq + Serialize>(
+    pub(super) fn check<T: PartialEq + Serialize>(
         &mut self,
         scope: &'static str,
         event: u64,
@@ -361,6 +361,12 @@ pub fn interval(
             );
             rng.below(bound);
         }
+        if a["kind"] == "grant" {
+            let actor = seat(a["owner"].as_u64().ok_or("title recipient")? as u32);
+            sim.world_mut()
+                .add_governor_titles(actor, a["titles"].as_u64().ok_or("title count")? as u8);
+            continue;
+        }
         if a["kind"] != "action" {
             continue;
         }
@@ -377,6 +383,23 @@ pub fn interval(
                 n,
                 u64::from(rng.call_count()),
             );
+        }
+        if name == "activate"
+            && let Some(raw @ 0..=5) = a["owner"].as_u64()
+        {
+            sim.world_mut().advance_governors(seat(raw as u32));
+        }
+        if matches!(
+            kind,
+            "appoint_governor"
+                | "APPOINT_GOVERNOR"
+                | "assign_governor"
+                | "ASSIGN_GOVERNOR"
+                | "promote_governor"
+                | "PROMOTE_GOVERNOR"
+        ) {
+            super::governors::request(&mut sim, report, &cities, kind, a)?;
+            continue;
         }
         let call = by_event.get(&event).map(|&i| &calls[i]);
         let choice = matches!(name, "research" | "civic");
@@ -496,6 +519,7 @@ pub fn interval(
     check_units(report, right, calls, &predicted, &mut scratch, &mut ids)?;
     check_research(report, right, &sim, research);
     check_cities(report, right, &sim, &cities);
+    super::governors::check(&sim, report, &cities, right)?;
     report.intervals += 1;
     Ok(())
 }
