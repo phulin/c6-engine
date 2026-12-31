@@ -302,13 +302,20 @@ impl WorldMut<'_> {
         let mut renewable = false;
         let mut drought = false;
         let mut dome = false;
+        let mut camp_or_pasture = false;
         for kind in kinds.into_iter().flatten().filter(|k| k.is_some()) {
             let def = self.state.rules().improvement(kind);
             renewable |= def.renewable_power > 0;
             drought |= def.prevents_drought;
+            camp_or_pasture |= matches!(kind, ImprovementKind::Camp | ImprovementKind::Pasture);
             dome |= def.city_state == Some(c6_rules::CityState::Samarkand);
         }
         if let Some(city) = self.board().city_owner(plot) {
+            // Poundmaker counts destination camps and pastures for both
+            // the sender's food and the recipient's gold on active routes.
+            if camp_or_pasture {
+                self.state.refresh_city_trade(city);
+            }
             if drought {
                 self.state.owned_yields(&[city]);
             } else {

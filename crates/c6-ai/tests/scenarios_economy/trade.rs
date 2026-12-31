@@ -336,6 +336,15 @@ fn cree_claims_only_unowned_tiles_in_range_and_counts_destination_improvements_f
     send(&mut sim, trader, dest);
     assert_eq!(income(&sim, start).food, 200);
     assert_eq!(income(&sim, dest).gold, 200);
+    let mut state = sim.snapshot();
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    for (kind, amount) in [(ImprovementKind::NONE, 100), (ImprovementKind::Camp, 200)] {
+        w.set_improvement(plot(11), kind);
+        let yields = |city| economy::trade::city_trade_route_yields(w.state(), city);
+        assert_eq!(yields(start).food, amount);
+        assert_eq!(yields(dest).gold, amount);
+    }
     assert_eq!(sim.state().board().owner(plot(5)), None);
     for _ in 0..3 {
         sim.execute(A, Command::EndTurn).unwrap();
