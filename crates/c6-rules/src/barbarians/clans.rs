@@ -18,6 +18,7 @@ pub enum ClanKind {
 pub enum ClanDeal {
     Hire,
     Bribe,
+    /// PlayerId::NONE requests the first met rival in clan preference order.
     Incite(c6_core::PlayerId),
     Ransom,
 }

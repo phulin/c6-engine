@@ -9,6 +9,7 @@ use c6_rules::{CompiledRules, Domain};
 fn interruptible(s: &GameState, actor: PlayerId, id: UnitId) -> Option<&Unit> {
     s.units().get(id).filter(|u| {
         u.owner == actor
+            && u.plot.is_some()
             && u.hp > 0
             && !crate::economy::trade::is_active_trader(s, id)
             && s.flight(id).is_none_or(|f| f.patrol.is_none())
@@ -41,7 +42,7 @@ pub fn can_target_unit(
 /// Their restored movement still pays for dispatch, transfer or flight.
 pub(super) fn accepts_move_to(r: &CompiledRules, u: &Unit) -> bool {
     let d = r.unit(u.kind);
-    !d.flags.spy && !d.flags.is_trader && d.domain != Domain::Air
+    u.plot.is_some() && !d.flags.spy && !d.flags.is_trader && d.domain != Domain::Air
 }
 
 pub fn can_move_to(
@@ -77,6 +78,7 @@ pub fn can_cancel(s: &GameState, actor: PlayerId, id: UnitId) -> bool {
     // acts on its pending operation independently of the reserved base.
     s.units().get(id).is_some_and(|u| {
         u.owner == actor
+            && u.plot.is_some()
             && u.hp > 0
             && u.has_pending_operation()
             && !crate::economy::trade::is_active_trader(s, id)
@@ -235,7 +237,8 @@ pub fn tactical_stop(
 pub(crate) fn must_disperse(world: crate::World<'_>, u: &Unit) -> bool {
     let r = world.rules();
     let d = r.unit(u.kind);
-    !d.flags.spy
+    u.plot.is_some()
+        && !d.flags.spy
         && !d.flags.is_trader
         && crowded_member(world.state, world.state.units_at(u.plot), u, d.layer_mask())
 }

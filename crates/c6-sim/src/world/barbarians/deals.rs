@@ -142,13 +142,12 @@ fn plans(
             })
             .min_by_key(|&plot| g.distance(plot, camp))
             .unwrap_or(center);
-        if let Some(spawn) = if placement::valid_at(s, &fresh, plot) {
+        let spawn = if placement::valid_at(s, &fresh, plot) {
             Some(plot)
         } else {
             placement::alternate_for_member(s, &fresh, plot, &p.discovered, |_| false)
-        } {
-            add(ClanDeal::Hire, Some(k), price(k, 153), Some(spawn), None);
-        }
+        };
+        add(ClanDeal::Hire, Some(k), price(k, 153), spawn, None);
     }
     add(
         ClanDeal::Bribe,
@@ -224,18 +223,20 @@ pub(crate) fn prepare(
     camp: PlotId,
     deal: ClanDeal,
 ) -> Option<Plan> {
-    plans(
-        s,
-        actor,
-        camp,
-        if let ClanDeal::Incite(target) = deal {
-            Some(target)
-        } else {
-            None
-        },
-    )?
-    .into_iter()
-    .find(|p| p.offer.deal == deal && p.offer.cooldown == 0 && p.offer.affordable)
+    let explicit = match deal {
+        ClanDeal::Incite(target) if target.is_some() => Some(target),
+        _ => None,
+    };
+    // Automatic incitement selects the first met rival in stable weight order
+    // before checking the price. No draw or search for a cheaper rival.
+    plans(s, actor, camp, explicit)?
+        .into_iter()
+        .find(|p| {
+            p.offer.deal == deal
+                || (deal == ClanDeal::Incite(PlayerId::NONE)
+                    && matches!(p.offer.deal, ClanDeal::Incite(_)))
+        })
+        .filter(|p| p.offer.cooldown == 0 && p.offer.affordable)
 }
 
 impl Plan {
@@ -253,10 +254,24 @@ impl Plan {
         if captive.is_some() {
             w.change_gold(actor, payment);
         }
-        if let (Some(kind), Some(plot)) = (offer.unit, spawn) {
-            let uid = crate::world::spawn_unit(w, actor, kind, plot, None);
+        if let Some(kind) = offer.unit {
+            // HireClan creates a roster entry before testing placement. A blocked
+            // hire keeps its movement and still pays the cost and starts cooldown.
+            let uid = if let Some(plot) = spawn {
+                crate::world::spawn_unit(w, actor, kind, plot, None)
+            } else {
+                w.spawn_unplaced(crate::world::fresh_unit(
+                    w.state(),
+                    actor,
+                    kind,
+                    PlotId::NONE,
+                    None,
+                ))
+            };
             crate::progression::unit_created(w, uid);
-            placement::finish_placement(w, uid);
+            if spawn.is_some() {
+                placement::finish_placement(w, uid);
+            }
             if let Some(old) = captive {
                 crate::movement::finish_unit_moves(w, uid);
                 crate::lifecycle::destroy_unit(w, old);
@@ -315,6 +330,56 @@ mod tests {
     use super::super::scenarios::{BARB, CAMP, setup};
     use super::*;
     use c6_rules::barbarians::TribeName;
+
+    #[test]
+    fn blocked_hire_keeps_its_roster_slot_and_pays_the_clan() {
+        let mut s = setup();
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
+        let actor = PlayerId::new(1);
+        w.set_active_player(actor);
+        w.set_clan_claim_counter(0);
+        let id = w
+            .start_tribe(
+                CAMP,
+                TribeName {
+                    kind: TribeKind::Clan(ClanKind::Naval),
+                    number: 6,
+                },
+            )
+            .unwrap();
+        // The only city is inland and there is no water on the board.
+        w.grant_tech(BARB, c6_core::TechKind::Sailing);
+        let center = PlotId::new(114);
+        crate::lifecycle::create_city(&mut w, actor, None, center, "Rome".into());
+
+        w.set_gold(actor, 50000);
+        let hire = prepare(w.state(), actor, CAMP, ClanDeal::Hire).unwrap();
+        assert!(hire.spawn.is_none());
+        let cost = hire.offer.gold;
+        hire.apply(&mut w);
+        let p = w.state().players().get(actor).unwrap();
+        assert_eq!(p.gold, 50000 - 100 * i64::from(cost));
+        assert_eq!(p.units.len(), 1);
+        let hired = p.units[0];
+        assert!(w.state().units().get(hired).unwrap().plot.is_none());
+        assert!(!w.state().units().get(hired).unwrap().movement.is_zero());
+        assert!(!orders::ready_to_move(w.state(), actor, hired));
+        assert!(!orders::can_move_to(w.state(), actor, hired, center));
+        assert_eq!(
+            w.state().tribes()[id.index()]
+                .transactions
+                .last()
+                .unwrap()
+                .deal,
+            ClanDeal::Hire
+        );
+        assert!(prepare(w.state(), actor, CAMP, ClanDeal::Hire).is_none());
+        crate::visibility::refresh_all(&mut w);
+        let mut sim = crate::Simulator::from_scenario(s);
+        sim.execute(actor, crate::Command::ForceEndTurn).unwrap();
+        assert!(sim.state().units().get(hired).unwrap().plot.is_none());
+    }
 
     #[test]
     fn bribe_timer_counts_activations_and_cooldown_counts_turns() {

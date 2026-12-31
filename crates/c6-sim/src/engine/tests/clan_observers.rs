@@ -328,3 +328,32 @@ fn only_the_assigned_scout_reports_a_farm_seen_on_placement() {
         );
     }
 }
+
+#[test]
+fn automatic_incite_skips_self_and_targets_the_first_met_rival_without_a_draw() {
+    use c6_rules::barbarians::ClanDeal;
+    let Frontier {
+        mut state,
+        payer,
+        trader,
+        one,
+        ..
+    } = frontier();
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    w.set_met(payer, trader);
+    w.set_gold(payer, 50000);
+    w.add_tribe_incite_target(one, payer);
+    w.add_tribe_incite_target(one, trader);
+    let rng = w.state().rng().gameplay;
+    let plan = crate::world::barbarians::deals::prepare(
+        w.state(),
+        payer,
+        PlotId::new(112),
+        ClanDeal::Incite(PlayerId::NONE),
+    )
+    .unwrap();
+    plan.apply(&mut w);
+    assert_eq!(w.state().tribes()[one.index()].rampage_target, Some(trader));
+    assert_eq!(w.state().rng().gameplay, rng);
+}

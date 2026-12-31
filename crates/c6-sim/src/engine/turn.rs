@@ -260,7 +260,7 @@ impl Simulator {
             // the queued operation behind a held move, fortify or repair.
             // Windows Standard 27187 wakes the warrior. The following
             // activation (28088) still has Fortify at the front of the queue.
-            let Some(u) = w.state().units().get(uid) else {
+            let Some(u) = w.state().units().get(uid).filter(|u| u.plot.is_some()) else {
                 continue;
             };
             let next = match u.standing_order {

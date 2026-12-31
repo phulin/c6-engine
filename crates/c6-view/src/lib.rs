@@ -232,7 +232,7 @@ impl<'a> PlayerView<'a> {
             .state()
             .units()
             .get(id)
-            .filter(|u| u.owner == self.actor)
+            .filter(|u| u.owner == self.actor && u.plot.is_some())
     }
 
     /// Return the first legal friendly swap in arrival order on one tile.
@@ -354,7 +354,7 @@ impl<'a> PlayerView<'a> {
         self.player
             .units
             .iter()
-            .filter_map(|&uid| self.sim.state().units().get(uid).map(|u| (uid, u)))
+            .filter_map(|&uid| self.own_unit(uid).map(|u| (uid, u)))
     }
 
     pub fn own_city(&self, id: CityId) -> Option<&'a City> {
