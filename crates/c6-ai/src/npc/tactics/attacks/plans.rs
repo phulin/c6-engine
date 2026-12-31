@@ -222,7 +222,7 @@ impl Plans {
                 } else if !targets.single_primary_target(v, e) {
                     continue;
                 }
-                v.npc_threat(e.id).map(|t| priority(v, targets, t))
+                v.npc_threat(e.id).map(|t| priority(v, t))
             } else if v
                 .visible_occupation_target(e.id)
                 .is_some_and(|act| occupation::exposed(v, targets, e.plot, act))

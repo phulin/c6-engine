@@ -103,7 +103,7 @@ pub(super) fn high_priority(v: &PlayerView<'_>, t: VisibleThreat) -> bool {
     }
 }
 
-fn priority(v: &PlayerView<'_>, _targets: &Targets, t: VisibleThreat) -> Priority {
+fn priority(v: &PlayerView<'_>, t: VisibleThreat) -> Priority {
     let barb = v.player().kind == PlayerKind::Barbarian;
     let enemy = t.unit;
     let def = v.rules().unit(enemy.kind);
@@ -119,13 +119,7 @@ fn priority(v: &PlayerView<'_>, _targets: &Targets, t: VisibleThreat) -> Priorit
     } else if (!barb
         && v.visible_allied_district_plots()
             .any(|p| near_site(v, t, p)))
-        || v.visible_units_on(enemy.plot).any(|other| {
-            let def = v.rules().unit(other.kind);
-            other.id != enemy.id
-                && other.plot == enemy.plot
-                && def.on_primary_layer()
-                && !def.is_combat()
-        })
+        || t.npc_escort_priority
     {
         Priority::Medium
     } else {

@@ -294,16 +294,20 @@ fn suleiman_gets_sole_access_to_ibrahim_and_a_title_at_gunpowder() {
 
 #[test]
 fn last_turn_land_contact_can_be_pursued_but_not_attacked_through_fog() {
-    let (sim, (hunter, guard)) = scenario(&[PlayerKind::Major, PlayerKind::CityState], |w| {
-        found(w, A, 3);
-        found(w, B, 16);
-        w.set_met(A, B);
-        w.set_war(A, B, true);
-        w.set_active_player(B);
-        let hunter = spawn(w, B, UnitKind::Horseman, 9);
-        let guard = spawn(w, A, UnitKind::Warrior, 8);
-        (hunter, guard)
-    });
+    let (sim, (hunter, guard)) = scenario(
+        &[PlayerKind::Major, PlayerKind::CityState, PlayerKind::Major],
+        |w| {
+            found(w, C, 22);
+            found(w, A, 3);
+            found(w, B, 16);
+            w.set_met(A, B);
+            w.set_war(A, B, true);
+            w.set_active_player(B);
+            let hunter = spawn(w, B, UnitKind::Horseman, 9);
+            let guard = spawn(w, A, UnitKind::Warrior, 8);
+            (hunter, guard)
+        },
+    );
     let mut state = sim.snapshot();
     let mut context = SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -311,10 +315,16 @@ fn last_turn_land_contact_can_be_pursued_but_not_attacked_through_fog() {
     w.move_unit(hunter, plot(10));
     w.move_unit(guard, plot(7));
     w.observe_armies(B, &[], true);
+    w.replace_unit_kind(guard, UnitKind::Swordsman);
+    spawn(&mut w, C, UnitKind::Builder, 7);
     c6_sim::visibility::refresh_all(&mut w);
     let sim = Simulator::from_snapshot(state);
     let v = PlayerView::from_simulator(&sim, B).unwrap();
     assert!(v.is_discovered(plot(7)) && !v.is_visible(plot(7)));
+    assert!(!v.is_at_war(C));
+    let contact = v.npc_threat(guard).unwrap();
+    assert_eq!(contact.unit.kind, UnitKind::Warrior);
+    assert!(contact.npc_escort_priority);
     assert!(c6_sim::visibility::recent_enemies(sim.state(), v.player()).any(|u| u.id == guard));
     assert!(v.visible_target(AttackMode::Melee, plot(7)).is_none());
     let mut q = v.spatial_queries(Default::default());

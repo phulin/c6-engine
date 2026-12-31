@@ -569,6 +569,7 @@ impl<'a> PlayerView<'a> {
 pub struct VisibleThreat {
     pub unit: VisibleUnit,
     pub barbarian: bool,
+    pub npc_escort_priority: bool,
     pub reach: Option<u32>,
     pub max_movement: c6_core::MovementPoints,
 }
@@ -600,7 +601,22 @@ impl PlayerView<'_> {
             .filter(|&m| def.supports_attack_mode(m))
             .map(|m| combat::observed_range(self.sim.state(), u, m, self.actor))
             .max();
+        // Targets::PrioritizeCivilianEscorts uses the current primary layer
+        // after adding unseen contacts. The civilian need not be an enemy.
+        let mut stack = self.sim.state().units_at(u.plot).filter_map(|id| {
+            let unit = self.sim.state().units().get(id)?;
+            let d = self.rules().unit(unit.kind);
+            d.on_primary_layer().then_some(d)
+        });
+        let npc_escort_priority = self.player.kind != PlayerKind::Major
+            && match (stack.next(), stack.next()) {
+                (Some(a), Some(b)) => {
+                    !a.is_combat() || !b.is_combat() || stack.any(|d| !d.is_combat())
+                }
+                _ => false,
+            };
         Some(VisibleThreat {
+            npc_escort_priority,
             unit: VisibleUnit {
                 formation: u.formation,
                 id,
