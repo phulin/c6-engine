@@ -706,6 +706,7 @@ pub(super) fn observed_strength_q8(
             unit.plot
         },
         observer,
+        crate::progression::great_people::military::Bonus::Strength,
     ) {
         total += 5;
     }

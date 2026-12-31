@@ -39,7 +39,13 @@ impl CommandGroup {
 }
 
 #[derive(Default, Clone)]
-pub(crate) struct Commanders(Vec<Vec<UnitId>>);
+pub(crate) struct Commanders(Vec<Vec<(UnitId, bool)>>);
+
+#[derive(Clone, Copy)]
+pub(crate) enum Bonus {
+    Strength,
+    Movement,
+}
 
 impl Commanders {
     pub(crate) fn add(&mut self, past: crate::state::great_people::Past) {
@@ -54,12 +60,15 @@ impl Commanders {
             Class::Admiral => true,
             _ => return,
         };
+        // XP2's Information-era sea grant supplies ModifierId instead of
+        // AbilityType. Only Clancy Fernando's strength effect attaches.
+        let movement = person.key != "clancy_fernando";
         for era in [person.era as usize, person.era as usize + 1] {
             if let Some(CommandGroup(key)) = CommandGroup::new(owner, naval, era) {
                 if self.0.len() <= key {
                     self.0.resize_with(key + 1, Vec::new);
                 }
-                self.0[key].push(id);
+                self.0[key].push((id, movement));
             }
         }
     }
@@ -67,7 +76,7 @@ impl Commanders {
     pub(crate) fn remove(&mut self, owner: PlayerId, id: UnitId) {
         let stride = 2 * Era::Future as usize;
         for group in self.0.iter_mut().skip(owner.index() * stride).take(stride) {
-            group.retain(|&source| source != id);
+            group.retain(|&(source, _)| source != id);
         }
     }
 }
@@ -78,6 +87,7 @@ pub(crate) fn commanders<'a>(
     s: &'a GameState,
     u: &Unit,
     observer: Option<PlayerId>,
+    bonus: Bonus,
 ) -> impl Iterator<Item = (PlotId, bool)> + 'a {
     let d = s.derived();
     let group = match d.effects.unit(u.id) {
@@ -89,16 +99,22 @@ pub(crate) fn commanders<'a>(
         .filter(|&id| id != u.owner)
         .and_then(|id| s.players().get(id));
     let escort = u.escort;
-    sources.into_iter().flatten().filter_map(move |&id| {
-        let source = s.units().get(id)?;
-        viewer
-            .is_none_or(|p| crate::visibility::sees_unit(s, p, source))
-            .then_some((source.plot, escort.is_some() && escort == source.escort))
-    })
+    sources
+        .into_iter()
+        .flatten()
+        .filter_map(move |&(id, movement)| {
+            if !movement && matches!(bonus, Bonus::Movement) {
+                return None;
+            }
+            let source = s.units().get(id)?;
+            viewer
+                .is_none_or(|p| crate::visibility::sees_unit(s, p, source))
+                .then_some((source.plot, escort.is_some() && escort == source.escort))
+        })
 }
 
 pub(crate) fn commanded(s: &GameState, u: &Unit, plot: PlotId) -> bool {
-    commanded_from(s, u, plot, None)
+    commanded_from(s, u, plot, None, Bonus::Strength)
 }
 
 /// A partial placement may leave even a linked commander behind. Only
@@ -108,8 +124,9 @@ pub(crate) fn commanded_from(
     u: &Unit,
     plot: PlotId,
     observer: Option<PlayerId>,
+    bonus: Bonus,
 ) -> bool {
-    commanders(s, u, observer).any(|(p, linked)| {
+    commanders(s, u, observer, bonus).any(|(p, linked)| {
         (linked && s.units().get(u.id).is_some_and(|live| live.plot != plot))
             || s.board().geometry().distance(p, plot) <= 2
     })

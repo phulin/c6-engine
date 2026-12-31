@@ -551,6 +551,25 @@ fn route_search_refills_when_entering_and_leaving_commander_range() {
 }
 
 #[test]
+fn clancy_fernando_grants_strength_without_movement() {
+    let (sim, _, admiral) = recruit("clancy_fernando", |w, _| {
+        w.set_terrain(plot(5), Terrain::Coast, false);
+        spawn(w, A, UnitKind::MissileCruiser, 5);
+    });
+    let ship = sim.state().players().get(A).unwrap().units[0];
+    let mut state = sim.snapshot();
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .remove_unit(admiral);
+    let alone = Simulator::from_snapshot(state);
+    assert_eq!(strength(&sim, ship) - strength(&alone, ship), 5);
+    assert_eq!(
+        movement::max_movement(sim.state(), ship),
+        movement::max_movement(alone.state(), ship)
+    );
+}
+
+#[test]
 fn admiral_bonuses_do_not_stack_or_reach_land_units() {
     let (sim, _, gp) = recruit("artemisia", |w, _| {
         w.set_terrain(plot(4), Terrain::Coast, false);

@@ -85,27 +85,32 @@ pub(super) fn commanders<'a>(
         )
         .enumerate()
         .flat_map(move |(index, m)| {
-            crate::progression::great_people::military::commanders(state, m, view.observer())
-                .map(move |(plot, linked)| Source {
-                    member: index,
-                    origin: (!linked).then_some(plot),
-                    radius: 2,
-                    bonus: COMMAND,
-                })
-                .chain(
-                    crate::progression::religion::guru::observed_sources(state, m, view.observer())
-                        .map(move |source| Source {
-                            member: index,
-                            origin: source,
-                            radius: 1,
-                            bonus: COMMAND,
-                        }),
-                )
-                .chain(supplies(state, m, view).map(move |(plot, linked)| Source {
-                    member: index,
-                    origin: (!linked).then_some(plot),
-                    radius: 1,
-                    bonus: SUPPLY,
-                }))
+            crate::progression::great_people::military::commanders(
+                state,
+                m,
+                view.observer(),
+                crate::progression::great_people::military::Bonus::Movement,
+            )
+            .map(move |(plot, linked)| Source {
+                member: index,
+                origin: (!linked).then_some(plot),
+                radius: 2,
+                bonus: COMMAND,
+            })
+            .chain(
+                crate::progression::religion::guru::observed_sources(state, m, view.observer())
+                    .map(move |source| Source {
+                        member: index,
+                        origin: source,
+                        radius: 1,
+                        bonus: COMMAND,
+                    }),
+            )
+            .chain(supplies(state, m, view).map(move |(plot, linked)| Source {
+                member: index,
+                origin: (!linked).then_some(plot),
+                radius: 1,
+                bonus: SUPPLY,
+            }))
         })
 }

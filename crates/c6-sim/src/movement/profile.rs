@@ -673,6 +673,7 @@ impl Allowance {
                 u,
                 plot,
                 view.observer(),
+                crate::progression::great_people::military::Bonus::Movement,
             ) || crate::progression::religion::guru::guided_in(state, u, plot, view.observer());
         self.at(
             site as usize,
