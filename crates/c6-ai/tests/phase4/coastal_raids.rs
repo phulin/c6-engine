@@ -146,7 +146,9 @@ fn war_movement_and_ability_gate_ordinary_raids_and_harald_gets_mine_science() {
             legal.then_some(plot(9)),
             "{key} {harald}"
         );
-        assert_eq!(sim.execute(A, raid(unit, 9)).is_ok(), legal);
+        // Adding an operation and starting it are separate decisions.
+        assert_eq!(sim.validate(A, &raid(unit, 9)).is_ok(), legal);
+        assert_eq!(sim.submit_operation(A, raid(unit, 9)).unwrap(), legal);
         assert_eq!(sim.state().board().is_improvement_pillaged(plot(9)), legal);
         if legal {
             let p = sim.state().players().get(A).unwrap();
@@ -249,7 +251,7 @@ fn defensive_district_occupants_water_and_origin_block_an_otherwise_valid_raid()
         });
         let before = sim.snapshot();
         for x in [9, 10] {
-            assert!(sim.execute(A, raid(unit, x)).is_err(), "{case}");
+            assert!(!sim.submit_operation(A, raid(unit, x)).unwrap(), "{case}");
         }
         assert_eq!(sim.state(), &before);
     }
@@ -325,7 +327,7 @@ fn advanced_raid_can_strip_each_building_then_the_district_and_ignores_trader_la
         );
         assert_eq!(sim.state().units().get(trader).unwrap().owner, A);
     }
-    assert!(sim.execute(A, raid(unit, 9)).is_err());
+    assert!(!sim.submit_operation(A, raid(unit, 9)).unwrap());
 }
 
 #[test]
@@ -423,7 +425,7 @@ fn raiding_unclaimed_land_tests_improvement_ownership_independently() {
         view.iter_coastal_raid_targets(unit).collect::<Vec<_>>(),
         [plot(9)]
     );
-    assert!(sim.execute(A, raid(unit, 7)).is_err());
+    assert!(!sim.submit_operation(A, raid(unit, 7)).unwrap());
     sim.execute(A, raid(unit, 9)).unwrap();
     assert_eq!(sim.state().board().improvement_owner(plot(9)), Some(B));
     assert!(sim.state().board().is_improvement_pillaged(plot(9)));
