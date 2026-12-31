@@ -242,7 +242,7 @@ fn terrain_bonuses_follow_civic_and_world_era_changes() {
 
 #[test]
 fn suleiman_gets_sole_access_to_ibrahim_and_a_title_at_gunpowder() {
-    let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+    let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         w.set_leader(A, Some(Leader::Suleiman));
         found(w, A, 5);
         found(w, B, 15);
@@ -263,8 +263,17 @@ fn suleiman_gets_sole_access_to_ibrahim_and_a_title_at_gunpowder() {
         let g = c6_rules::GovernorKind::Ibrahim;
         let assignment =
             c6_sim::diplomacy::loyalty::can_assign_governor(sim.state(), id, g, p.capital);
-        assert_eq!(assignment.is_ok(), id == A, "{assignment:?}");
+        assert!(assignment.is_err());
         assert_eq!(p.can_appoint_governor(g), id == A);
+        let city = p.capital;
+        let appoint =
+            Command::Progression(c6_sim::ProgressionOrder::AppointGovernor { governor: g });
+        if id == A {
+            sim.execute(id, appoint).unwrap();
+            assert!(
+                c6_sim::diplomacy::loyalty::can_assign_governor(sim.state(), id, g, city).is_ok()
+            );
+        }
     }
 }
 
