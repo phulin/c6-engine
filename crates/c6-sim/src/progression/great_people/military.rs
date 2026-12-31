@@ -282,3 +282,48 @@ pub(super) fn reinforce_districts(
         economy::construction::record_training(w, owner, kind);
     }
 }
+
+pub(super) fn nearby(s: &GameState, plot: PlotId) -> impl Iterator<Item = &Unit> {
+    s.board()
+        .geometry()
+        .in_radius(plot, 2)
+        .flat_map(move |(p, _)| s.units_at(p))
+        .filter_map(move |id| s.units().get(id))
+}
+
+pub(super) fn area_effect(
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    plot: PlotId,
+    effect: c6_rules::great_people::actions::Effect,
+) {
+    use c6_rules::great_people::actions::Effect::*;
+    let targets: Vec<_> = nearby(w.state(), plot)
+        .filter(|u| {
+            let def = w.rules().unit(u.kind);
+            match effect {
+                HealLlaneros => u.owner == owner && u.kind == c6_core::UnitKind::ColombianLlanero,
+                DamageEnemies => w.state().is_at_war(owner, u.owner),
+                TrainNearby(t) => {
+                    u.owner == owner && def.domain == c6_rules::Domain::Land && t.accepts(def)
+                }
+                ResetNearby => u.owner == owner && def.domain == c6_rules::Domain::Land,
+                _ => unreachable!(),
+            }
+        })
+        .map(|u| u.id)
+        .collect();
+    for id in targets {
+        match effect {
+            HealLlaneros => w.set_unit_hp(id, Unit::MAX_HP),
+            DamageEnemies => {
+                if w.damage_unit(id, 30) <= 0 {
+                    w.delay_unit_death(id);
+                }
+            }
+            TrainNearby(t) => w.add_unit_training(id, t),
+            ResetNearby => w.reset_unit_movement(id),
+            _ => unreachable!(),
+        }
+    }
+}

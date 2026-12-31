@@ -86,7 +86,22 @@ pub fn prepare(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> Option
                 return None;
             }
         }
-        Site::Single | Site::Experience => {
+        Site::NearbyTag(_) | Site::NearbyEnemy | Site::NearbyLand => {
+            if !super::military::nearby(s, plot).any(|u| {
+                let d = r.unit(u.kind);
+                match action.site {
+                    Site::NearbyTag(tags) => u.owner == actor && d.flags.ability_tags.matches(tags),
+                    Site::NearbyLand => {
+                        u.owner == actor && d.is_combat() && d.domain == c6_rules::Domain::Land
+                    }
+                    Site::NearbyEnemy => s.is_at_war(actor, u.owner) && d.is_combat(),
+                    _ => unreachable!(),
+                }
+            }) {
+                return None;
+            }
+        }
+        Site::Military | Site::Single | Site::Experience => {
             // CanActivate checks the required domain (including experience)
             // separately from the standard formation. An embarked land unit
             // can satisfy the latter alongside an existing fleet.
@@ -471,6 +486,36 @@ impl Activation {
                         Form(rank) => {
                             let unit = target.unwrap();
                             crate::combat::formations::set_rank(w, unit, rank);
+                        }
+                        TrainNearby(_) | DamageEnemies | ResetNearby | HealLlaneros => {
+                            super::military::area_effect(w, actor, plot, effect);
+                        }
+                        UnitGold => {
+                            let cost = r.unit(w.unit(target.unwrap()).kind).cost;
+                            w.change_gold(actor, i64::from(speed.adjust(cost * 4) / 2) * 100);
+                        }
+                        NearestTrader => {
+                            if let Some(id) = p.cities_in_slot_order().min_by_key(|&id| {
+                                w.board()
+                                    .geometry()
+                                    .distance(plot, w.cities().get(id).unwrap().plot)
+                            }) {
+                                economy::construction::grant_in_city(w, id, UnitKind::Trader);
+                            }
+                        }
+                        BestLandUnit => {
+                            if let Some(kind) =
+                                economy::construction::best_unit(w.state(), actor, |u| {
+                                    u.domain == c6_rules::Domain::Land
+                                })
+                            {
+                                let id = crate::world::spawn_unit(w, actor, kind, plot, None);
+                                progression::unit_created(w, id);
+                                crate::combat::history::trained(w, id);
+                                economy::construction::record_training(w, actor, kind);
+                                progression::experience::promote(w, id);
+                                w.set_unit_ignore_resource_maintenance(id, true);
+                            }
                         }
                         Promote => progression::experience::promote(w, target.unwrap()),
                         TrainingAbility(ability) => {

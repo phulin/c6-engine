@@ -49,7 +49,7 @@ fn claims(b_balance: i32) -> Simulator {
 #[test]
 fn pool_draws_from_each_first_era_and_reserves_the_highest_balance() {
     let sim = claims(6000);
-    assert_eq!(individuals().count(), 202);
+    assert_eq!(individuals().count(), 212);
     assert_eq!(
         individuals().filter(|(_, d)| d.class == G::Prophet).count(),
         16
@@ -59,7 +59,8 @@ fn pool_draws_from_each_first_era_and_reserves_the_highest_balance() {
         assert_eq!(id.definition(), Some(def));
         assert_eq!(individuals().filter(|(_, d)| d.key == def.key).count(), 1);
     }
-    for class in G::ALL {
+    assert!(choice(&sim, A, G::Comandante).is_none());
+    for class in G::TIMELINE {
         let c = choice(&sim, A, class).unwrap();
         let expected = match class {
             G::Engineer => (Era::Medieval, 120),

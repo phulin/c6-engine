@@ -765,3 +765,77 @@ fn converted_horse_archer_gets_the_generals_promotion_but_no_training_ability() 
         assert_eq!(bonus(&branch, archer, Channel::ExperiencePercent), 0);
     }
 }
+
+#[test]
+fn bolivar_draws_distinct_commanders_without_replacing_regular_offers() {
+    scenario(&[PlayerKind::Major; 2], |w| {
+        w.set_leader(A, Some(Leader::SimonBolivar));
+        found(w, A, 2);
+        found(w, B, 15);
+        c6_sim::progression::great_people::initialize(w);
+        let offers = w.state().great_people().current;
+        let mut drawn = Vec::new();
+        for era in [
+            Era::Classical,
+            Era::Medieval,
+            Era::Renaissance,
+            Era::Industrial,
+            Era::Modern,
+            Era::Atomic,
+            Era::Information,
+            Era::Future,
+        ] {
+            progression::ages::advance(w, era);
+            let past = w.state().great_people().past.last().unwrap();
+            assert_eq!(past.person.definition().unwrap().class, G::Comandante);
+            let (owner, unit) = past.recipient.unwrap();
+            assert_eq!(owner, A);
+            assert_eq!(
+                w.state().units().get(unit).unwrap().kind,
+                UnitKind::ComandanteGeneral
+            );
+            assert!(!drawn.contains(&past.person));
+            drawn.push(past.person);
+            assert_eq!(w.state().great_people().current, offers);
+        }
+    });
+}
+
+#[test]
+fn paez_heals_llaneros_and_leaves_an_independent_cavalry_bonus() {
+    let (mut sim, (leader, cavalry, warrior)) = scenario(&[PlayerKind::Major; 2], |w| {
+        w.set_leader(A, Some(Leader::SimonBolivar));
+        found(w, A, 2);
+        found(w, B, 15);
+        let leader = spawn(w, A, UnitKind::ComandanteGeneral, 2);
+        w.set_unit_charges(leader, 1);
+        let person = individuals()
+            .find(|(_, d)| d.key == "commandante_antonio_paez")
+            .unwrap()
+            .0;
+        w.record_great_person_past(c6_sim::state::great_people::Past {
+            person,
+            cost: 0,
+            turn: 1,
+            recipient: Some((A, leader)),
+        });
+        let cavalry = spawn(w, A, UnitKind::ColombianLlanero, 3);
+        w.set_unit_hp(cavalry, 50);
+        (leader, cavalry, spawn(w, A, UnitKind::Warrior, 1))
+    });
+    let before = strength(&sim, warrior);
+    let moves = movement::max_movement(sim.state(), warrior);
+    activate(&mut sim, leader);
+    assert_eq!(before - strength(&sim, warrior), 5);
+    assert_eq!(
+        moves,
+        movement::max_movement(sim.state(), warrior) + MovementPoints::from_whole(1)
+    );
+    assert_eq!(sim.state().units().get(cavalry).unwrap().hp, 100);
+    assert!(
+        sim.state()
+            .unit_grants(cavalry)
+            .training
+            .has(c6_rules::training::Training::Paez)
+    );
+}

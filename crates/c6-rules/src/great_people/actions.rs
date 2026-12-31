@@ -88,6 +88,10 @@ pub enum Site {
     NoCastle,
     Entertainment,
     Experience,
+    Military,
+    NearbyTag(crate::AbilityTags),
+    NearbyLand,
+    NearbyEnemy,
     Single,
     Vacant,
     Barbarians,
@@ -160,6 +164,13 @@ pub enum Effect {
     RegionalEntertainment,
     Promote,
     TrainingAbility(crate::training::Training),
+    TrainNearby(crate::training::Training),
+    ResetNearby,
+    DamageEnemies,
+    BestLandUnit,
+    UnitGold,
+    NearestTrader,
+    HealLlaneros,
     Form(crate::MilitaryFormation),
     Spawn(Reinforcement, bool),
     Loyalty(i16),
@@ -232,6 +243,34 @@ impl super::Individual {
         let industrial = District(D::IndustrialZone);
         let campus = District(D::Campus);
         let (site, effects): (Site, &'static [Effect]) = match self.key {
+            "commandante_jose_de_sucre" => (Vacant, &[BestLandUnit, HealLlaneros]),
+            "commandante_paula_santander" => (Any, &[GovernorTitle, HealLlaneros]),
+            "commandante_antonio_paez" => (
+                NearbyTag(crate::AbilityTags::LIGHT_CAVALRY.or(crate::AbilityTags::HEAVY_CAVALRY)),
+                &[TrainNearby(crate::training::Training::Paez), HealLlaneros],
+            ),
+            "commandante_urdaneta" => (NearbyLand, &[ResetNearby, HealLlaneros]),
+            "commandante_marino" => (
+                NearbyTag(crate::AbilityTags::MELEE.or(crate::AbilityTags::ANTI_CAVALRY)),
+                &[TrainNearby(crate::training::Training::Marino), HealLlaneros],
+            ),
+            "commandante_macgregor" => (Experience, &[Promote, UnitGold, HealLlaneros]),
+            "commandante_piar" => (
+                Military,
+                &[
+                    TrainingAbility(crate::training::Training::Piar),
+                    HealLlaneros,
+                ],
+            ),
+            "commandante_narino" => (Any, &[TradeCapacity, NearestTrader, HealLlaneros]),
+            "commandante_montilla" => (
+                NearbyLand,
+                &[
+                    TrainNearby(crate::training::Training::Montilla),
+                    HealLlaneros,
+                ],
+            ),
+            "commandante_ribas" => (NearbyEnemy, &[DamageEnemies, HealLlaneros]),
             "boudica" => (Barbarians, &[Convert]),
             "hannibal_barca" | "artemisia" => (Experience, &[Promote]),
             "aethelflaed" => (center, &[Loyalty(2)]),

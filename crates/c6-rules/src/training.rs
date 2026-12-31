@@ -36,6 +36,10 @@ pub enum Training {
     Himerios,
     Toqui,
     ToquiConquered,
+    Paez,
+    Marino,
+    Piar,
+    Montilla,
 }
 
 impl Training {
@@ -83,7 +87,13 @@ impl Training {
             Self::Alpine => tags.matches(Tags::ALPINE),
             Self::SpearOfFionn => tags.matches(Tags::GENERAL),
             Self::MysteriousCurrents => tags.matches(Tags::ADMIRAL),
-            Self::WaterOfLife => unit.is_combat(),
+            Self::WaterOfLife | Self::Piar | Self::Montilla => unit.is_combat(),
+            Self::Paez => tags.matches(
+                Tags::LIGHT_CAVALRY
+                    .or(Tags::HEAVY_CAVALRY)
+                    .or(Tags::RANGED_CAVALRY),
+            ),
+            Self::Marino => tags.matches(Tags::MELEE.or(Tags::ANTI_CAVALRY)),
             Self::Lysefjord => unit.domain == Domain::Sea,
             Self::Timur | Self::JohnMonash | Self::VijayaWimalaratne => {
                 tags.matches(Tags::LAND_TRAINING)
@@ -96,7 +106,7 @@ impl Training {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TrainingFlags(u32);
+pub struct TrainingFlags(u64);
 
 impl TrainingFlags {
     pub fn has(self, t: Training) -> bool {
@@ -152,6 +162,10 @@ impl TrainingFlags {
             Himerios,
             Toqui,
             ToquiConquered,
+            Paez,
+            Marino,
+            Piar,
+            Montilla,
         ] {
             if self.has(ability) && ability.accepts(unit) {
                 next.insert(ability);
@@ -165,6 +179,9 @@ impl TrainingFlags {
     pub fn strength(self, hills: bool) -> i32 {
         i32::from(hills && self.has(Training::Alpine)) * 3
             + i32::from(self.has(Training::SpearOfFionn)) * 5
+            + i32::from(self.has(Training::Paez)) * 4
+            + i32::from(self.has(Training::Marino)) * 4
+            + i32::from(self.has(Training::Piar)) * 7
     }
     pub fn healing(self) -> i32 {
         i32::from(self.has(Training::WaterOfLife)) * 10

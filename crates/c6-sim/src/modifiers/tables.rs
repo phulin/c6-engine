@@ -66,6 +66,7 @@ impl Effects {
                 combat: Table::build(ctx, TargetKind::Combat),
                 command: CommandGroup::for_unit(s, u),
                 hill_strength: 0,
+                district_strength: 0,
                 passage: false,
                 grants: Vec::new(),
                 concerts: Vec::new(),
@@ -99,6 +100,7 @@ impl Effects {
 pub(crate) struct UnitEffects {
     pub(crate) command: Option<CommandGroup>,
     pub(crate) hill_strength: i32,
+    pub(crate) district_strength: i32,
     pub(crate) passage: bool,
     unit: Table,
     combat: Table,
@@ -125,6 +127,7 @@ impl UnitEffects {
         self.unit.scalars[Channel::Healing as usize] += new.healing() - old.healing();
         self.combat.scalars[Channel::CombatStrength as usize] +=
             new.strength(false) - old.strength(false);
+        self.district_strength = 4 * i32::from(new.has(Training::Montilla));
         self.hill_strength = new.strength(true) - new.strength(false);
         self.passage = new.has(Training::ArchaeologistPassage);
         let hills = &mut self.unit.flags[RuleFlag::IgnoreHills as usize];

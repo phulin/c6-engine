@@ -670,15 +670,19 @@ pub(super) fn observed_strength_q8(
     total += observation::targeting_bonus(world, unit, unit_plot, observer);
     // Combat proposals carry the target plot for both participants.
     // A standalone rating without a target uses the unit's own plot.
-    if let Some(effects) = state.derived().effects.unit(unit.id)
-        && effects.hill_strength != 0
-        && if attacking && opponent.is_none() {
-            state.board().is_hills(unit_plot)
-        } else {
-            memory.map_or_else(|| state.board().is_hills(defender_plot), |m| m.hills)
+    if let Some(effects) = state.derived().effects.unit(unit.id) {
+        if opp_is_site {
+            total += effects.district_strength;
         }
-    {
-        total += effects.hill_strength;
+        if effects.hill_strength != 0
+            && if attacking && opponent.is_none() {
+                state.board().is_hills(unit_plot)
+            } else {
+                memory.map_or_else(|| state.board().is_hills(defender_plot), |m| m.hills)
+            }
+        {
+            total += effects.hill_strength;
+        }
     }
     let eval_ctx = Evaluation {
         foreign_player: opp_owner.and_then(|id| state.players().get(id)),

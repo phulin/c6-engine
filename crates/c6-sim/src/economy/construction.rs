@@ -742,8 +742,8 @@ pub fn trained_builder_bonus(ctx: &Evaluation) -> i32 {
 mod grants;
 pub use grants::{ReligiousPurchase, religious_purchase};
 pub(crate) use grants::{
-    grant_at_origin, grant_best_unit, grant_exact_in_city, grant_formation, grant_founding,
-    grant_in_city, grant_meteor_unit,
+    best_unit, grant_at_origin, grant_best_unit, grant_exact_in_city, grant_formation,
+    grant_founding, grant_in_city, grant_meteor_unit,
 };
 
 pub(crate) fn record_training(world: &mut WorldMut<'_>, owner: c6_core::PlayerId, kind: UnitKind) {
