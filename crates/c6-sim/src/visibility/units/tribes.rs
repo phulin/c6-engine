@@ -2,8 +2,6 @@
 //! manager dispatches OnPlotRevealed for the unit adding sight.
 use super::*;
 use crate::state::PlayerKind;
-use crate::world::barbarians::raids::Sightings;
-use c6_core::TribeId;
 
 pub(super) fn observe(
     w: &mut WorldMut<'_>,
@@ -26,59 +24,36 @@ pub(super) fn observe(
     let scout = tribe
         .filter(|id| ch.scout || (ch.before.is_none() && s.tribes()[id.index()].scout == unit));
     let clans = s.clan_claim_counter().is_some();
-    if !clans && scout.is_none() {
-        return;
-    }
-    let mut reports = Sightings::default();
-    let mut observers = Vec::new();
+    let owner = s.board().owner(plot);
     if clans {
-        for id in s.units_at(src.plot) {
-            let u = s.units().get(id).unwrap();
-            if u.owner == src.owner
-                && let Some(tribe) = u.tribe
-            {
-                observers.push(tribe);
+        let mut foreign = Vec::new();
+        contacts::unit_contacts(s, plot, |owner| {
+            if owner != src.owner {
+                foreign.push(owner);
+            }
+        });
+        if !foreign.is_empty() {
+            let observers: Vec<_> = s
+                .units_at(src.plot)
+                .filter_map(|id| s.units().get(id))
+                .filter(|u| u.owner == src.owner)
+                .filter_map(|u| u.tribe)
+                .collect();
+            for target in foreign {
+                for &id in &observers {
+                    w.add_tribe_incite_target(id, target);
+                }
             }
         }
-    }
-    let mut foreign = Vec::new();
-    let mut credits: Vec<(TribeId, PlayerId)> = Vec::new();
-    if !observers.is_empty() {
-        for id in s.units_at(plot) {
-            let u = s.units().get(id).unwrap();
-            if u.owner != src.owner {
-                let layer = s
-                    .unit_layers()
-                    .position(|l| l == w.rules().unit(u.kind).layer_mask());
-                foreign.push((layer, s.arrival_order(id), u.owner));
-            }
-        }
-        foreign.sort_unstable_by_key(|v| (v.0, v.1));
-        for &(_, _, owner) in &foreign {
-            credits.extend(observers.iter().map(|&id| (id, owner)));
+        if let (Some(id), Some(owner)) = (tribe, owner) {
+            w.add_tribe_incite_target(id, owner);
         }
     }
-    if let Some(owner) = s.board().owner(plot) {
-        if clans && let Some(id) = tribe {
-            credits.push((id, owner));
-        }
-        if let Some(id) = scout {
-            if s.board().has_structure(plot)
-                || s.city_at_plot(plot).is_some()
-                || crate::state::reports::SightImprovement::read(s.board(), plot).present()
-            {
-                reports.observe(s, id, plot, owner);
-            }
-        }
-    }
-    // Preserve callback order for stable ties, with one edit per tribe.
-    credits.sort_by_key(|v| v.0);
-    for group in credits.chunk_by(|a, b| a.0 == b.0) {
-        for &(_, owner) in group {
-            w.add_tribe_incite_target(group[0].0, owner);
-        }
-    }
-    if let Some(id) = scout {
-        reports.apply(w, id);
+    if let (Some(id), Some(owner)) = (scout, owner)
+        && (w.board().has_structure(plot)
+            || w.state().city_at_plot(plot).is_some()
+            || crate::state::reports::SightImprovement::read(w.board(), plot).present())
+    {
+        crate::world::barbarians::raids::sighting(w, id, plot, owner);
     }
 }

@@ -4,64 +4,40 @@ use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::state::{ExpeditionProgress, GameState, PlayerKind, ScoutReport};
 use c6_core::{PlayerId, PlotId, TribeId, UnitId};
 
-/// A unit may reveal several improvements in a single step. Keep the first
-/// eligible report in sight traversal order, then commit the cooldowns once.
-#[derive(Default)]
-pub(crate) struct Sightings {
-    targets: c6_core::BitMask64,
-    report: Option<ScoutReport>,
-}
-
-impl Sightings {
-    pub(crate) fn observe(&mut self, s: &GameState, id: TribeId, p: PlotId, owner: PlayerId) {
-        let b = s.board();
-        let Some(player) = s.players().get(owner) else {
-            return;
-        };
-        if s.turn() < s.raid_allowed_turn(owner) {
-            return;
-        }
-        // The manager throttles sightings by the plot owner's handicap.
-        // The initial scouting trigger uses Prince for a computer opponent.
-        let difficulty = player.difficulty().unwrap_or_default();
-        let t = &s.tribes()[id.index()];
-        let first = self.targets.insert(owner.index());
-        if (first || c6_rules::barbarians::raid_delay(difficulty) == 0)
-            && player.kind == PlayerKind::Major
-            && self.report.is_none()
-            && t.can_report(s.turn())
-            && let Some(city) = b.city_owner(p).and_then(|cid| s.cities().get(cid))
-            && city.owner == owner
-        {
-            self.report = Some(ScoutReport {
+/// An earlier sighting in the same step can already have claimed the report
+/// or started the target owner's cooldown.
+pub(crate) fn sighting(w: &mut WorldMut<'_>, id: TribeId, plot: PlotId, owner: PlayerId) {
+    let s = w.state();
+    let Some(player) = s.players().get(owner) else {
+        return;
+    };
+    if s.turn() < s.raid_allowed_turn(owner) {
+        return;
+    }
+    let allowed = s.turn().saturating_add(c6_rules::barbarians::raid_delay(
+        player.difficulty().unwrap_or_default(),
+    ));
+    if player.kind == PlayerKind::Major
+        && s.tribes()[id.index()].can_report(s.turn())
+        && let Some(city) = s
+            .board()
+            .city_owner(plot)
+            .and_then(|cid| s.cities().get(cid))
+        && city.owner == owner
+    {
+        w.set_tribe_report(
+            id,
+            Some(ScoutReport {
                 city: city.id,
                 plot: city.plot,
                 owner,
+                // Initial scouting uses Prince for a computer opponent.
                 difficulty: player.human_difficulty.unwrap_or_default(),
-            });
-        }
+            }),
+        );
     }
-
-    pub(crate) fn apply(self, w: &mut WorldMut<'_>, id: TribeId) {
-        if self.report.is_some() {
-            w.set_tribe_report(id, self.report);
-        }
-        // The manager applies the delay even if there was already a
-        // scouting mission or the spotted player was a minor.
-        for i in self.targets.iter_ones() {
-            let owner = PlayerId::new(i as _);
-            let s = w.state();
-            let difficulty = s
-                .players()
-                .get(owner)
-                .and_then(|p| p.difficulty())
-                .unwrap_or_default();
-            let allowed = s
-                .turn()
-                .saturating_add(c6_rules::barbarians::raid_delay(difficulty));
-            w.set_raid_cooldown(owner, allowed);
-        }
-    }
+    // Even a minor or an existing mission triggers the delay.
+    w.set_raid_cooldown(owner, allowed);
 }
 
 pub(crate) fn delivery(s: &GameState, actor: PlayerId, scout: UnitId) -> Option<TribeId> {

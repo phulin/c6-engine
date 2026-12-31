@@ -278,7 +278,7 @@ fn rainforest_hill_masks_an_equal_mountain_but_not_a_mountain_wonder() {
 }
 
 #[test]
-fn stacked_contacts_keep_slot_order_after_reversed_arrivals() {
+fn stacked_contacts_follow_layers_then_reversed_arrivals() {
     use crate::{MatchConfig, SimRuntime, Simulator};
     let mut state = Simulator::new_stock(MatchConfig::default()).snapshot();
     let plot = (0..state.board().plot_count())
@@ -299,6 +299,14 @@ fn stacked_contacts_keep_slot_order_after_reversed_arrivals() {
         w.move_unit(id, plot);
     }
     assert_eq!(state.units_at(plot).next(), Some(stack[2].0));
+    stack.reverse();
+    stack.sort_by_key(|&(id, _)| {
+        let layer = state
+            .rules()
+            .unit(state.units().get(id).unwrap().kind)
+            .layer_mask();
+        state.unit_layers().position(|l| l == layer).unwrap()
+    });
     let mut owners = Vec::new();
     super::contacts::unit_contacts(&state, plot, |owner| owners.push(owner));
     assert!(

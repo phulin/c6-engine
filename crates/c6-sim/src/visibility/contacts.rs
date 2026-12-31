@@ -3,18 +3,19 @@
 use super::*;
 use crate::progression::ages::exploration::Discovery;
 
-// The spatial index is in arrival order. First contact uses unit slot order.
+// ViewPlotContents visits each grid in creation order, then each unit in
+// insertion order. The spatial index already provides the latter.
 pub(super) fn unit_contacts(s: &GameState, plot: PlotId, mut meet: impl FnMut(PlayerId)) {
-    let mut units = s.units_at(plot);
-    let Some(first) = units.next() else { return };
-    let Some(second) = units.next() else {
-        return meet(s.units().get(first).unwrap().owner);
-    };
-    let mut stack = vec![first, second];
-    stack.extend(units);
-    stack.sort_unstable();
-    for id in stack {
-        meet(s.units().get(id).unwrap().owner);
+    if !s.has_any_unit(plot) {
+        return;
+    }
+    for layer in s.unit_layers() {
+        for id in s.units_at(plot) {
+            let u = s.units().get(id).unwrap();
+            if s.rules().unit(u.kind).layer_mask() == layer {
+                meet(u.owner);
+            }
+        }
     }
 }
 
