@@ -29,7 +29,15 @@ impl Run {
             cursor = self.schedule.slot(job) + 1;
             let s = self.sim.state();
             match job {
-                Job::Escort(_) => {}
+                Job::Escort(event) => {
+                    let cmd = Command::Raid(EndEscort {
+                        captor: event.captor,
+                        civilian: event.civilian,
+                    });
+                    if self.sim.validate(actor, &cmd).is_ok() {
+                        self.issue(actor, cmd)?;
+                    }
+                }
                 Job::Report(tribe, scout, _) => {
                     let t = &s.tribes()[tribe.index()];
                     let mut q = c6_sim::movement::SpatialQueries::new(s, actor);

@@ -21,6 +21,18 @@ impl WorldMut<'_> {
         }
         let origin = u.plot;
         let g = self.state.units.get(captor).unwrap();
+        // Barbarian Builder Capture (priority 3) cannot take a unit
+        // from Raid City (3) or Barbarian City Attack (4). The failed
+        // operation still consumed a tree ID (Windows 52 and 54).
+        self.state.placements.barbarian_sequence += 1;
+        if g.tribe.is_some_and(|id| {
+            self.state.tribes[id.index()]
+                .expedition
+                .as_ref()
+                .is_some_and(|e| e.members.contains(&captor))
+        }) {
+            return;
+        }
         let def = self.state.rules().unit(g.kind);
         let destination = if def.domain != c6_rules::Domain::Land || !def.is_combat() {
             None
@@ -59,13 +71,7 @@ impl WorldMut<'_> {
                     (0.97f32.powf(delay as f32) * odds * 256.).floor() as i32
                 })
         };
-        // The escort takes the guard from its army. A scout's separate
-        // reporting tree still owns the sighting and can finish delivery.
-        if let Some(tribe) = self.state.units.get(captor).and_then(|g| g.tribe) {
-            self.remove_tribe_expedition_member(tribe, captor, self.state.turn);
-        }
         self.forget_capture(captor);
-        self.state.placements.barbarian_sequence += 1;
         self.state
             .placements
             .barbarian_captures
@@ -281,6 +287,7 @@ impl WorldMut<'_> {
     }
 
     pub(super) fn leave_tribe(&mut self, id: TribeId, unit: UnitId) {
+        let speed = self.state.game_speed();
         let Some(t) = self.state.tribes.get_mut(id.index()) else {
             return;
         };
@@ -288,12 +295,19 @@ impl WorldMut<'_> {
         if t.scout == unit {
             t.scout = UnitId::NONE;
         }
+        // Operation Pillage fails without units. Operation Move keeps
+        // running with an empty team, both outbound and on the way home.
+        let update = self.state.turn + u32::from(t.queue_checked == Some(self.state.turn));
+        let returning = t.raid_return_due(update, speed) && !t.final_pillage(update, speed);
         if let Some(e) = t.expedition.as_mut()
             && e.members.contains(&unit)
         {
             e.members.retain(|&u| u != unit);
             e.recruits.retain(|&u| u != unit);
-            if e.members.is_empty() && (e.assault || e.progress != ExpeditionProgress::Recruited) {
+            if e.members.is_empty()
+                && !returning
+                && (e.assault || e.progress != ExpeditionProgress::Recruited)
+            {
                 t.expedition = None;
                 t.last_recruit = Some(self.state.turn);
                 // The tree fails on its next update. The camp still sees
@@ -519,11 +533,14 @@ impl WorldMut<'_> {
         }
     }
     pub fn remove_tribe_expedition_member(&mut self, id: TribeId, unit: UnitId, turn: u32) {
+        let speed = self.state.game_speed();
         if let Some(t) = self.state.tribes.get_mut(id.index()) {
+            let returning = t.raid_return_due(turn, speed) && !t.final_pillage(turn, speed);
             if let Some(e) = &mut t.expedition {
                 e.members.retain(|&u| u != unit);
                 e.recruits.retain(|&u| u != unit);
                 if e.members.is_empty()
+                    && !returning
                     && (e.assault || e.progress != ExpeditionProgress::Recruited)
                 {
                     t.expedition = None;
@@ -565,13 +582,13 @@ impl WorldMut<'_> {
                     t.spawn_interval =
                         Some(t.name.kind.force(m.target.difficulty, !m.assault).interval);
                     t.muster = Some(m);
-                } else if m.assault {
-                    // Recruit timeout takes the spawn-reset fallback into Operation Move.
+                } else {
+                    // Both trees take the spawn-reset fallback into Operation Move.
                     t.expedition = Some(Expedition {
                         recruited_turn: turn,
                         recruits: vec![],
                         target: m.target,
-                        assault: true,
+                        assault: m.assault,
                         members: vec![],
                         progress: ExpeditionProgress::Recruited,
                     });

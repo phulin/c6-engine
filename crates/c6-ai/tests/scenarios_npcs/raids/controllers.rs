@@ -13,7 +13,53 @@ fn target(city: CityId) -> ScoutReport {
 }
 
 #[test]
-fn capture_transfers_guard_and_home_loss_ends_the_pair_without_recruiting_it_twice() {
+fn capture_cannot_reassign_a_raider_to_escort_duty() {
+    for assault in [false, true] {
+        let (mut sim, (tribe, guard)) = scenario(PLAYERS, |w| {
+            w.set_active_player(C);
+            let city = found(w, A, 3);
+            found(w, B, 22);
+            let (tribe, _) = camp(w, 12, 13);
+            let guard = spawn(w, C, UnitKind::Warrior, 8);
+            w.set_unit_tribe(guard, Some(tribe));
+            spawn(w, A, UnitKind::Builder, 9);
+            w.launch_tribe_expedition(
+                tribe,
+                target(city),
+                assault,
+                vec![guard],
+                ExpeditionProgress::Assembled,
+            );
+            (tribe, guard)
+        });
+        sim.execute(
+            C,
+            Command::Movement(MovementOrder::MoveUnit {
+                unit: guard,
+                to: plot(9),
+            }),
+        )
+        .unwrap();
+        let s = sim.state();
+        assert!(
+            s.units()
+                .iter()
+                .any(|(_, u)| u.owner == C && u.kind == UnitKind::Builder)
+        );
+        assert!(s.barbarian_captures().is_empty());
+        assert_eq!(
+            s.tribes()[tribe.index()]
+                .expedition
+                .as_ref()
+                .unwrap()
+                .members,
+            [guard]
+        );
+    }
+}
+
+#[test]
+fn capture_assigns_idle_guard_and_home_loss_ends_the_pair_without_recruiting_it_twice() {
     let (mut sim, (tribe, scout, guard, ally)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
@@ -29,7 +75,7 @@ fn capture_transfers_guard_and_home_loss_ends_the_pair_without_recruiting_it_twi
             tribe,
             target(city),
             true,
-            vec![guard, ally],
+            vec![ally],
             ExpeditionProgress::Assembled,
         );
         w.add_tribe_delivered_report(tribe, target(city));
