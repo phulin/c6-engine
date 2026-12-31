@@ -58,21 +58,25 @@ impl MinorSeat {
                         unit: guard,
                     }));
                 }
-                if !linked && v.can_escort(guard, charge) {
-                    return Some(Command::Movement(MovementOrder::Escort { guard, charge }));
-                }
-                // Escort Worker To Camp validates new recruits. Its first
-                // Operation Move succeeds on a planned stop in the ring
-                // only if the formation will have movement left.
-                if linked
-                    && (v.distance(c.plot, camp) <= 1
-                        || q.planner_can_reach(guard, camp, 1, 1, true))
+                // This request validates both recruits, including when
+                // separated. Only the nearest verifier may plan arrival.
+                if [g, c]
+                    .into_iter()
+                    .filter(|u| !v.rules().unit(u.kind).flags.paradrop)
+                    .min_by_key(|u| v.distance(u.plot, camp))
+                    .is_some_and(|u| {
+                        v.distance(u.plot, camp) <= 1 || q.planner_can_reach(u.id, camp, 1, 1, true)
+                    })
                 {
                     task.detached = true;
                     self.activation.done.retain(|&id| id != charge);
-                    return Some(Command::Movement(MovementOrder::BreakEscort {
-                        unit: charge,
-                    }));
+                    if linked {
+                        return Some(Command::Movement(MovementOrder::BreakEscort {
+                            unit: charge,
+                        }));
+                    }
+                } else if !linked && v.can_escort(guard, charge) {
+                    return Some(Command::Movement(MovementOrder::Escort { guard, charge }));
                 }
             }
             // Escort Worker To Camp runs Operation Defend Units alongside
@@ -101,23 +105,26 @@ impl MinorSeat {
                     return Some(Command::Combat(CombatOrder::Pillage { unit: guard }));
                 }
             }
-            // A separated pair first meets at the civilian. Once in
-            // range the worker enters the camp without its escort.
-            let (mover, goal) = if task.detached {
-                (c, camp)
+            let goal = camp;
+            let mover = if task.detached {
+                c
             } else if linked {
-                (g, camp)
-            } else {
-                (g, c.plot)
-            };
-            let available = self.activation.available(mover.id);
-            for id in [guard, charge] {
-                if self.activation.available(id) {
-                    self.activation.done.push(id)
+                if c.movement.is_zero() {
+                    continue;
                 }
-            }
-            if !available || mover.movement.is_zero() || linked && c.movement.is_zero() {
+                g
+            } else {
+                [g, c]
+                    .into_iter()
+                    .filter(|u| self.activation.available(u.id) && !u.movement.is_zero())
+                    .min_by_key(|u| v.distance(u.plot, camp))?
+            };
+            if !self.activation.available(mover.id) || mover.movement.is_zero() {
                 continue;
+            }
+            self.activation.done.push(mover.id);
+            if linked && self.activation.available(charge) {
+                self.activation.done.push(charge);
             }
 
             // Operation Move uses the same future-blocker allowance as

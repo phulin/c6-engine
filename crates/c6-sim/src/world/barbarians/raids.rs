@@ -330,7 +330,9 @@ pub(crate) fn advance(
             continue;
         }
         let d = g.distance(u.plot, goal);
-        if e.recruited_turn == s.turn() && e.recruits.contains(&uid) {
+        if (e.recruited_turn == s.turn() || e.progress == ExpeditionProgress::Assembled)
+            && e.recruits.contains(&uid)
+        {
             recruit = Some(recruit.map_or(d, |old: u32| old.min(d)));
             continue;
         }
@@ -346,10 +348,68 @@ pub(crate) fn advance(
     // New recruits do not verify planned arrival. When the entire team
     // is new, Operation Move promotes only the closest member and tests
     // its actual position. The rally node explicitly validates recruits.
-    if distance <= radius || queries?.planner_can_reach(uid, goal, 1, radius, true) {
+    if distance <= radius
+        || recruit.is_some_and(|d| d <= radius)
+        || queries?.planner_can_reach(uid, goal, 1, radius, true)
+    {
         Some(next)
     } else {
         None
+    }
+}
+
+// At the assault objective the closest new member verifies on the next
+// update if nobody else could verify. Only members outside the connected
+// group stay on this request's exclusion list.
+pub(crate) fn outside_assault_group(s: &GameState, e: &crate::state::Expedition) -> Vec<UnitId> {
+    let g = s.board().geometry();
+    let goal = e.target.plot;
+    let mut group = Vec::new();
+    let mut pending = Vec::new();
+    for &id in &e.members {
+        let Some(u) = s.units().get(id) else { continue };
+        if s.rules().unit(u.kind).flags.paradrop {
+            continue;
+        }
+        if e.recruits.contains(&id) {
+            pending.push((id, u.plot));
+        } else {
+            group.push(u.plot);
+        }
+    }
+    if group.is_empty()
+        && let Some((i, _)) = pending
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, (_, p))| g.distance(*p, goal))
+    {
+        group.push(pending.remove(i).1);
+    }
+    let count = connected_group(s, &mut group, goal, 2);
+    pending
+        .into_iter()
+        .filter(|&(_, p)| !group[..count].iter().any(|&q| g.distance(p, q) <= 2))
+        .map(|(id, _)| id)
+        .collect()
+}
+
+fn connected_group(s: &GameState, plots: &mut [PlotId], goal: PlotId, spacing: u32) -> usize {
+    let g = s.board().geometry();
+    let mut connected = 0;
+    let mut i = 0;
+    let mut from = goal;
+    loop {
+        for j in connected..plots.len() {
+            if g.distance(from, plots[j]) <= spacing {
+                plots.swap(connected, j);
+                connected += 1;
+            }
+        }
+        if i == connected {
+            return connected;
+        }
+        from = plots[i];
+        i += 1;
     }
 }
 
@@ -377,7 +437,6 @@ pub fn rallied(s: &GameState, actor: PlayerId, id: TribeId) -> bool {
         return false;
     }
     let mut close = false;
-    let mut connected = 0;
     let mut n = 0;
     for &uid in &e.members {
         let Some(u) = s
@@ -395,25 +454,8 @@ pub fn rallied(s: &GameState, actor: PlayerId, id: TribeId) -> bool {
         plots[i] = u.plot;
         let distance = g.distance(u.plot, t.camp);
         close |= distance <= radius;
-        if distance <= spacing {
-            plots.swap(connected, i);
-            connected += 1;
-        }
     }
-    if !close {
-        return false;
-    }
-    let mut i = 0;
-    while i < connected && 2 * connected <= n {
-        for j in connected..n {
-            if g.distance(plots[i], plots[j]) <= spacing {
-                plots.swap(connected, j);
-                connected += 1;
-            }
-        }
-        i += 1;
-    }
-    2 * connected > n
+    close && 2 * connected_group(s, &mut plots[..n], t.camp, spacing) > n
 }
 
 pub(crate) fn return_raid(w: &mut WorldMut<'_>, id: TribeId) {

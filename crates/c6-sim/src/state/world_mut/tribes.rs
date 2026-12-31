@@ -320,6 +320,7 @@ impl WorldMut<'_> {
         }
         if let Some(e) = t.expedition.as_mut() {
             e.members.retain(|&u| u != unit);
+            e.recruits.retain(|&u| u != unit);
             if e.members.is_empty() {
                 t.expedition = None;
                 if during_activation || !t.alive {
@@ -453,7 +454,11 @@ impl WorldMut<'_> {
             let idle = t.muster.is_none() && t.expedition.is_none();
             t.expedition = Some(Expedition {
                 recruited_turn: self.state.turn,
-                recruits: Vec::new(),
+                recruits: if t.last_recruit == Some(self.state.turn) {
+                    members.clone()
+                } else {
+                    Vec::new()
+                },
                 target,
                 assault,
                 members,
@@ -478,16 +483,35 @@ impl WorldMut<'_> {
             .and_then(|t| t.expedition.as_mut())
         {
             if t.recruited_turn != self.state.turn {
-                t.recruits.clear();
+                if t.progress != ExpeditionProgress::Assembled {
+                    t.recruits.clear();
+                }
                 t.recruited_turn = self.state.turn;
             }
             t.recruits.push(unit);
             t.members.insert(0, unit);
         }
     }
+    // Only the assault approach request has grouping enabled and can
+    // carry unverified replacements to the next turn at the same goal.
+    pub(crate) fn finish_assault_movement(&mut self) {
+        for i in 0..self.state.tribes.len() {
+            let Some(e) = self.state.tribes[i].expedition.as_ref() else {
+                continue;
+            };
+            if e.progress != ExpeditionProgress::Assembled || e.recruits.is_empty() {
+                continue;
+            }
+            let pending = crate::world::barbarians::raids::outside_assault_group(self.state, e);
+            self.state.tribes[i].expedition.as_mut().unwrap().recruits = pending;
+        }
+    }
     pub fn set_tribe_expedition_progress(&mut self, id: TribeId, progress: ExpeditionProgress) {
         if let Some(t) = self.state.tribes.get_mut(id.index()) {
             if let Some(e) = &mut t.expedition {
+                if e.progress != progress && e.recruited_turn != self.state.turn {
+                    e.recruits.clear();
+                }
                 e.progress = progress;
             }
         }
@@ -496,6 +520,7 @@ impl WorldMut<'_> {
         if let Some(t) = self.state.tribes.get_mut(id.index()) {
             if let Some(e) = &mut t.expedition {
                 e.members.retain(|&u| u != unit);
+                e.recruits.retain(|&u| u != unit);
                 if e.members.is_empty() {
                     t.expedition = None;
                     t.last_recruit = Some(turn);

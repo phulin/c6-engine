@@ -213,7 +213,8 @@ pub fn tactical_stop(
         .filter_map(|id| state.units().get(id))
         .all(|other| {
             let def = r.unit(other.kind);
-            if def.layer_mask() != layer
+            if group.members().any(|id| id == other.id)
+                || def.layer_mask() != layer
                 || other.owner != actor && !crate::visibility::sees_unit(state, owner, other)
             {
                 return true;
