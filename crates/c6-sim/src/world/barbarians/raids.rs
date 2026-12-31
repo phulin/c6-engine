@@ -260,6 +260,7 @@ pub(crate) fn muster(
         let mut unfilled = force.slots.map(|(_, n)| n);
         for uid in player.units_in_slot_order() {
             if captures.iter().any(|e| e.captor == uid)
+                && s.units().get(uid).is_some_and(|u| u.escort.is_none())
                 && let Some(slot) = role(uid)
                 && unfilled[slot] != 0
             {

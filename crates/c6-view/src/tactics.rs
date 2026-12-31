@@ -116,29 +116,34 @@ impl<'a> PlayerView<'a> {
         &self,
     ) -> impl Iterator<Item = (CityId, PlayerId, PlotId, i32, i32)> + '_ {
         let s = self.sim.state();
-        s.cities().iter().filter_map(move |(id, c)| {
-            if self.player.kind != PlayerKind::FreeCities || !self.is_at_war(c.owner) {
-                return None;
-            }
-            let defense = c
-                .districts
-                .iter()
-                .filter_map(|&d| {
-                    let plot = s.districts().get(d)?.plot;
-                    if !self.is_discovered(plot) {
-                        return None;
-                    }
-                    Some(combat::observed_defense(self.sim.state(), self.actor, plot)?.0)
-                })
-                .max()?;
-            Some((
-                id,
-                c.owner,
-                c.plot,
-                defense,
-                i32::from(s.players().get(c.owner)?.highest_melee_strength),
-            ))
-        })
+        s.players()
+            .iter()
+            .filter(|(_, p)| p.alive)
+            .flat_map(|(_, p)| p.cities_in_slot_order())
+            .filter_map(move |id| {
+                let c = s.cities().get(id)?;
+                if self.player.kind != PlayerKind::FreeCities || !self.is_at_war(c.owner) {
+                    return None;
+                }
+                let defense = c
+                    .districts
+                    .iter()
+                    .filter_map(|&d| {
+                        let plot = s.districts().get(d)?.plot;
+                        if !self.is_discovered(plot) {
+                            return None;
+                        }
+                        Some(combat::observed_defense(self.sim.state(), self.actor, plot)?.0)
+                    })
+                    .max()?;
+                Some((
+                    id,
+                    c.owner,
+                    c.plot,
+                    defense,
+                    i32::from(s.players().get(c.owner)?.highest_melee_strength),
+                ))
+            })
     }
 
     /// Defensive sites seen now. A visible city banner does not expose

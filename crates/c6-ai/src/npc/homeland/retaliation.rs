@@ -67,7 +67,7 @@ pub(super) fn recruit(
         .cities_in_slot_order()
         .filter_map(|(_, home)| {
             let raid = home.identity.independent.as_ref()?.retaliation.as_ref()?;
-            if raid.cancelled || !v.is_at_war(raid.attacker) {
+            if raid.cancelled {
                 return None;
             }
             Some((raid.sequence, home, raid))
@@ -90,7 +90,7 @@ pub(super) fn recruit(
         })
     });
     for (_, home, raid) in incidents {
-        let (origin, arrived) = previous
+        let (origin, arrived, mut waiting) = previous
             .iter()
             .find_map(|op| match op {
                 FreeCityAssault {
@@ -99,16 +99,17 @@ pub(super) fn recruit(
                     target_city,
                     rally,
                     at_target,
+                    waiting,
                     ..
                 } if *incident == raid.sequence
                     && *home_city == home.id
                     && *target_city == raid.city =>
                 {
-                    Some((*rally, raid.deployed && *at_target))
+                    Some((*rally, raid.deployed && *at_target, waiting.clone()))
                 }
                 _ => None,
             })
-            .unwrap_or((raid.rally, false));
+            .unwrap_or((raid.rally, false, Vec::new()));
         let mut units: Vec<_> = raid
             .members
             .iter()
@@ -147,17 +148,38 @@ pub(super) fn recruit(
             }
         }
         troops.retain(|u| !units.contains(&u.id));
+        waiting.retain(|id| units.contains(id));
+        let moving = raid.deployed || units.len() >= 2;
+        if moving {
+            waiting.extend(units.iter().skip(raid.members.len()).copied());
+        }
+        let eligible = |id: &UnitId| {
+            v.own_unit(*id)
+                .filter(|u| !v.rules().unit(u.kind).flags.paradrop)
+        };
         let nearest = units
             .iter()
-            .filter_map(|&id| v.own_unit(id))
-            .filter(|u| !raid.deployed || !v.rules().unit(u.kind).flags.paradrop)
+            .filter(|id| !waiting.contains(id))
+            .filter_map(eligible)
             .min_by_key(|u| v.distance(u.plot, raid.plot));
         let at_target = arrived
-            || (raid.deployed || units.len() >= 2)
-                && nearest.is_some_and(|u| {
-                    v.distance(u.plot, raid.plot) <= 2
-                        || raid.deployed && activation.approach(v, u, raid.plot, 2).is_some()
-                });
+            || moving
+                && (units
+                    .iter()
+                    .filter_map(eligible)
+                    .any(|u| v.distance(u.plot, raid.plot) <= 2)
+                    || nearest.is_some_and(|u| activation.approach(v, u, raid.plot, 2).is_some()));
+        if at_target {
+            waiting.clear();
+        } else if nearest.is_none()
+            && let Some(id) = waiting
+                .iter()
+                .filter_map(eligible)
+                .min_by_key(|u| v.distance(u.plot, raid.plot))
+                .map(|u| u.id)
+        {
+            waiting.retain(|&other| other != id);
+        }
         let rally = crate::npc::staging::advance(v, origin, raid.plot, &units, None);
         ops.push(FreeCityAssault {
             rally,
@@ -166,6 +188,7 @@ pub(super) fn recruit(
             target_city: raid.city,
             target_plot: raid.plot,
             at_target,
+            waiting,
             units,
         });
     }
@@ -193,10 +216,7 @@ impl crate::npc::MinorSeat {
                 units.retain(|&id| {
                     v.own_unit(id).is_some() && (!raid.deployed || raid.members.contains(&id))
                 });
-                *incident == raid.sequence
-                    && *target_city == raid.city
-                    && v.is_at_war(raid.attacker)
-                    && !raid.cancelled
+                *incident == raid.sequence && *target_city == raid.city && !raid.cancelled
             }
             _ => false,
         });

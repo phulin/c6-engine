@@ -260,7 +260,7 @@ impl WorldMut<'_> {
         Some(tribe)
     }
 
-    pub(super) fn cancel_tribe_targets(&mut self, city: CityId) {
+    pub(super) fn cancel_tribe_targets(&mut self, city: CityId, removed: bool) {
         let during_activation = self
             .state
             .players()
@@ -273,13 +273,13 @@ impl WorldMut<'_> {
                     t.last_delivery = Some(self.state.turn);
                 }
             }
-            if t.muster.is_some_and(|m| m.target.city == city) {
+            if removed && t.muster.is_some_and(|m| m.target.city == city) {
                 t.muster = None;
                 if during_activation || !t.alive {
                     t.last_recruit = Some(self.state.turn);
                 }
             }
-            if t.expedition.as_ref().is_some_and(|e| e.target.city == city) {
+            if removed && t.expedition.as_ref().is_some_and(|e| e.target.city == city) {
                 t.expedition = None;
                 if during_activation || !t.alive {
                     t.last_recruit = Some(self.state.turn);
@@ -325,7 +325,7 @@ impl WorldMut<'_> {
         if let Some(e) = t.expedition.as_mut() {
             e.members.retain(|&u| u != unit);
             e.recruits.retain(|&u| u != unit);
-            if e.members.is_empty() {
+            if e.members.is_empty() && (e.assault || e.progress != ExpeditionProgress::Recruited) {
                 t.expedition = None;
                 if during_activation || !t.alive {
                     t.last_recruit = Some(self.state.turn);
@@ -519,17 +519,14 @@ impl WorldMut<'_> {
     }
     // Only the assault approach request has grouping enabled and can
     // carry unverified replacements to the next turn at the same goal.
-    pub(crate) fn finish_assault_movement(&mut self) {
-        for i in 0..self.state.tribes.len() {
-            let Some(e) = self.state.tribes[i].expedition.as_ref() else {
-                continue;
-            };
-            if e.progress != ExpeditionProgress::Assembled || e.recruits.is_empty() {
-                continue;
-            }
-            let pending = crate::world::barbarians::raids::outside_assault_group(self.state, e);
-            self.state.tribes[i].expedition.as_mut().unwrap().recruits = pending;
-        }
+    pub(crate) fn group_assault(&mut self, id: TribeId) {
+        let e = self.state.tribes[id.index()].expedition.as_ref().unwrap();
+        let pending = crate::world::barbarians::raids::outside_assault_group(self.state, e);
+        self.state.tribes[id.index()]
+            .expedition
+            .as_mut()
+            .unwrap()
+            .recruits = pending;
     }
     pub fn set_tribe_expedition_progress(&mut self, id: TribeId, progress: ExpeditionProgress) {
         if let Some(t) = self.state.tribes.get_mut(id.index()) {
@@ -546,7 +543,9 @@ impl WorldMut<'_> {
             if let Some(e) = &mut t.expedition {
                 e.members.retain(|&u| u != unit);
                 e.recruits.retain(|&u| u != unit);
-                if e.members.is_empty() {
+                if e.members.is_empty()
+                    && (e.assault || e.progress != ExpeditionProgress::Recruited)
+                {
                     t.expedition = None;
                     t.last_recruit = Some(turn);
                 }

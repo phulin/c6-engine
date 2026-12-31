@@ -361,6 +361,13 @@ impl MinorSeat {
                     self.activation.pending_march = Some(phase);
                     return Some(Command::Raid(RaidOrder::AdvanceExpedition { tribe: id }));
                 }
+                if phase == RaidPhase::Assault
+                    && !e.recruits.is_empty()
+                    && self.activation.movement().orders.is_none()
+                {
+                    self.activation.movement().orders = Some(Vec::new());
+                    return Some(Command::Raid(RaidOrder::GroupAssault { tribe: id }));
+                }
                 if matches!(phase, RaidPhase::Approach | RaidPhase::Assault) {
                     return self.continue_march(v, q, targets);
                 }

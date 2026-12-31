@@ -305,10 +305,9 @@ pub(crate) fn can_mobilize(s: &GameState, actor: PlayerId, home: CityId, units: 
     p.kind == PlayerKind::FreeCities
         && !raid.cancelled
         && !raid.deployed
-        && s.is_at_war(actor, raid.attacker)
         && s.cities()
             .get(raid.city)
-            .is_some_and(|c| c.owner == raid.attacker)
+            .is_some_and(|c| c.plot == raid.plot)
         && units.len() > raid.members.len()
         && units.starts_with(&raid.members)
         && units.iter().enumerate().all(|(i, &id)| {

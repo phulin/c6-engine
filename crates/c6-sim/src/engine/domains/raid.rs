@@ -9,6 +9,12 @@ pub enum RaidOrder {
     DeliverScoutReport {
         scout: UnitId,
     },
+    GroupAssault {
+        tribe: c6_core::TribeId,
+    },
+    EndRetaliation {
+        city: CityId,
+    },
     AdvanceExpedition {
         tribe: c6_core::TribeId,
     },
@@ -96,6 +102,48 @@ impl Dispatch<'_> {
                     .ok_or("scout cannot report here")?;
                 if let Some(w) = &mut self.world() {
                     crate::world::barbarians::raids::deliver(w, id);
+                }
+                Ok(())
+            }
+            RaidOrder::EndRetaliation { city } => {
+                if !s
+                    .cities()
+                    .get(city)
+                    .filter(|c| c.owner == actor)
+                    .and_then(|c| c.identity.independent.as_ref()?.retaliation.as_ref())
+                    .is_some_and(|r| {
+                        r.deployed
+                            && !r.cancelled
+                            && r.members
+                                .iter()
+                                .all(|&id| s.units().get(id).is_none_or(|u| u.owner != actor))
+                    })
+                {
+                    return Err("retaliation still manned".into());
+                }
+                if let Some(w) = &mut self.world() {
+                    w.clear_city_independent_retaliation(city);
+                }
+                Ok(())
+            }
+            RaidOrder::GroupAssault { tribe } => {
+                if !s
+                    .players()
+                    .get(actor)
+                    .is_some_and(|p| p.kind == crate::state::PlayerKind::Barbarian)
+                    || !s
+                        .tribes()
+                        .get(tribe.index())
+                        .and_then(|t| t.expedition.as_ref())
+                        .is_some_and(|e| {
+                            e.progress == crate::state::ExpeditionProgress::Assembled
+                                && !e.recruits.is_empty()
+                        })
+                {
+                    return Err("no assault recruits".into());
+                }
+                if let Some(w) = &mut self.world() {
+                    w.group_assault(tribe);
                 }
                 Ok(())
             }

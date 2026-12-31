@@ -87,9 +87,12 @@ impl MinorSeat {
                     self.activation.done.extend(&raid.members);
                     continue;
                 }
-                // An empty deployed team remains in Operation Move with
-                // its rally and controller intact. It issues no orders.
                 if units.is_empty() {
+                    if at_target {
+                        return Some(Command::Raid(c6_sim::RaidOrder::EndRetaliation {
+                            city: home_city,
+                        }));
+                    }
                     continue;
                 }
                 let key = op.key()?;

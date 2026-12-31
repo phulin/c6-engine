@@ -35,8 +35,7 @@ impl WorldMut<'_> {
         }
     }
 
-    // Transfer replaces the target district component even if the city
-    // changes back before the next activation. Preserve the incident latch.
+    // A transfer leaves the location intact. Razing removes it.
     pub(super) fn cancel_retaliation_targets(&mut self, target: CityId) {
         let homes = self
             .state

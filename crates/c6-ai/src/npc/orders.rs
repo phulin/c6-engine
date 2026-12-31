@@ -135,6 +135,7 @@ impl<'a> TacticalOrder<'a> {
                 target_plot,
                 units,
                 at_target,
+                ..
             } => FreeCityAssault {
                 incident: *incident,
                 rally: *rally,

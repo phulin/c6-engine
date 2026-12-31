@@ -162,13 +162,6 @@ impl Simulator {
         diplomacy::intelligence::deactivate(&mut self.world_mut(), actor);
         self.finish_city_decisions(actor);
         let mut w = self.world_mut();
-        if w.state()
-            .players()
-            .get(actor)
-            .is_some_and(|p| p.kind == PlayerKind::Barbarian)
-        {
-            w.finish_assault_movement();
-        }
         economy::stockpile::trim(&mut w, actor);
         w.clear_contacts(actor);
         if w.state()
