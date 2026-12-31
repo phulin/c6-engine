@@ -16,7 +16,7 @@ use serde_json::Value;
 
 pub type Cabinet = (String, Vec<(u8, String)>);
 
-fn card(r: &CompiledRules, name: &str) -> Result<PolicyKind> {
+pub fn card(r: &CompiledRules, name: &str) -> Result<PolicyKind> {
     r.policies
         .iter()
         .find(|d| d.key.eq_ignore_ascii_case(key(name)))

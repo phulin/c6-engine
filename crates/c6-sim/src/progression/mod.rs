@@ -564,6 +564,7 @@ fn set_culture(
         .iter()
         .any(|g| g.prereq_civic == Some(def.kind));
     world.finish_civic(actor, civic, opens);
+    government::on_civic(world, actor, civic);
     Some(civic)
 }
 

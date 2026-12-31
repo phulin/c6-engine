@@ -50,6 +50,9 @@ enum RuntimeMode {
 #[derive(Clone, Debug, Default)]
 pub struct SimRuntime {
     mode: RuntimeMode,
+    /// A controller may preselect a free card edit for a specific discovery.
+    /// Only a successful edit at that discovery consumes the selection.
+    pub civic_policies: Option<crate::progression::government::CivicPolicies>,
     #[cfg(test)]
     pub(crate) traced_steps: Option<Vec<PlotId>>,
     pub(crate) changes: crate::state::world_mut::Changes,

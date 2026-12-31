@@ -334,6 +334,67 @@ impl Run {
         }
         Ok(())
     }
+    fn placement(&self, actor: PlayerId, a: &Value) -> Result<c6_sim::state::PolicyPlacement> {
+        let s = self.sim.state();
+        let p = s.players().get(actor).ok_or("policy owner")?;
+        let positions = c6_sim::progression::government::policy_positions(s, p);
+        let position = *positions
+            .get(number(a, "arg")? as usize)
+            .ok_or("missing card slot")?;
+        let policy =
+            crate::government::card(s.rules(), a["key"].as_str().ok_or("missing policy")?)?;
+        Ok(c6_sim::state::PolicyPlacement { policy, position })
+    }
+
+    // XP2 emits the completion report after the AI returns. Associate only
+    // the nested policy inputs with their triggering activation. The report
+    // remains a check and never grants the civic.
+    fn opening_cards(
+        &mut self,
+        activation: &Value,
+        events: &mut std::collections::VecDeque<Value>,
+    ) -> Result<()> {
+        let actor = seat(number(activation, "owner")?);
+        let mut add = Vec::new();
+        for (index, e) in events.iter().enumerate() {
+            if e["owner"] != activation["owner"] {
+                break;
+            }
+            match e["name"].as_str() {
+                Some("slot_policy") if e["choices"].is_null() => {
+                    add.push(self.placement(actor, e)?)
+                }
+                Some("civic_completed") if !add.is_empty() => {
+                    let name = key(e["type_key"].as_str().ok_or("missing civic key")?);
+                    let civic = self
+                        .sim
+                        .rules()
+                        .civics
+                        .iter()
+                        .find(|c| c.key.eq_ignore_ascii_case(name))
+                        .ok_or("unknown completed civic")?
+                        .kind;
+                    self.sim.runtime_mut().civic_policies =
+                        Some(c6_sim::progression::government::CivicPolicies {
+                            player: actor,
+                            civic,
+                            add,
+                        });
+                    for n in (0..index).rev() {
+                        if events[n]["name"] == "slot_policy" {
+                            events.remove(n);
+                        }
+                    }
+                    break;
+                }
+                Some("research" | "research_completed" | "civic") => {}
+                _ if e["kind"] == "grant" => {}
+                _ => break,
+            }
+        }
+        Ok(())
+    }
+
     fn step(&mut self, a: &Value) -> Result<()> {
         // EndTurn includes the following activation. Native saves can
         // land between the requests, before the next player's income.
@@ -345,6 +406,9 @@ impl Run {
                 return Err("expected activation".into());
             }
             self.end(self.sim.state().active_player())?;
+            if let Some(edit) = &self.sim.runtime().civic_policies {
+                return Err(format!("unconsumed civic policies {edit:?}").into());
+            }
             self.ended = false;
         }
         if let Some(draws) = a["choices"].as_array()
@@ -539,23 +603,14 @@ impl Run {
                 }),
             ),
             "slot_policy" => {
-                let positions = c6_sim::progression::government::policy_positions(s, player);
-                let position = *positions
-                    .get(number(a, "arg")? as usize)
-                    .ok_or("missing card slot")?;
-                let name = key(a["key"].as_str().ok_or("missing policy input")?);
-                let policy = s
-                    .rules()
-                    .policies
-                    .iter()
-                    .find(|d| d.key.eq_ignore_ascii_case(name))
-                    .ok_or("unknown policy")?
-                    .kind;
-                let order = c6_sim::ProgressionOrder::EditPolicySlots {
-                    clear: vec![],
-                    add: vec![c6_sim::state::PolicyPlacement { policy, position }],
-                };
-                self.issue(actor, Command::Progression(order))
+                let placement = self.placement(actor, a)?;
+                self.issue(
+                    actor,
+                    Command::Progression(c6_sim::ProgressionOrder::EditPolicySlots {
+                        clear: vec![],
+                        add: vec![placement],
+                    }),
+                )
             }
             "production_clear" => {
                 let city = *self
@@ -760,8 +815,19 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
     }
     let mut calls = crate::rows::<Call>(&Path::new(&path).join("units.jsonl"))?.peekable();
     checkpoint(&start, &run)?;
-    for (i, row) in rows.enumerate() {
-        let a = row?;
+    let mut rows = rows.peekable();
+    let mut events = std::collections::VecDeque::new();
+    let mut i = 0;
+    while let Some(row) = events.pop_front().map(Ok).or_else(|| rows.next()) {
+        let a: Value = row?;
+        i += 1;
+        if a["name"] == "activate" && a["owner"].as_u64().is_some_and(|p| p < 6) {
+            while let Some(row) = rows.next_if(|r| r.as_ref().is_ok_and(|v| v["step"] == a["step"]))
+            {
+                events.push_back(row?);
+            }
+            run.opening_cards(&a, &mut events)?;
+        }
         let kind = a["type_key"]
             .as_str()
             .or_else(|| a["name"].as_str())

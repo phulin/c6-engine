@@ -8,6 +8,31 @@ mod positions;
 pub(crate) use positions::{Loadout, prepare};
 pub use positions::{placements, validate_policies};
 
+/// Optional controller input for an AI major completing a civic.
+#[derive(Clone, Debug)]
+pub struct CivicPolicies {
+    pub player: PlayerId,
+    pub civic: c6_core::CivicKind,
+    pub add: Vec<PolicyPlacement>,
+}
+
+pub(super) fn on_civic(w: &mut WorldMut<'_>, actor: PlayerId, civic: c6_core::CivicKind) {
+    let Some(edit) = &w.runtime().civic_policies else {
+        return;
+    };
+    if edit.player != actor || edit.civic != civic {
+        return;
+    }
+    let player = w.players().get(actor).unwrap();
+    if player.human_difficulty.is_none()
+        && player.kind == crate::state::PlayerKind::Major
+        && let Ok(Some(change)) = prepare(w.state(), player, Loadout::Edit(&[], &edit.add))
+    {
+        w.runtime_mut().civic_policies = None;
+        change.apply(w, actor);
+    }
+}
+
 pub fn policy_available(
     p: &crate::state::Player,
     era: c6_rules::Era,
