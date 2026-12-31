@@ -127,7 +127,7 @@ fn unit_target_operations_are_fog_safe_and_do_not_path_toward_the_target() {
 }
 
 #[test]
-fn automation_moves_do_not_erase_an_escort_members_independent_operation() {
+fn resuming_the_first_escort_route_clears_the_partners_held_move() {
     let (mut game, (unit, other)) = scenario(&[PlayerKind::Major; 2], |w| {
         spawn(w, A, UnitKind::Settler, 1);
         spawn(w, B, UnitKind::Settler, 20);
@@ -151,13 +151,17 @@ fn automation_moves_do_not_erase_an_escort_members_independent_operation() {
             destination: plot(9),
         },
     );
+    // With no movement left, both destinations survive until activation.
+    for id in [unit, other] {
+        assert!(view(&game).own_unit(id).unwrap().has_pending_operation());
+    }
     let mut replay = restore(&game);
     next(&mut game);
     next(&mut replay);
     assert_eq!(game.state(), replay.state());
     for id in [unit, other] {
         let u = view(&game).own_unit(id).unwrap();
-        assert_eq!(u.plot, plot(9));
+        assert_eq!(u.plot, plot(8));
         assert!(!u.has_pending_operation());
     }
 }

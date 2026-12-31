@@ -336,7 +336,9 @@ fn two_independent_blockers_cannot_offer_a_single_firing_swap() {
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         let mut q = v.spatial_queries(Default::default());
-        assert_eq!(v.can_swap_units(a, other), !double);
+        // A direct swap can leave a crowded stack. A firing assignment
+        // requires the named partner to vacate the entire firing slot.
+        assert!(v.can_swap_units(a, other));
         let offered = q
             .attack_positions(a, AttackMode::Ranged, plot(8))
             .iter()

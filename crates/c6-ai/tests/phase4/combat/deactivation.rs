@@ -48,7 +48,7 @@ fn replay_activation(sim: &mut Simulator) -> Vec<Command> {
 }
 
 #[test]
-fn duel_vacancy_takes_precedence_over_creation_order_and_preserves_guard_orders() {
+fn duel_vacancy_precedes_creation_order_and_displaced_guard_stays_on_sentry() {
     let (mut sim, (actor, from, guard, partner, older)) = duel(|w, [from, _, _]| {
         let actor = w
             .state()
@@ -78,7 +78,7 @@ fn duel_vacancy_takes_precedence_over_creation_order_and_preserves_guard_orders(
     assert_ne!(moved.plot, from);
     assert_eq!(us.get(partner).unwrap().plot, moved.plot);
     assert_eq!(us.get(older).unwrap().plot, from);
-    assert_eq!(moved.standing_order, StandingOrder::Fortify);
+    assert_eq!(moved.standing_order, StandingOrder::Sentry);
     assert_eq!(moved.fortified_turns, 0);
     assert!(!moved.has_moved);
     assert!(sim.validate(actor, &disperse()).is_err());
@@ -236,12 +236,21 @@ fn minor_wander_finishes_the_reserve_before_the_next_slot_reuses_its_origin() {
 
 #[test]
 fn finish_moves_validates_the_controller_and_preserves_activity_and_other_members() {
-    for kind in [Major, CityState, FreeCities, Barbarian] {
+    for (kind, ai_major) in [
+        (Major, false),
+        (Major, true),
+        (CityState, false),
+        (FreeCities, false),
+        (Barbarian, false),
+    ] {
         let (mut sim, (unit, worker, foreign, trader)) = scenario(&[Major, Major, kind], |w| {
             found(w, A, 1);
             found(w, B, 21);
             found(w, C, 9);
             w.set_active_player(C);
+            if ai_major {
+                w.set_computer_difficulty(C, Some(c6_rules::Difficulty::Prince));
+            }
             let unit = spawn(w, C, UnitKind::Warrior, 11);
             let worker = spawn(w, C, UnitKind::Builder, 11);
             w.link_escort(unit, worker);
@@ -253,14 +262,17 @@ fn finish_moves_validates_the_controller_and_preserves_activity_and_other_member
             )
         });
         assert!(sim.validate(C, &finish(foreign)).is_err());
-        assert!(sim.validate(C, &finish(trader)).is_err());
-        assert_eq!(sim.validate(C, &finish(unit)).is_ok(), kind != Major);
-        if kind != Major {
-            let before = *sim.state().units().get(worker).unwrap();
+        let tactical = kind != Major || ai_major;
+        assert_eq!(sim.validate(C, &finish(trader)).is_ok(), tactical);
+        assert_eq!(sim.validate(C, &finish(unit)).is_ok(), tactical);
+        if tactical {
+            // The formation shares the moved flag, but only the issuer pays.
+            let mut expected = *sim.state().units().get(worker).unwrap();
+            expected.has_moved = true;
             sim.execute(C, finish(unit)).unwrap();
-            assert_eq!(sim.state().units().get(worker), Some(&before));
+            assert_eq!(sim.state().units().get(worker), Some(&expected));
             let u = sim.state().units().get(unit).unwrap();
-            assert!(u.movement.is_zero() && !u.acted_this_turn && !u.has_moved);
+            assert!(u.movement.is_zero() && !u.acted_this_turn && u.has_moved);
             assert_eq!(u.standing_order, StandingOrder::None);
             assert!(sim.validate(C, &finish(unit)).is_err());
         }

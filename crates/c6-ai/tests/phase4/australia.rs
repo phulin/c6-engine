@@ -231,11 +231,13 @@ fn stations_and_pastures_count_intact_neighbors_using_the_new_owners_research() 
 fn digger_replaces_infantry_without_oil_and_stacks_coastal_and_away_bonuses() {
     let r = stock_rules();
     let k = unit("digger");
-    for (coastal, owned, expected) in [
-        (false, true, 78),
-        (false, false, 83),
-        (true, true, 88),
-        (true, false, 93),
+    // Combat checks the battlefield (8). Coast at 6 only touches the attacker.
+    for (coast, owned, expected) in [
+        (None, true, 78),
+        (None, false, 83),
+        (Some(6), true, 78),
+        (Some(9), true, 88),
+        (Some(9), false, 93),
     ] {
         let (mut sim, (city, line, digger)) = scenario(&[PlayerKind::Major; 2], |w| {
             australia(w);
@@ -244,8 +246,8 @@ fn digger_replaces_infantry_without_oil_and_stacks_coastal_and_away_bonuses() {
             if owned {
                 w.claim_plot_for_city(city, plot(7));
             }
-            if coastal {
-                w.set_terrain(plot(6), Terrain::Coast, false);
+            if let Some(x) = coast {
+                w.set_terrain(plot(x), Terrain::Coast, false);
             }
             w.grant_tech(A, r.unit(k).prereq_tech.unwrap());
             w.set_gold(A, 100000);
