@@ -151,7 +151,7 @@ impl Run {
     }
     fn end(&mut self, actor: PlayerId) -> Result<()> {
         if actor == seat(63) {
-            self.finish_captures(actor)?;
+            self.finish_raids(actor)?;
         }
         if !self.delayed_moves.is_empty() {
             return Err("uncleared move on a delayed casualty".into());

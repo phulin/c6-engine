@@ -4,11 +4,10 @@ use c6_sim::RaidOrder::*;
 use c6_view::PlayerView;
 
 impl Run {
-    pub(super) fn finish_captures(&mut self, actor: PlayerId) -> Result<()> {
+    pub(super) fn finish_raids(&mut self, actor: PlayerId) -> Result<()> {
         // Enter Formation proves the escort ran in the capture pass.
         // Change Target then fails without a backup. Unvisited trees
         // keep their slot even if the guard dies before the next pass.
-        let mut deferred = false;
         for event in self.sim.state().barbarian_captures().to_vec() {
             if event.destination.is_some() {
                 continue;
@@ -25,14 +24,12 @@ impl Run {
                         civilian: event.civilian,
                     }),
                 )?;
-            } else {
-                deferred = true;
             }
         }
-        if deferred {
-            let view = PlayerView::from_simulator(&self.sim, actor).unwrap();
-            self.schedule.sync(&view, &mut Vec::new(), &mut None);
-        }
+        // Patrols can also trigger reports after the priority pass. Reserve
+        // their slots before any casualty during the intervening turns.
+        let view = PlayerView::from_simulator(&self.sim, actor).unwrap();
+        self.schedule.sync(&view, &mut Vec::new(), &mut None);
         Ok(())
     }
 
