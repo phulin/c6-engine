@@ -308,30 +308,32 @@ fn arrival_releases_the_pair_even_if_the_camp_still_exists_after_a_cold_restart(
     ));
 }
 
-// Standard turn 27. Two horsemen (one escorting a builder) and a horse
-// archer leave one light cavalry and one mobile ranged slot outstanding.
+// BehaviorTree::ReleaseUnits only offers singles. A formed guard is
+// excluded even at priority four and cannot fill a missing cavalry slot.
 #[test]
-fn assault_counts_a_guard_but_transfers_control_only_with_a_full_force() {
+fn assault_recruits_only_free_units_and_leaves_the_captive_escort_intact() {
     let r = stock_rules();
     let kind = |key: &str| r.units.iter().find(|u| u.key == key).unwrap().kind;
     let horse = kind("barbarian_horseman");
     let bow = kind("barbarian_horse_archer");
     for complete in [false, true] {
-        let (mut sim, (tribe, civilian, recruits)) = scenario(PLAYERS, |w| {
+        let (mut sim, (tribe, guard, civilian, recruits)) = scenario(PLAYERS, |w| {
             w.set_active_player(C);
             let city = found(w, A, 3);
             found(w, B, 22);
             let (tribe, _) = camp(w, 12, 13);
             let guard = spawn(w, C, horse, 9);
             let civilian = spawn(w, C, UnitKind::Builder, 9);
-            let mut recruits = vec![guard, spawn(w, C, horse, 10)];
+            let mut recruits = vec![spawn(w, C, horse, 10)];
             if complete {
                 recruits.push(spawn(w, C, horse, 11));
+                recruits.push(spawn(w, C, horse, 8));
             }
             recruits.push(spawn(w, C, bow, 14));
             if complete {
                 recruits.push(spawn(w, C, bow, 15));
             }
+            w.set_unit_tribe(guard, Some(tribe));
             for &uid in &recruits {
                 w.set_unit_tribe(uid, Some(tribe));
             }
@@ -341,9 +343,8 @@ fn assault_counts_a_guard_but_transfers_control_only_with_a_full_force() {
             w.set_tribe_kind(tribe, TribeKind::Cavalry);
             w.add_tribe_raid_report(tribe, target(city));
             w.set_tribe_boldness(tribe, 40);
-            (tribe, civilian, recruits)
+            (tribe, guard, civilian, recruits)
         });
-        let guard = recruits[0];
         let muster = |recruits| Command::Raid(RaidOrder::MusterRaid { tribe, recruits });
         assert!(sim.validate(C, &muster(vec![guard, guard])).is_err());
         assert!(sim.validate(C, &muster(vec![civilian])).is_err());
@@ -357,24 +358,18 @@ fn assault_counts_a_guard_but_transfers_control_only_with_a_full_force() {
         assert_eq!(s.captured_from(civilian), Some(A));
         if complete {
             assert_eq!(t.expedition.as_ref().unwrap().members, recruits);
-            assert!(s.barbarian_captures().is_empty());
-            assert!(s.units().get(civilian).unwrap().escort.is_none());
-            assert!(matches!(
-                TacticalOrder::for_unit(&v, &[], guard),
-                Some(TacticalOrder::RaidCity { .. })
-            ));
         } else {
-            assert_eq!(t.needed, [1, 1, 0, 0]);
+            assert_eq!(t.needed, [2, 1, 0, 0]);
             assert!(t.expedition.is_none());
-            assert!(s.escort_group(guard).members().any(|id| id == civilian));
-            assert_eq!(
-                TacticalOrder::for_unit(&v, &[], guard),
-                Some(TacticalOrder::EscortCaptive {
-                    captor: guard,
-                    civilian
-                })
-            );
         }
+        assert!(s.escort_group(guard).members().any(|id| id == civilian));
+        assert_eq!(
+            TacticalOrder::for_unit(&v, &[], guard),
+            Some(TacticalOrder::EscortCaptive {
+                captor: guard,
+                civilian
+            })
+        );
     }
 }
 

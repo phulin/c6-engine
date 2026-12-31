@@ -400,10 +400,11 @@ fn naval_patrol_recruits_a_damaged_galley_inside_and_outside_territory() {
             w.set_unit_hp(ship, 79);
             ship
         });
+        // NavalPatrolNode issues MoveTo with flags zero for exploration.
         let order = tactical(&mut sim, &mut NpcDriver::new());
         assert_eq!(
             order,
-            Command::Movement(MovementOrder::AttackMove {
+            Command::Movement(MovementOrder::MoveTo {
                 unit: ship,
                 destination: plot(14)
             })

@@ -349,12 +349,14 @@ fn two_pillages_recall_the_survivors_then_unlock_a_separate_assault_after_regrou
         );
         sim = resume(sim.snapshot());
     }
+    // BarbarianRaidingScoreNode runs before the pillage batch. Even
+    // after a restore, reaching ten cannot cut this activation short.
     let _ = choose(&sim, &mut driver);
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert!(matches!(
         TacticalOrder::for_unit(&v, &[], members[0]),
         Some(TacticalOrder::RaidCity {
-            phase: RaidPhase::Return,
+            phase: RaidPhase::Pillage { .. },
             ..
         })
     ));
@@ -367,6 +369,14 @@ fn two_pillages_recall_the_survivors_then_unlock_a_separate_assault_after_regrou
     w.move_unit(members[0], plot(12));
     // A single returning member is short of a strict majority.
     sim = resume(s);
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert!(matches!(
+        TacticalOrder::for_unit(&v, &[], members[0]),
+        Some(TacticalOrder::RaidCity {
+            phase: RaidPhase::Return,
+            ..
+        })
+    ));
     assert!(sim.validate(C, &return_order).is_err());
     let mut s = sim.snapshot();
     s.world_mut(&mut context).move_unit(members[1], plot(8));
