@@ -80,6 +80,22 @@ impl Recorded {
                 Some("phase") if row["name"] == "controller" && row["owner"] == 63 => (),
                 Some("effect" | "grant" | "selection" | "unlock" | "work_created") => (),
                 Some("draw") if row["source"] == "gameplay" => (),
+                // A capture or suzerainty change may trigger diplomacy
+                // before the enclosing command asks for its next choice.
+                Some("action")
+                    if row["name"] == "make_peace" && row["parent_action"].is_number() =>
+                {
+                    ()
+                }
+                Some("action")
+                    if row["name"] == "declare_war"
+                        && matches!(
+                            row["arg"].as_i64().map(|n| n as i32),
+                            Some(1348783716 | -82274681 | 32824901)
+                        ) =>
+                {
+                    ()
+                }
                 _ => return Ok(row),
             }
             t.observations.push_back(row);

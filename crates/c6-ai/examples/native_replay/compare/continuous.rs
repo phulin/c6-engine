@@ -23,6 +23,7 @@ enum Subject {
     Unit(UnitId, Option<(i64, bool)>),
     DelayedMove(Value),
     RecalledTrader(UnitId),
+    ReturnedLevy(String),
     Spy(spies::Call),
 }
 
@@ -526,6 +527,12 @@ impl Run {
                             .push((r.kind, number(item, "amount")?.try_into()?));
                         direction(GiveResource, RequestResource)
                     }
+                    // The two treaty items end the war once, before
+                    // the exchange of payments, regardless of item order.
+                    (Some("00000000"), Some("209afa81"), 10) => {
+                        terms.peace.get_or_insert_default();
+                        continue;
+                    }
                     (Some("00000000"), Some("f18dfd9a"), DURATION) => {
                         payment.open_borders = true;
                         direction(GiveOpenBorders, RequestOpenBorders)
@@ -787,6 +794,19 @@ impl Run {
             }
             return Ok(());
         }
+        // ReturnLeviedMilitary replaces the borrowed units during
+        // an envoy change. Their new handles first appear in FinishMoves.
+        if a["name"] == "finish_moves" && a["callers"].get(1).is_some_and(|site| site == "2ed308") {
+            let kind = a["unit_key"].as_str().ok_or("missing levy unit type")?;
+            if self.pending.is_some() {
+                return Err("overlapping levy return".into());
+            }
+            self.pending = Some((
+                a["event_index"].as_u64().ok_or("missing levy return")?,
+                Subject::ReturnedLevy(kind.to_owned()),
+            ));
+            return Ok(());
+        }
         // XP2 recalls a trader inside the declaration, before resolving
         // allies and their random draws. The simulator has already returned
         // from the entire declaration. Check the recall as a nested result.
@@ -823,6 +843,7 @@ impl Run {
             }
             let (id, request) = match subject {
                 Subject::RecalledTrader(id) => (id, None),
+                Subject::ReturnedLevy(kind) => return self.sample(&a["after"], &kind).map(|_| ()),
                 Subject::DelayedMove(expected) => {
                     if a["starts"] != json!([]) || a["after"] != expected {
                         return Err("move on a casualty started or changed the unit".into());
@@ -896,6 +917,13 @@ impl Run {
         let s = self.sim.state();
         let name = a["name"].as_str().ok_or("no name")?;
         let player = s.players().get(actor).ok_or("missing player")?;
+        if name == "make_peace" && a["parent_action"].is_number() {
+            let target = seat(number(a, "choice")?);
+            if s.is_at_war(actor, target) {
+                return Err(format!("expected peace between {actor:?} and {target:?}").into());
+            }
+            return Ok(());
+        }
         // These are nested consequences of a declaration or envoy change.
         // The initiating order must already have brought the ally into war.
         if name == "declare_war" {
