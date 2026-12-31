@@ -261,3 +261,34 @@ fn rainforest_hill_masks_an_equal_mountain_but_not_a_mountain_wonder() {
         2
     );
 }
+
+#[test]
+fn stacked_contacts_keep_slot_order_after_reversed_arrivals() {
+    use crate::{MatchConfig, SimRuntime, Simulator};
+    let mut state = Simulator::new_stock(MatchConfig::default()).snapshot();
+    let plot = (0..state.board().plot_count())
+        .map(PlotId::from_index)
+        .find(|&p| !state.has_any_unit(p))
+        .unwrap();
+    let mut stack: Vec<_> = state
+        .players()
+        .iter()
+        .filter_map(|(owner, p)| Some((*p.units.first()?, owner)))
+        .take(3)
+        .collect();
+    assert_eq!(stack.len(), 3);
+    stack.sort_unstable();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    for &(id, _) in stack.iter().rev() {
+        w.move_unit(id, plot);
+    }
+    assert_eq!(state.units_at(plot).next(), Some(stack[2].0));
+    let mut owners = Vec::new();
+    super::contacts::unit_contacts(&state, plot, |owner| owners.push(owner));
+    assert!(
+        owners
+            .into_iter()
+            .eq(stack.into_iter().map(|(_, owner)| owner))
+    );
+}
