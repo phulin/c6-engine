@@ -5,6 +5,16 @@ use crate::state::ProductionItem;
 use c6_core::BuildingKind;
 use c6_rules::DistrictRole;
 
+/// Religious Convert grants founder benefits without transferring
+/// ownership of the religion or making its holy city a domestic one.
+pub(crate) fn founder_faith(s: &GameState, p: &crate::state::Player) -> Option<ReligionId> {
+    if p.leader == Some(c6_rules::Leader::Mvemba) && p.religion.is_none() {
+        crate::progression::culture::majority_religion(s, p)
+    } else {
+        p.religion
+    }
+}
+
 pub(crate) fn protected_religion(s: &GameState, city: &crate::state::City) -> Option<ReligionId> {
     s.players()
         .get(city.owner)
@@ -131,7 +141,12 @@ pub(crate) fn on_envoy(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId) {
     if pressure <= 0 {
         return;
     }
-    let Some(rel) = w.state().players().get(actor).and_then(|p| p.religion) else {
+    let Some(rel) = w
+        .state()
+        .players()
+        .get(actor)
+        .and_then(|p| founder_faith(w.state(), p))
+    else {
         return;
     };
     let city = w.state().players().get(minor).unwrap().capital;
@@ -203,13 +218,20 @@ impl Majority {
         // including before a capital-conversion quest awards its own token.
         if kind == PlayerKind::CityState
             && first
-            && let Some(actor) = after
-                .and_then(|faith| w.state().religions().get(faith))
-                .map(|rel| rel.founder)
+            && let Some(faith) = after
         {
-            let n = player_bonus(w.state(), actor, Channel::ConversionEnvoys);
-            for _ in 0..n {
-                crate::diplomacy::give_free_envoy(w, actor, owner);
+            let recipients: Vec<_> = w
+                .state()
+                .players()
+                .iter()
+                .filter(|(_, p)| p.alive && founder_faith(w.state(), p) == Some(faith))
+                .map(|(actor, _)| actor)
+                .collect();
+            for actor in recipients {
+                let n = player_bonus(w.state(), actor, Channel::ConversionEnvoys);
+                for _ in 0..n {
+                    crate::diplomacy::give_free_envoy(w, actor, owner);
+                }
             }
         }
         gossip::majority(w, city);

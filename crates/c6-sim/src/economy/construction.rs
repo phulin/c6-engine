@@ -672,6 +672,19 @@ pub(super) fn finish_district(
         if kind == c6_core::DistrictKind::Hippodrome {
             hippodrome(world, owner, city_id, plot);
         }
+        if matches!(
+            kind,
+            c6_core::DistrictKind::Mbanza | c6_core::DistrictKind::TheaterSquare
+        ) && world.state().players().get(owner).unwrap().leader == Some(c6_rules::Leader::Mvemba)
+            && world
+                .cities()
+                .get(city_id)
+                .unwrap()
+                .majority_religion()
+                .is_some()
+        {
+            grant_exact_in_city(world, city_id, c6_core::UnitKind::Apostle);
+        }
         crate::traits::district_completed(world, owner, city_id, kind, plot);
     }
     let d = rules.district(kind);

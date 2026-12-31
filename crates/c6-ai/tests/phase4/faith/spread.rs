@@ -258,3 +258,78 @@ fn speed_scales_pantheon_threshold_and_local_pressure_but_not_trade_pressure() {
         assert_eq!(sim.state().players().get(A).unwrap().faith, 0);
     }
 }
+
+#[test]
+fn mvemba_uses_the_majority_founder_belief_and_gets_the_citys_apostle() {
+    use c6_rules::{Channel, TargetKind};
+    use c6_sim::modifiers::Evaluation;
+    scenario(&[PlayerKind::Major; 2], |w| {
+        w.set_leader(B, Some(Leader::Mvemba));
+        let home = found(w, A, 2);
+        let city = found(w, B, 9);
+        let faith = religion(w, A, home, None);
+        let income = |s: &GameState| {
+            Evaluation::for_player(s, B)
+                .sum_yields(TargetKind::Player, Channel::YieldFlat)
+                .gold
+        };
+        let before = income(w.state());
+        w.add_city_religion_pressure(city, faith, 500);
+        assert_eq!(income(w.state()) - before, 300);
+        economy::complete_item(
+            w,
+            city,
+            ProductionItem::District {
+                kind: DistrictKind::TheaterSquare,
+                plot: plot(10),
+            },
+        );
+        assert!(
+            w.state()
+                .units()
+                .iter()
+                .any(|(_, u)| u.kind == UnitKind::Apostle
+                    && u.owner == B
+                    && u.religion == Some(faith))
+        );
+        found(w, B, 16);
+        assert_eq!(income(w.state()), before);
+    });
+}
+
+#[test]
+fn spanish_overseas_cities_get_builders_production_and_inquisitor_bonuses() {
+    use c6_rules::{Channel, TargetKind};
+    use c6_sim::modifiers::Evaluation;
+    scenario(&[PlayerKind::Major; 2], |w| {
+        w.set_leader(A, Some(Leader::Philip));
+        w.set_continent(plot(2), 1);
+        w.set_continent(plot(9), 2);
+        found(w, A, 2);
+        let city = found(w, A, 9);
+        let s = w.state();
+        assert_eq!(
+            s.units()
+                .iter()
+                .filter(|(_, u)| u.owner == A && u.kind == UnitKind::Builder)
+                .count(),
+            1
+        );
+        let mut eval = Evaluation::for_city(s, A, city);
+        eval.target = Some(UnitKind::Inquisitor);
+        assert_eq!(eval.sum_i32(TargetKind::Player, Channel::SpreadCharges), 1);
+        assert_eq!(
+            eval.sum_i32(TargetKind::City, Channel::DistrictProductionPercent),
+            25
+        );
+        let id = spawn(w, A, UnitKind::Inquisitor, 9);
+        assert_eq!(
+            c6_sim::modifiers::unit_bonus(
+                w.state(),
+                w.state().units().get(id).unwrap(),
+                Channel::PressureRemoval
+            ),
+            25
+        );
+    });
+}

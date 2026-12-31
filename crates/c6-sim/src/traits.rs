@@ -384,7 +384,8 @@ fn apply(w: &mut WorldMut<'_>, owner: PlayerId, event: Event) {
                     crate::economy::construction::grant_exact_in_city(w, capital, kind);
                 }
             }
-            (Event::Found(city, _), Grant::FoundUnit(k)) => {
+            (Event::Found(city, _), Grant::FoundUnit(k))
+            | (Event::Acquired(city), Grant::AcquiredUnit(k)) => {
                 crate::economy::construction::grant_in_city(w, city, k);
             }
             (Event::Found(city, _), Grant::FoundCheapestBuilding) => {

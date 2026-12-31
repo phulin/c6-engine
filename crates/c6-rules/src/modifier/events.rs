@@ -49,6 +49,7 @@ pub enum RewardYield {
 pub enum Grant {
     FoundCheapestBuilding,
     FoundUnit(UnitKind),
+    AcquiredUnit(UnitKind),
     StartTech(TechKind),
     StartBoost(TechKind),
     DedicationBoost(crate::Dedication, Era, TechKind),
@@ -95,7 +96,9 @@ impl Grant {
             | FoundCheapestBuilding
             | CapitalPopulation(_)
             | CapitalUnit(UnitTrigger::CapitalFounded, _) => ModifierHook::CityFounded,
-            TradingPost(PostTrigger::CityAcquired) | CapitalRoad => ModifierHook::CityAcquired,
+            TradingPost(PostTrigger::CityAcquired) | CapitalRoad | AcquiredUnit(_) => {
+                ModifierHook::CityAcquired
+            }
             TradingPost(PostTrigger::RouteStarted) => ModifierHook::RouteStarted,
             AnnexTradePlot(_) => ModifierHook::TraderMoved,
             FirstEraTechCulture { .. } | CapitalUnit(UnitTrigger::Research(_), _) => {

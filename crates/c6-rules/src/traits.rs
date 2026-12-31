@@ -585,12 +585,16 @@ pub(crate) fn populate(def: &mut LeaderDef) {
             city(UnitProductionPercent, UnitClass(U::Siege), 50),
             combat(All(vec![UnitClass(U::Siege), CombatVsCityOrDistrict]), 5),
         ],
-        C::Spain => vec![effect(
-            City,
-            TradeSent,
-            Always,
-            AddYields(Y::whole(0, 1, 3, 0, 0, 2)),
-        )],
+        C::Spain => vec![
+            effect(
+                City,
+                TradeSent,
+                Always,
+                AddYields(Y::whole(0, 1, 3, 0, 0, 2)),
+            ),
+            city(DistrictProductionPercent, ForeignContinentCity, 25),
+            ModifierDef::grant(AcquiredUnit(UnitKind::Builder), ForeignContinentCity),
+        ],
         C::Sweden => vec![player(GpFavor, 50)],
         C::India => vec![
             effect(
@@ -962,6 +966,18 @@ pub(crate) fn populate(def: &mut LeaderDef) {
             ),
         ],
         Leader::Philip => vec![
+            effect(
+                Player,
+                SpreadCharges,
+                UnitType(UnitKind::Inquisitor),
+                Add(1),
+            ),
+            effect(
+                Unit,
+                PressureRemoval,
+                UnitType(UnitKind::Inquisitor),
+                Add(25),
+            ),
             combat(All(vec![DifferentReligion, AbilityTags(conventional)]), 5),
             effect(
                 Unit,

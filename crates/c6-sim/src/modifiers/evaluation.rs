@@ -110,7 +110,9 @@ impl<'a> Evaluation<'a> {
                 };
                 match kind {
                     Pantheon => player.pantheon == Some(id),
-                    Founder => founded().is_some_and(|r| r.founder_belief == id),
+                    Founder => crate::progression::religion::benefits::founder_faith(state, player)
+                        .and_then(|id| state.religions().get(id))
+                        .is_some_and(|r| r.founder_belief == id),
                     // Warrior Monks grants its player trigger to the founder.
                     Follower if target == TargetKind::Player => {
                         founded().is_some_and(|r| r.follower_belief == id)
