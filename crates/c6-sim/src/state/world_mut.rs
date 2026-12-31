@@ -387,7 +387,9 @@ impl<'a> WorldMut<'a> {
             if kind == crate::state::PlayerKind::CityState {
                 self.state.refresh_privileges(owner);
             }
-            if first {
+            if first
+                || self.state.players.get(owner).unwrap().leader == Some(c6_rules::Leader::Mvemba)
+            {
                 self.state.player_tables(owner);
             }
         }

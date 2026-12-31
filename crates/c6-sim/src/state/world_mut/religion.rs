@@ -26,6 +26,7 @@ impl WorldMut<'_> {
         self.refresh_unit_effects(founder);
         if kind == BeliefKind::Founder {
             self.state.envoy_thresholds(founder);
+            self.refresh_shared_belief(id);
         } else {
             let cities: Vec<_> = self
                 .state
@@ -44,6 +45,24 @@ impl WorldMut<'_> {
 }
 
 impl WorldMut<'_> {
+    fn refresh_shared_belief(&mut self, faith: ReligionId) {
+        let owners: Vec<_> = self
+            .state
+            .players
+            .iter()
+            .filter_map(|(id, p)| {
+                (p.leader == Some(c6_rules::Leader::Mvemba)
+                    && crate::progression::religion::benefits::founder_faith(self.state, p)
+                        == Some(faith))
+                .then_some(id)
+            })
+            .collect();
+        for owner in owners {
+            self.state.player_tables(owner);
+            self.state.envoy_thresholds(owner);
+        }
+    }
+
     // Only a majority change attaches different beliefs. Chinguetti also
     // counts individual followers, even if the same religion stays ahead.
     pub(super) fn pressure_changed(&mut self, id: CityId, before: Option<ReligionId>) {
@@ -63,10 +82,20 @@ impl WorldMut<'_> {
                     && r.founder_belief == BeliefId::PapalPrimacy
                 {
                     self.state.envoy_thresholds(r.founder);
+                    self.refresh_shared_belief(faith);
                 }
             }
         }
         if changed {
+            if self
+                .state
+                .players
+                .get(owner)
+                .is_some_and(|p| p.leader == Some(c6_rules::Leader::Mvemba))
+            {
+                self.state.player_tables(owner);
+                self.state.envoy_thresholds(owner);
+            }
             self.state.city_tables(id);
             self.state.local_income(id);
             self.state.refresh_route_total(id);
