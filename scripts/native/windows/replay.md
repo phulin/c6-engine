@@ -47,12 +47,22 @@ through `activate_selected`. In the five Standard games, intermediate saves
 occur immediately after seat 1 is selected. Check the save before opening
 seat 1. The first player has already opened when `from_map` returns.
 
-A `congress` row carries individual regular-session ballots after the AI
-has drawn its targets. XP2 keeps vote counts, options and per-player targets
-in the next save. The extractor reads those fields in seat order. The
+A `congress` row carries individual ballots after the AI has made its draws.
+XP2 keeps vote counts, options and per-player targets in the next save.
+Emergency and competition discussions store signed votes. Only discussions
+activated on the voting turn belong to that session. The
 runner submits the votes against its own agenda and resolves the session
 in the simulator. The save also contains the winner, which the extractor
 skips. Default votes and explicit votes are indistinguishable in that save.
+
+The two favor calls for a paid diplomatic warning locate the request and
+reply in the trace. The next save identifies the promise, the other player
+and whether they agreed. Both players issue ordinary diplomacy orders.
+The simulator calculates favor and grievances.
+
+The city attack packet omits the district argument. The combat record
+identifies the firing plot. The extractor checks the attacker and target
+coordinates against the request before passing the firing plot to the runner.
 
 An `action` is a request to a native handler. It can be declined or queued.
 For a `player_operation`, `processed_at` identifies the matching native
