@@ -16,7 +16,8 @@ const MINOR_START: i32 = 5;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Candidate {
     plot: PlotId,
-    order: (i8, i8),
+    order: u8,
+    minimum: i32,
     cost: [i32; 2],
 }
 
@@ -61,10 +62,26 @@ pub(crate) fn update(s: &GameState, city: CityId, plot: PlotId, frontier: &mut V
         base - plain + 25 * i32::from(b.terrain(plot).is_water()) + 100 * i32::from(distance > 3),
         base - revealed - 105 * i32::from(distance <= 3),
     ];
+    // An improvement can subtract five, six neighbors two apiece,
+    // and a nearby wonder one more. Resource visibility can change.
+    let minimum = if b.resource(plot).is_some() {
+        cost[0].min(cost[1])
+    } else {
+        cost[0]
+    }
+    .saturating_sub(18);
+    let index = frontier.partition_point(|e| e.minimum < minimum);
     while (min..=max).contains(&dx) {
-        let order = (dx as i8, dy as i8);
-        let index = frontier.partition_point(|e| e.order < order);
-        frontier.insert(index, Candidate { plot, order, cost });
+        let order = ((dx + RANGE) * (2 * RANGE + 1) + dy + RANGE) as u8;
+        frontier.insert(
+            index,
+            Candidate {
+                plot,
+                order,
+                minimum,
+                cost,
+            },
+        );
         if !g.wrap_x() {
             break;
         }
@@ -82,11 +99,15 @@ fn pick(w: &mut WorldMut<'_>, city: CityId) -> Option<PlotId> {
         b.resource(p)
             .is_some_and(|k| visibility.sees_resource(s.rules().resource(k)))
     };
-    // Radius five has at most 91 offsets, including wrapped duplicates.
-    // Draw in axial order, once per preview even for a single winner.
+    // The eleven-by-eleven axial window fits in 128 bits. Score the
+    // cheapest candidates first but draw in the original offset order.
     let mut ties = BitMask128::EMPTY;
     let mut best = i32::MAX;
-    for (i, candidate) in s.derived().frontiers[city.index()].iter().enumerate() {
+    let mut first = PlotId::NONE;
+    for candidate in &s.derived().frontiers[city.index()] {
+        if candidate.minimum > best {
+            break;
+        }
         let p = candidate.plot;
         let mut cost = candidate.cost[usize::from(visible(p))];
         if b.has_camp(p) {
@@ -116,18 +137,26 @@ fn pick(w: &mut WorldMut<'_>, city: CityId) -> Option<PlotId> {
         cost -= i32::from(near_wonder);
         if cost < best {
             best = cost;
+            first = p;
             ties = BitMask128::EMPTY;
         }
         if cost == best {
-            ties.insert(i);
+            ties.insert(candidate.order as usize);
         }
     }
     if ties.is_empty() {
         return None;
     }
-    let draw = w.draw_gameplay_index(ties.count() as usize);
-    let i = ties.iter_ones().nth(draw)?;
-    Some(w.state().derived().frontiers[city.index()][i].plot)
+    let count = ties.count() as usize;
+    let draw = w.draw_gameplay_index(count);
+    if count == 1 {
+        return Some(first);
+    }
+    let order = ties.iter_ones().nth(draw)? as u8;
+    w.state().derived().frontiers[city.index()]
+        .iter()
+        .find(|e| e.order == order)
+        .map(|e| e.plot)
 }
 
 /// Culture::AnnexPlot resets jobs before reporting each acquisition, even
@@ -447,10 +476,10 @@ fn frontier_keeps_wrapped_ties_and_tracks_neighbor_claims_and_yields() {
                 }
             }
         }
-        let actual: Vec<_> = s.derived().frontiers[city.index()]
-            .iter()
-            .map(|c| (c.plot, c.cost))
-            .collect();
+        let mut frontier = s.derived().frontiers[city.index()].clone();
+        assert!(frontier.is_sorted_by_key(|c| c.minimum));
+        frontier.sort_by_key(|c| c.order);
+        let actual: Vec<_> = frontier.iter().map(|c| (c.plot, c.cost)).collect();
         assert_eq!(actual, expected);
     };
     check(w.state());
