@@ -620,12 +620,24 @@ impl GameState {
         // Plot yields, district adjacency and appeal read immediate neighbors.
         // NearWonder is a city effect handled by wonder_changed. NearHolySite
         // is evaluated at combat time and contributes no cached plot yields.
-        let plots = self
+        let mut plots: Vec<_> = self
             .board()
             .geometry()
             .neighborhood(p, 1)
             .filter(|&q| self.board().owner(q).is_some())
             .collect();
+        // Bull Moose grants city-wide appeal only while the parks contribute
+        // positive tourism. Any one of the four plots can change that test.
+        for park in self.parks() {
+            if park
+                .plots
+                .iter()
+                .any(|&q| self.board().geometry().distance(p, q) <= 1)
+                && let Some(city) = self.cities().get(park.city)
+            {
+                plots.extend_from_slice(&city.territory);
+            }
+        }
         self.refresh_territory(plots, &[]);
     }
 

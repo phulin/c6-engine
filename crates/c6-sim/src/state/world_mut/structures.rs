@@ -909,17 +909,20 @@ impl WorldMut<'_> {
             }
         }
         // XP2 attributes a park to the owner of its southern base tile.
+        let mut moved_park = false;
         for park in &mut self.state.parks {
             if park.plots[3] == plot {
+                moved_park = true;
                 park.city = new_city;
             }
         }
         self.claim_plot_for_city(new_city, plot);
         if let Some(old) = previous {
-            if self
-                .board()
-                .improvement(plot)
-                .is_some_and(|k| self.state.rules().improvement(k).prevents_drought)
+            if moved_park
+                || self
+                    .board()
+                    .improvement(plot)
+                    .is_some_and(|k| self.state.rules().improvement(k).prevents_drought)
             {
                 self.state.owned_yields(&[old]);
             } else {
