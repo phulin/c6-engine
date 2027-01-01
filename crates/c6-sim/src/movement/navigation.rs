@@ -466,7 +466,8 @@ impl Layer {
                 enemy,
                 def.domain == Domain::Air && s.flight(u.id).is_some_and(|f| f.patrol.is_some()),
             );
-            layer.occupants[i].embarked_defender |= enemy && u.embarked && def.is_combat();
+            layer.occupants[i].embarked_defender |=
+                u.owner != actor && u.embarked && def.is_combat();
             let religious = def.stack_bit() == c6_rules::UnitDef::RELIGIOUS;
             if u.owner == actor
                 || u.hp <= 0
@@ -645,6 +646,13 @@ impl<'a> Nav<'a> {
     }
     pub(super) fn embarked(&self, p: PlotId) -> bool {
         !self.tile(p).land()
+    }
+    pub(super) fn hostile_fortification(&self, p: PlotId) -> bool {
+        let site = self.map.site(p);
+        site.fortified
+            && site
+                .owner
+                .is_some_and(|id| self.layer.war.contains(id.index()))
     }
     pub(super) fn hostile(&self, p: PlotId) -> bool {
         self.owner(p)

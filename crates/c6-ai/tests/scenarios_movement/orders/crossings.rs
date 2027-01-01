@@ -229,3 +229,44 @@ fn city_landing_caps_the_warrior_before_both_live_steps() {
     let fresh = q.ordered(unit, plot(8), MovePolicy::MOVE).unwrap();
     assert_eq!(fresh[0].turn, 1);
 }
+
+#[test]
+fn great_admirals_need_ocean_access_even_without_an_escort() {
+    for unlocked in [false, true] {
+        let (sim, admiral) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 3);
+            found(w, B, 17);
+            if unlocked {
+                w.grant_tech(A, TechKind::Cartography);
+            }
+            w.set_terrain(plot(4), Terrain::Coast, false);
+            w.set_terrain(plot(5), Terrain::Ocean, false);
+            spawn(w, A, UnitKind::GreatAdmiral, 4)
+        });
+        assert_eq!(view(&sim).can_step(admiral, plot(5)), unlocked);
+    }
+}
+
+#[test]
+fn an_embarked_formation_cannot_route_through_a_peaceful_embarked_defender() {
+    for owner in [A, B] {
+        let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 3);
+            found(w, B, 17);
+            for x in 4..=6 {
+                w.set_terrain(plot(x), Terrain::Coast, false);
+            }
+            for player in [A, B] {
+                w.grant_tech(player, TechKind::Shipbuilding);
+            }
+            let unit = spawn(w, A, UnitKind::Warrior, 4);
+            let other = spawn(w, owner, UnitKind::Crossbowman, 5);
+            w.set_unit_embarked(unit, true);
+            w.set_unit_embarked(other, true);
+            unit
+        });
+        let mut q = view(&sim).spatial_queries(Default::default());
+        let path = q.ordered(unit, plot(6), MovePolicy::KNOWN).unwrap();
+        assert_eq!(path[0].plot == plot(5), owner == A);
+    }
+}

@@ -64,6 +64,17 @@ impl Projection<'_> {
         to: PlotId,
         edge: &mut Edge,
     ) -> Option<bool> {
+        // IsValidLocation checks foreign defenders even at peace. A
+        // formation starting embarked cannot pass another embarked combatant.
+        if edge.occupants.embarked_defender
+            && edge.from.water()
+            && edge.to.water()
+            && profile
+                .moving_members()
+                .any(|m| m.started_embarked && m.stack & c6_rules::UnitDef::PRIMARY != 0)
+        {
+            return None;
+        }
         // BreadthFirstPathValid forces a combat stop at an enemy
         // district even outside current sight. Use the remembered site.
         if !self.visible.contains(to.index()) && !(q.planning() && edge.guarded == Some(true)) {

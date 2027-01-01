@@ -468,8 +468,7 @@ impl Member {
                         .or_else(|| s.captured_from(u.id))
                         .and_then(|id| s.players().get(id))
                         .is_some_and(embark)),
-            ocean: f.can_enter_ocean
-                || ability(RuleFlag::OceanAccess)
+            ocean: ability(RuleFlag::OceanAccess)
                 || (def.domain == Domain::Sea
                     && p.gp_bonuses.contains(
                         c6_rules::great_people::actions::Legacy::OceanNavigation as usize,

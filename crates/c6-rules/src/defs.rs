@@ -361,7 +361,6 @@ pub struct UnitFlags {
     pub ignores_hills: bool,
     pub ignores_woods: bool,
     pub can_attack_after_moving: bool,
-    pub can_enter_ocean: bool,
     pub is_trader: bool,
     #[serde(default)]
     pub can_transfer_to_city: bool,
