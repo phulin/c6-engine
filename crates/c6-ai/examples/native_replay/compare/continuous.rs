@@ -207,12 +207,16 @@ impl Run {
         }
         // The AI can leave production empty and can leave a slot vacant
         // after a dark-age card expires (Windows 52, Theology, turn 121).
+        // An order can also finish a civic after the AI has chosen research.
+        // Windows 56 ends turn 458 with an empty queue, checked at the save.
         let pending = self.sim.obligations(actor);
         let end = if !pending.is_empty()
             && pending.iter().all(|o| {
                 matches!(
                     o,
-                    c6_sim::Obligation::ChooseProduction(_) | c6_sim::Obligation::ChoosePolicies
+                    c6_sim::Obligation::ChooseProduction(_)
+                        | c6_sim::Obligation::ChoosePolicies
+                        | c6_sim::Obligation::ChooseCivic
                 )
             }) {
             Command::ForceEndTurn
