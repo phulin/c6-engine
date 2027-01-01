@@ -126,6 +126,11 @@ impl Query<'_> {
         }
         if self.military_influence.is_some() {
             edge.occupants = Default::default();
+            // BreadthFirstPathValid admits a hostile city as a melee
+            // endpoint. Its forced stop below prevents expanding past it.
+            if edge.guarded == Some(true) {
+                edge.guarded = None;
+            }
         }
         let tunnel = edge.dir == 6;
         let split = !SOLO && a.land_remaining.is_some() && edge.to.land() && !edge.to.sea();
