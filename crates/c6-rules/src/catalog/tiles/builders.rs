@@ -116,26 +116,20 @@ pub(in crate::catalog) fn install(r: &mut Ruleset) {
                 ];
             }
             "maori_pa" => imp.exclusive_builder = Some(c6_core::UnitKind::MaoriToa),
-            "hacienda" => {
+            "hacienda" | "plantation" => {
                 let rapid = Some(Civic(CivicKind::RapidDeployment));
-                imp.adjacency = vec![
-                    row(
-                        Improvement(ImprovementKind::Plantation),
-                        2,
-                        food,
-                        None,
-                        parts,
-                    ),
-                    row(
-                        Improvement(ImprovementKind::Plantation),
-                        1,
-                        food,
-                        parts,
-                        None,
-                    ),
-                    row(Improvement(imp.kind), 2, production, None, rapid),
-                    row(Improvement(imp.kind), 1, production, rapid, None),
-                ];
+                let hacienda = Improvement(ImprovementKind::Hacienda);
+                imp.adjacency.extend([
+                    row(hacienda, 2, production, None, rapid),
+                    row(hacienda, 1, production, rapid, None),
+                ]);
+                if imp.kind == ImprovementKind::Hacienda {
+                    let plantation = Improvement(ImprovementKind::Plantation);
+                    imp.adjacency.extend([
+                        row(plantation, 2, food, None, parts),
+                        row(plantation, 1, food, parts, None),
+                    ]);
+                }
             }
             "farm" => {
                 imp.allowed_terrains = terrain_mask(&[Terrain::Grassland, Terrain::Plains]);

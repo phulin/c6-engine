@@ -394,3 +394,21 @@ fn farm_adjacency_replaces_rather_than_stacks_feudalism_after_replaceable_parts(
         assert_eq!(tile(w.state(), p).food, base + 200);
     });
 }
+
+// Windows 52, turn 396. The silk Plantation benefits from the neighboring Hacienda.
+#[test]
+fn plantation_production_counts_each_hacienda_after_rapid_deployment() {
+    scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 3);
+        let p = plot(4);
+        w.set_improvement(p, ImprovementKind::Plantation);
+        let base = tile(w.state(), p).production;
+        let ring = w.state().board().geometry().neighbors_raw(p);
+        w.set_improvement(ring[0], ImprovementKind::Hacienda);
+        assert_eq!(tile(w.state(), p).production, base);
+        w.set_improvement(ring[1], ImprovementKind::Hacienda);
+        assert_eq!(tile(w.state(), p).production, base + 100);
+        grant_civic(w, "rapid_deployment");
+        assert_eq!(tile(w.state(), p).production, base + 200);
+    });
+}
