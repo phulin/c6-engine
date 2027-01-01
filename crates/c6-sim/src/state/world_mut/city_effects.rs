@@ -38,6 +38,7 @@ impl WorldMut<'_> {
         d.suspended_progress = 0;
         d.suspended_fraction = 0;
         d.strikes_remaining = 0;
+        self.grant_scottish_enlightenment(before.city, kind);
         self.district_activity(before);
     }
     pub(crate) fn place_palace(&mut self, id: CityId, palace: BuildingKind) {

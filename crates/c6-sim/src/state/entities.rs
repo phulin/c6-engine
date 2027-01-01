@@ -844,6 +844,8 @@ pub struct City {
     pub erased_consulate_faith: i32,
     pub buildings: BitMask128,
     pub pillaged_buildings: BitMask128,
+    /// Scottish Enlightenment grants for Scientists and Engineers, in that order.
+    pub(crate) scottish_enlightenment: [u16; 2],
     /// Pillaged buildings whose stored 75% progress was erased by RemoveBuilding.
     pub full_cost_repairs: BitMask128,
     /// SetBuildingPercentComplete stores absolute production. A transferred,
@@ -962,6 +964,7 @@ impl City {
             city_legacies: Default::default(),
             buildings: c6_core::BitMask128::EMPTY,
             pillaged_buildings: c6_core::BitMask128::EMPTY,
+            scottish_enlightenment: [0; 2],
             full_cost_repairs: c6_core::BitMask128::EMPTY,
             barrier_repair_credit: None,
             building_eras: Vec::new(),

@@ -1340,6 +1340,26 @@ impl WorldMut<'_> {
         });
     }
 
+    // RemoveCityHappinessModifier rejects positive amounts. Losing the
+    // district leaves the grant intact and repairing it adds another
+    // (Windows 56, Campus 415, saves 399 and 426).
+    pub(super) fn grant_scottish_enlightenment(
+        &mut self,
+        city: CityId,
+        kind: c6_core::DistrictKind,
+    ) {
+        let index = match kind {
+            c6_core::DistrictKind::Campus => 0,
+            c6_core::DistrictKind::IndustrialZone => 1,
+            _ => return,
+        };
+        let c = self.state.cities.get_mut(city).unwrap();
+        if self.state.players.get(c.owner).unwrap().leader == Some(c6_rules::Leader::RobertTheBruce)
+        {
+            c.scottish_enlightenment[index] += 1;
+        }
+    }
+
     pub(super) fn district_activity(&mut self, previous: crate::state::reports::SightDistrict) {
         use crate::visibility::units::geometry::{Edit, preserve};
         let d = self.state.districts.get(previous.id).unwrap();
@@ -1347,7 +1367,10 @@ impl WorldMut<'_> {
         let active = d.completed && !d.pillaged;
         let damaged = previous.active && d.pillaged;
         let built = d.completed && !previous.completed;
-        if (active != previous.active || (d.completed && !previous.completed))
+        if active && !previous.active {
+            self.grant_scottish_enlightenment(city, d.kind);
+        }
+        if (active != previous.active || built)
             && let Some(c) = self.state.cities.get(city)
         {
             self.state

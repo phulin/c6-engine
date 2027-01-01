@@ -526,6 +526,9 @@ impl WorldMut<'_> {
         }
         let plot = district.plot;
 
+        if constructed && !district.pillaged {
+            self.grant_scottish_enlightenment(city_id, district.kind);
+        }
         let inserted = self.state.districts.insert(district);
         debug_assert_eq!(id, inserted);
         self.state.board.district[plot.index()] = id;

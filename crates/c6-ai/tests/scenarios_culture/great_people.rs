@@ -659,3 +659,34 @@ fn both_publication_commands_report_one_activation_before_creation() {
 
     assert_eq!(sim.state(), alias.state());
 }
+
+#[test]
+fn scottish_scientist_bonus_survives_pillage_and_stacks_on_repair() {
+    scenario(&[PlayerKind::Major; 2], |w| {
+        w.set_leader(A, Some(Leader::RobertTheBruce));
+        let city = found(w, A, 2);
+        found(w, B, 16);
+        economy::complete_item(
+            w,
+            city,
+            ProductionItem::District {
+                kind: DistrictKind::Campus,
+                plot: plot(3),
+            },
+        );
+        w.set_city_luxury_amenities(city, 8);
+        let district = w.state().board().district(plot(3)).unwrap();
+        let points = |s: &c6_sim::state::GameState| {
+            c6_sim::progression::great_people::point_accounts(s, A)
+                .find(|a| a.class == G::Scientist)
+                .unwrap()
+                .recurring_q8
+        };
+        // The ordinary Campus point stops. The two Ecstatic points stay.
+        assert_eq!(points(w.state()), 3 * 256);
+        w.set_district_pillaged(district, true);
+        assert_eq!(points(w.state()), 2 * 256);
+        w.repair_district(district);
+        assert_eq!(points(w.state()), 5 * 256);
+    });
+}

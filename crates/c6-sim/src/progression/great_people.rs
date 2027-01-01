@@ -202,28 +202,22 @@ fn recurring_points(s: &GameState, actor: PlayerId) -> Option<[i32; Class::COUNT
                 local[class as usize] += i32::from(amount);
             }
         }
+        let [scientists, engineers] = c.scottish_enlightenment;
+        if scientists != 0 || engineers != 0 {
+            let net = crate::economy::city_net_amenities(s, cid);
+            let ticks = 256 * (i32::from(net >= 3) + i32::from(net >= 5));
+            gains[Class::Scientist as usize] += ticks * i32::from(scientists);
+            gains[Class::Engineer as usize] += ticks * i32::from(engineers);
+        }
         for &did in &c.districts {
             if let Some(d) = s.districts().get(did)
                 && d.completed
                 && !d.pillaged
             {
-                match (p.leader, d.kind) {
-                    (Some(c6_rules::Leader::BasilII), c6_core::DistrictKind::HolySite) => {
-                        local[Class::Prophet as usize] += 1
-                    }
-                    (
-                        Some(c6_rules::Leader::RobertTheBruce),
-                        c6_core::DistrictKind::Campus | c6_core::DistrictKind::IndustrialZone,
-                    ) => {
-                        let class = if d.kind == c6_core::DistrictKind::Campus {
-                            Class::Scientist
-                        } else {
-                            Class::Engineer
-                        };
-                        let net = crate::economy::city_net_amenities(s, cid);
-                        gains[class as usize] += 256 * (i32::from(net >= 3) + i32::from(net >= 5));
-                    }
-                    _ => {}
+                if p.leader == Some(c6_rules::Leader::BasilII)
+                    && d.kind == c6_core::DistrictKind::HolySite
+                {
+                    local[Class::Prophet as usize] += 1;
                 }
                 for &(class, points) in &rules.district(d.kind).person_points {
                     ctx.great_person = Some(class);
