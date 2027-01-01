@@ -1,5 +1,5 @@
 //! CityHasHighAdjacencyDistrict listens to district construction and
-//! destruction in its subject city. Plot changes and SetPillaged alone
+//! destruction by local city ID. Plot changes and SetPillaged alone
 //! change the district yield, but leave the attached requirement alone.
 use crate::WorldMut;
 use c6_core::{CityId, PlayerId, PlotId, PolicyKind};
@@ -33,7 +33,26 @@ pub(crate) fn attach(w: &mut WorldMut<'_>, owner: PlayerId, card: PolicyKind) {
 }
 
 pub(crate) fn refresh(w: &mut WorldMut<'_>, city: CityId) {
-    update(w, city, None);
+    district_event(w, city, None);
+}
+
+fn district_event(w: &mut WorldMut<'_>, city: CityId, restoring: Option<PlotId>) {
+    let s = w.state();
+    let Some(owner) = s.cities().get(city).and_then(|c| s.players().get(c.owner)) else {
+        return;
+    };
+    // The global district callbacks compare GetCityID, including
+    // matches in other empires (Windows 53, turns 372 and 392).
+    let others: Vec<_> = s
+        .players()
+        .iter()
+        .filter(|(_, p)| p.id != owner.id && !p.active_policies.is_empty())
+        .filter_map(|(_, p)| p.city_with_same_local_id(owner, city))
+        .collect();
+    update(w, city, restoring);
+    for other in others {
+        update(w, other, None);
+    }
 }
 
 pub(crate) fn transfer(w: &mut WorldMut<'_>, city: CityId) {
@@ -52,7 +71,7 @@ pub(crate) fn transfer(w: &mut WorldMut<'_>, city: CityId) {
         .and_then(|&id| s.districts().get(id))
         .filter(|d| d.pillaged)
         .map(|d| d.plot);
-    update(w, city, last);
+    district_event(w, city, last);
 
     // PlayerCities has applied flat changes and district construction
     // has evaluated adjacency. CopyBuildings overwrites both arrays, but
