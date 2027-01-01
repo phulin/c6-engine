@@ -409,6 +409,9 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan) {
         }
         assets::apply(world, &d, steps);
         super::agreements::apply(world, &d);
+        // EnactWorkingDeal rechecks both parties even when every item
+        // settles immediately and no active agreement remains.
+        world.recheck_deal_visibility(from, to);
         // OnDealEnacted follows the last item's PostEnact.
         if let Some(terms) = &d.terms.peace {
             for (payer, payment) in [(from, &d.terms.give), (to, &d.terms.request)] {

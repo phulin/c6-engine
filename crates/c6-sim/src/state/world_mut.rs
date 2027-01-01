@@ -976,16 +976,16 @@ impl<'a> WorldMut<'a> {
         self.payment_changed(a, b);
     }
 
+    pub(crate) fn recheck_deal_visibility(&mut self, a: PlayerId, b: PlayerId) {
+        self.state.diplomacy.recheck_visibility(a, b);
+        self.state.diplomacy.recheck_visibility(b, a);
+    }
+
     pub fn add_deal(&mut self, deal: crate::state::diplomacy::Deal) {
         let (a, b) = (deal.from, deal.to);
         let active = deal.active;
         let kind = deal.terms.alliance;
         let alliance = kind.is_some();
-        // Friendships are statements and do not enact a deal in XP2.
-        if active && (!deal.terms.friendship || alliance) {
-            self.state.diplomacy.recheck_visibility(a, b);
-            self.state.diplomacy.recheck_visibility(b, a);
-        }
         if active && (deal.terms.friendship || alliance) {
             self.declaration(a, b, deal.terms.friendship, alliance);
         }
