@@ -128,7 +128,11 @@ impl Projection<'_> {
         if !from.can_stop && (district || edge.occupants.defender(profile.formations) || theology) {
             return None;
         }
-        edge.guarded = None;
+        // Projecting a defender away does not open its host city or
+        // encampment to a foreign formation (Windows 53, 1238729).
+        if district {
+            edge.guarded = None;
+        }
         if theology {
             edge.occupants.clear_religious();
         }
