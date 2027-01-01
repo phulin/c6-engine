@@ -157,6 +157,7 @@ fn main() {
     let mut loyalty = String::new();
     let mut flags = String::new();
     let mut flag_bits = 0;
+    let mut live_flags = [0u64; c6_rules::RuleFlag::COUNT];
     let mut dynamic = Vec::new();
     for &m in &rows {
         let key = key(m);
@@ -199,6 +200,7 @@ fn main() {
             ModifierOp::SetFlag(f) if live => {
                 let bit = flag_bits;
                 flag_bits += 1;
+                live_flags[f as usize] |= 1 << bit;
                 writeln!(flags,"if flag==RuleFlag::{f:?} && t.ability_bits.contains({bit}) && ({require}) {{return true;}}").unwrap();
                 format!(
                     "if add {{t.ability_bits.insert({bit});}}else{{t.ability_bits.remove({bit});}}"
@@ -246,6 +248,13 @@ fn main() {
  pub(super) fn requirements(&self,m:&CompiledModifier)->bool{{match (m.source,m.ordinal){{ {special} _=>self.compiled_condition(m) }} }}
  fn install(&self,t:&mut Table,m:&'static CompiledModifier,add:bool){{match (m.source,m.ordinal){{ {install} _=>unreachable!() }} }}
  pub(super) fn live_flag(&self,t:&Table,flag:RuleFlag)->bool{{ {flags} false }}
+ }}
+ impl Table {{
+     #[inline(always)]
+     pub(super) fn has_live_flag(&self, flag:RuleFlag)->bool{{
+         const MASKS: [u64;RuleFlag::COUNT] = {live_flags:?};
+         self.ability_bits.0 & MASKS[flag as usize] != 0
+     }}
  }}
  fn loyalty_bands(mut change:impl FnMut(usize,std::ops::RangeInclusive<i16>,i32)){{ {loyalty} }}
  ").unwrap();

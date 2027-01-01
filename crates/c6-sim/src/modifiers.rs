@@ -43,7 +43,25 @@ pub(crate) use movement::{MovementSite, movement_bonuses};
 mod conditions;
 #[inline]
 pub fn unit_bonus(state: &GameState, u: &crate::state::Unit, channel: Channel) -> i32 {
-    let value = Evaluation::for_projected_unit(state, u, u.plot).sum_i32(TargetKind::Unit, channel);
+    let value = if let Some(t) = unit_table(state, u) {
+        let base = t.scalar(TargetKind::Unit, channel);
+        if t.has_rows(TargetKind::Unit, channel) {
+            Evaluation::for_projected_unit(state, u, u.plot).installed_sum(
+                t,
+                TargetKind::Unit,
+                channel,
+                base,
+            )
+        } else {
+            base
+        }
+    } else {
+        Evaluation::for_projected_unit(state, u, u.plot).scalar_contributions(
+            TargetKind::Unit,
+            channel,
+            |_, _| {},
+        )
+    };
     if channel == Channel::WoundPenaltyDiscount {
         value.min(100)
     } else {
@@ -53,7 +71,34 @@ pub fn unit_bonus(state: &GameState, u: &crate::state::Unit, channel: Channel) -
 
 #[inline]
 pub fn has_ability(state: &GameState, u: &crate::state::Unit, flag: c6_rules::RuleFlag) -> bool {
-    Evaluation::for_projected_unit(state, u, u.plot).has_flag(flag)
+    unit_abilities(state, u)(flag)
+}
+
+// A projected change of kind or owner uses the proposed sources instead.
+// Movement asks about several flags on the same actor, so resolve it once.
+#[inline]
+fn unit_table<'a>(s: &'a GameState, u: &crate::state::Unit) -> Option<&'a tables::Table> {
+    let current = s.units().get(u.id)?;
+    if current.kind != u.kind || current.owner != u.owner {
+        return None;
+    }
+    Some(&s.derived().effects.unit(u.id)?.unit)
+}
+
+#[inline]
+pub(crate) fn unit_abilities<'a>(
+    s: &'a GameState,
+    u: &'a crate::state::Unit,
+) -> impl Fn(c6_rules::RuleFlag) -> bool + 'a {
+    let table = unit_table(s, u);
+    move |flag| match table {
+        Some(t) => {
+            t.flags[flag as usize] != 0
+                || (t.has_live_flag(flag)
+                    && Evaluation::for_projected_unit(s, u, u.plot).live_flag(t, flag))
+        }
+        None => Evaluation::for_projected_unit(s, u, u.plot).projected_flag(flag),
+    }
 }
 
 /// MovementModifiers::CanIgnoreRivers also governs melee defense.
@@ -83,6 +128,10 @@ impl Evaluation<'_> {
             return table.flags[flag as usize] != 0
                 || (!table.ability_bits.is_empty() && self.live_flag(table, flag));
         }
+        self.projected_flag(flag)
+    }
+
+    fn projected_flag(&self, flag: c6_rules::RuleFlag) -> bool {
         self.state
             .rules()
             .modifiers

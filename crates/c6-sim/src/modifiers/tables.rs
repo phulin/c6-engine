@@ -250,7 +250,7 @@ pub(crate) struct UnitEffects {
     pub(crate) hill_strength: i32,
     pub(crate) district_strength: i32,
     pub(crate) passage: bool,
-    unit: Table,
+    pub(super) unit: Table,
     combat: Table,
     // Individual contributions are also needed by source-wise queries.
     grants: Vec<&'static CompiledModifier>,
