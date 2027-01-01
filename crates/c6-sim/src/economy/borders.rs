@@ -13,6 +13,67 @@ use c6_rules::{Channel, CompiledRules, TargetKind};
 const RANGE: i32 = 5;
 const MINOR_START: i32 = 5;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Candidate {
+    plot: PlotId,
+    order: (i8, i8),
+    distance: i32,
+    yields: [i32; 2],
+}
+
+// The draw indexes axial columns, then rows. A narrow wrapped board can
+// have multiple offsets for one plot, each with the same shortest distance.
+pub(crate) fn update(s: &GameState, city: CityId, plot: PlotId, frontier: &mut Vec<Candidate>) {
+    frontier.retain(|c| c.plot != plot);
+    let b = s.board();
+    if b.owner(plot).is_some() {
+        return;
+    }
+    let Some(c) = s.cities().get(city) else {
+        return;
+    };
+    let g = b.geometry();
+    let distance = g.distance(c.plot, plot) as i32;
+    if distance > RANGE
+        || !g
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+            .any(|n| b.city_owner(n) == Some(city) && b.owner(n) == Some(c.owner))
+    {
+        return;
+    }
+    let origin = g.coord(c.plot);
+    let at = g.coord(plot);
+    let dy = i32::from(at.y) - i32::from(origin.y);
+    let mut dx =
+        i32::from(at.x) - i32::from(at.y) / 2 - i32::from(origin.x) + i32::from(origin.y) / 2;
+    let min = (-RANGE).max(-RANGE - dy);
+    let max = RANGE.min(RANGE - dy);
+    let width = i32::from(g.width());
+    if g.wrap_x() {
+        dx = min + (dx - min).rem_euclid(width);
+    }
+    let yields = super::yields::border_scores(s, plot);
+    while (min..=max).contains(&dx) {
+        let order = (dx as i8, dy as i8);
+        let index = frontier.partition_point(|e| e.order < order);
+        frontier.insert(
+            index,
+            Candidate {
+                plot,
+                order,
+                distance,
+                yields,
+            },
+        );
+        if !g.wrap_x() {
+            break;
+        }
+        dx += width;
+    }
+}
+
 pub(crate) fn candidates(s: &GameState, city: CityId) -> Vec<PlotId> {
     let r = s.rules();
     let mut ties = Vec::new();
@@ -28,88 +89,59 @@ pub(crate) fn candidates(s: &GameState, city: CityId) -> Vec<PlotId> {
         b.resource(p)
             .is_some_and(|k| s.sees_resource(player, r.resource(k)))
     };
-    let center = g.coord(c.plot);
-    let column = i32::from(center.x) - i32::from(center.y) / 2;
     let mut best = i32::MAX;
-    // The synchronized draw indexes axial columns, then rows. Wrapped
-    // offsets stay in order even on boards narrower than the diameter.
-    for dx in -RANGE..=RANGE {
-        for dy in (-RANGE).max(-RANGE - dx)..=RANGE.min(RANGE - dx) {
-            let y = i32::from(center.y) + dy;
-            if !(0..i32::from(g.height())).contains(&y) {
-                continue;
-            }
-            let mut x = column + dx + y / 2;
-            if g.wrap_x() {
-                x = x.rem_euclid(i32::from(g.width()))
-            }
-            if !(0..i32::from(g.width())).contains(&x) {
-                continue;
-            }
-            let p = g.plot_at(x as u16, y as u16).unwrap();
-            if b.owner(p).is_some() {
-                continue;
-            }
-            let neighbors = || {
-                g.neighbors_raw(p)
-                    .into_iter()
-                    .filter_map(PlotId::into_option)
-            };
-            if !neighbors().any(|n| b.city_owner(n) == Some(city) && b.owner(n) == Some(c.owner)) {
-                continue;
-            }
-            let distance = g.distance(c.plot, p) as i32;
-            let mut cost = distance * 200;
-            if visible(p) {
-                if distance <= 3 {
-                    cost -= 105
-                }
-            } else {
-                if b.terrain(p).is_water() {
-                    cost += 25
-                }
-                if distance > 3 {
-                    cost += 100
-                }
-            }
-            if b.has_camp(p) {
-                cost += 100
-            } else if b.has_goody(p) || b.improvement(p).is_some() {
-                cost -= 5
-            }
-            if b.natural_wonder(p).is_some() {
+    for &Candidate {
+        plot: p,
+        distance,
+        yields,
+        ..
+    } in &s.derived().frontiers[city.index()]
+    {
+        let neighbors = || {
+            g.neighbors_raw(p)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+        };
+        let resource = visible(p);
+        let mut cost = distance * 200;
+        if resource {
+            if distance <= 3 {
                 cost -= 105
             }
-            let output = super::plot_yields(s, p, Some(c.owner));
-            cost -= [
-                output.food,
-                output.production,
-                output.gold,
-                output.science,
-                output.culture,
-                output.faith,
-            ]
-            .into_iter()
-            .map(|y| y / 100)
-            .sum::<i32>();
-            let mut near_wonder = false;
-            for n in neighbors().filter(|&n| b.owner(n).is_none()) {
-                if visible(n) {
-                    cost -= 1
-                }
-                if b.natural_wonder(n).is_some() {
-                    cost -= 1;
-                    near_wonder |= g.distance(c.plot, n) < 4;
-                }
+        } else {
+            if b.terrain(p).is_water() {
+                cost += 25
             }
-            cost -= i32::from(near_wonder);
-            if cost < best {
-                best = cost;
-                ties.clear();
+            if distance > 3 {
+                cost += 100
             }
-            if cost == best {
-                ties.push(p)
+        }
+        if b.has_camp(p) {
+            cost += 100
+        } else if b.has_goody(p) || b.improvement(p).is_some() {
+            cost -= 5
+        }
+        if b.natural_wonder(p).is_some() {
+            cost -= 105
+        }
+        cost -= yields[usize::from(resource)];
+        let mut near_wonder = false;
+        for n in neighbors().filter(|&n| b.owner(n).is_none()) {
+            if visible(n) {
+                cost -= 1
             }
+            if b.natural_wonder(n).is_some() {
+                cost -= 1;
+                near_wonder |= g.distance(c.plot, n) < 4;
+            }
+        }
+        cost -= i32::from(near_wonder);
+        if cost < best {
+            best = cost;
+            ties.clear();
+        }
+        if cost == best {
+            ties.push(p)
         }
     }
     ties
@@ -390,4 +422,56 @@ pub(crate) fn remove_duplicate_industries(w: &mut WorldMut<'_>, city: CityId, re
         w.remove_improvement(p);
         super::site_supply_changed(w, p);
     }
+}
+
+#[test]
+fn frontier_keeps_wrapped_ties_and_tracks_neighbor_claims_and_yields() {
+    use crate::state::{Board, City};
+    use c6_rules::Terrain;
+    let mut state = GameState::new(
+        Board::new(5, 11, true, Terrain::Grassland),
+        Default::default(),
+    );
+    let mut rt = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut rt);
+    let owner = w.add_player(
+        String::new(),
+        PlayerKind::Major,
+        c6_core::GovernmentKind::Chiefdom,
+    );
+    let [center, neighbor, outer] = [25, 26, 27].map(PlotId::new);
+    let city = w.insert_city(City::new(owner, center, 1));
+    w.claim_plot_for_city(city, center);
+    let check = |s: &GameState| {
+        let b = s.board();
+        let g = b.geometry();
+        let mut expected = Vec::new();
+        for dx in -RANGE..=RANGE {
+            for dy in (-RANGE).max(-RANGE - dx)..=RANGE.min(RANGE - dx) {
+                let y = 5 + dy;
+                let x = (-2 + dx + y / 2).rem_euclid(5);
+                let p = g.plot_at(x as u16, y as u16).unwrap();
+                if b.owner(p).is_none()
+                    && g.neighbors_raw(p)
+                        .into_iter()
+                        .filter_map(PlotId::into_option)
+                        .any(|n| b.city_owner(n) == Some(city))
+                {
+                    expected.push((p, super::yields::border_scores(s, p)));
+                }
+            }
+        }
+        let actual: Vec<_> = s.derived().frontiers[city.index()]
+            .iter()
+            .map(|c| (c.plot, c.yields))
+            .collect();
+        assert_eq!(actual, expected);
+    };
+    check(w.state());
+    w.claim_plot_for_city(city, neighbor);
+    w.set_terrain(outer, Terrain::Plains, true);
+    check(w.state());
+    let second = w.insert_city(City::new(owner, PlotId::new(28), 1));
+    w.transfer_territory(second, neighbor);
+    check(w.state());
 }

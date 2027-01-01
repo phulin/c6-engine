@@ -820,6 +820,7 @@ impl WorldMut<'_> {
             b.improvement_pillaged.remove(i);
         }
         for site in &sites {
+            self.state.border_changed(site.plot, Some(id));
             self.state.refresh_nearby_yields(site.plot);
             self.extraction_changed(site.plot);
             self.state.refresh_crossings(site.plot);
@@ -851,7 +852,8 @@ impl WorldMut<'_> {
             let b = &mut self.state.board;
             let i = p.index();
             let before = b.sight_owners(p);
-            if b.city_owner(p) != Some(id) {
+            let former = b.city_owner(p);
+            if former != Some(id) {
                 city.territory.push(p);
                 b.owner[i] = owner;
                 b.city_owner[i] = id;
@@ -871,6 +873,7 @@ impl WorldMut<'_> {
             }
 
             let after = b.sight_owners(p);
+            self.state.border_changed(p, former);
             self.plot_ownership_changed(p, before, after);
             self.extraction_changed(p);
             self.state.refresh_crossings(p);

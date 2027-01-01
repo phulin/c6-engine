@@ -232,6 +232,19 @@ impl WorldMut<'_> {
     pub fn set_natural_wonder(&mut self, plot: PlotId, wonder: NaturalWonderKind) {
         let source = self.state.board.supplies_fresh_water(plot);
         self.state.board.natural_wonder[plot.index()] = wonder;
+        if self.state.cities.slot_count() > 0 {
+            for p in self
+                .board()
+                .geometry()
+                .neighbors_raw(plot)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+            {
+                if self.board().owner(p).is_none() {
+                    self.state.border_plot(p);
+                }
+            }
+        }
         self.state.refresh_hazard(plot);
         preserve(self, Edit::Terrain(plot));
         self.refresh_water_source(plot, source);

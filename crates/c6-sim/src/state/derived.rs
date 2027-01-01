@@ -55,6 +55,7 @@ pub(crate) struct Derived {
     pub(crate) trade: crate::economy::trade::TradeIncome,
     pub(crate) hazards: Vec<(PlotId, u16)>,
     pub(crate) floods: crate::economy::trade::Floods,
+    pub(crate) frontiers: Vec<Vec<economy::borders::Candidate>>,
     pub(crate) neighbors: Vec<Vec<(CityId, u32)>>,
     pub(crate) supply: Vec<Arc<supply::Inventory>>,
     deposits: Arc<std::collections::BTreeMap<PlotId, (PlayerId, c6_core::ResourceKind)>>,
@@ -536,6 +537,7 @@ impl GameState {
         self.regional_source(id);
         let d = self.derived_mut();
         d.floods = Default::default();
+        d.frontiers[id.index()].clear();
         d.parts[id.index()] = None;
         for (other, _) in std::mem::take(&mut d.neighbors[id.index()]) {
             d.neighbors[other.index()].retain(|&(cid, _)| cid != id);
@@ -569,6 +571,56 @@ impl GameState {
         d.providers.resize_with(count, Vec::new);
         d.recipients.resize_with(count, Vec::new);
         d.neighbors.resize_with(count, Vec::new);
+        d.frontiers.resize_with(count, Vec::new);
+    }
+
+    fn border_candidate(&mut self, city: CityId, plot: PlotId) {
+        let mut frontier = std::mem::take(&mut self.derived_mut().frontiers[city.index()]);
+        economy::borders::update(self, city, plot, &mut frontier);
+        self.derived_mut().frontiers[city.index()] = frontier;
+    }
+
+    // A neutral tile can be contested by more than one city. Only
+    // adjacent owners can have an entry for it.
+    pub(super) fn border_plot(&mut self, plot: PlotId) {
+        let mut adjacent = [CityId::NONE; 6];
+        let mut len = 0;
+        for n in self
+            .board
+            .geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+        {
+            if let Some(city) = self.board.city_owner(n)
+                && !adjacent[..len].contains(&city)
+            {
+                adjacent[len] = city;
+                len += 1;
+                self.border_candidate(city, plot);
+            }
+        }
+    }
+
+    pub(super) fn border_changed(&mut self, plot: PlotId, former: Option<CityId>) {
+        self.border_plot(plot);
+        let owner = self.board.city_owner(plot);
+        for n in self
+            .board
+            .geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+        {
+            if self.board.owner(n).is_none() {
+                if let Some(id) = former.filter(|&id| Some(id) != owner) {
+                    self.border_candidate(id, n);
+                }
+                if let Some(id) = owner {
+                    self.border_candidate(id, n);
+                }
+            }
+        }
     }
 
     fn init_cities(&mut self) {
@@ -576,6 +628,12 @@ impl GameState {
         let count = self.cities().slot_count();
         self.refresh_all_effects();
         self.refresh_owned_tiles();
+        for i in 0..self.board.plot_count() {
+            let p = PlotId::from_index(i);
+            if self.board.owner(p).is_none() {
+                self.border_plot(p);
+            }
+        }
         self.refresh_income();
         for i in 0..count {
             let id = CityId::from_index(i);
@@ -774,6 +832,9 @@ impl GameState {
                 continue;
             }
             self.touch_plot(p);
+            if self.board.owner(p).is_none() {
+                self.border_plot(p);
+            }
             if let Some(id) = self.board().city_owner(p) {
                 let tile = economy::TileDerived::build(self, p);
                 Arc::make_mut(&mut self.derived_mut().tiles)[p.index()] = tile;
@@ -809,6 +870,9 @@ impl GameState {
         // During map generation there is no territory to update.
         if self.cities().slot_count() == 0 {
             return;
+        }
+        if self.board.owner(p).is_none() {
+            self.border_plot(p);
         }
         let b = &mut self.board;
         b.recorded_appeal

@@ -478,9 +478,11 @@ impl<'a> WorldMut<'a> {
         for &p in &territory {
             self.preserve_religious_site(p);
             let before = self.state.board.sight_owners(p);
+            let former = self.state.board.city_owner(p);
             self.state.board.annex(p, owner);
             self.plot_ownership_changed(p, before, self.state.board.sight_owners(p));
             self.state.board.city_owner[p.index()] = id;
+            self.state.border_changed(p, former);
             self.extraction_changed(p);
             self.map_changed(p, true);
         }
@@ -564,6 +566,7 @@ impl<'a> WorldMut<'a> {
             .board
             .submerged_land_domain
             .contains(plot.index());
+        let former = self.state.board.city_owner(plot);
         self.state.board.annex(plot, owner);
 
         self.state.board.city_owner[plot.index()] = city_id;
@@ -574,6 +577,7 @@ impl<'a> WorldMut<'a> {
             }
             city.territory.push(plot);
         }
+        self.state.border_changed(plot, former);
         // Trade ignores borders, but annexation clears a submerged tile's old domain.
         if submerged {
             self.state.trade_tile_changed(plot, None);
@@ -852,6 +856,7 @@ impl<'a> WorldMut<'a> {
                 self.state.board.villages.remove(p.index());
 
                 self.state.board.city_owner[p.index()] = CityId::NONE;
+                self.state.border_changed(p, Some(city_id));
                 let wonder = self.state.board.wonder[p.index()];
                 if wonder.is_some() {
                     self.state.board.clear_wonder_damage(wonder);

@@ -83,6 +83,41 @@ fn tile(
     plot: PlotId,
     observer: Option<PlayerId>,
 ) -> (super::citizens::Jobs, Yields) {
+    let revealed = state.board().resource(plot).is_some_and(|k| {
+        let res = state.rules().resource(k);
+        (res.reveal_tech.is_none() && res.reveal_civic.is_none())
+            || state
+                .board()
+                .owner(plot)
+                .or(observer)
+                .and_then(|o| state.players().get(o))
+                .is_some_and(|p| state.sees_resource(p, res))
+    });
+    tile_output(state, plot, revealed)
+}
+
+// The preview alone needs both possible scores. Include the resource
+// before drought and truncate each channel independently.
+pub(super) fn border_scores(s: &GameState, p: PlotId) -> [i32; 2] {
+    let score = |visible| {
+        let y = tile_output(s, p, visible).0.yields;
+        [y.food, y.production, y.gold, y.science, y.culture, y.faith]
+            .into_iter()
+            .map(|v| v / 100)
+            .sum()
+    };
+    let plain = score(false);
+    [
+        plain,
+        if s.board().resource(p).is_some() {
+            score(true)
+        } else {
+            plain
+        },
+    ]
+}
+
+fn tile_output(state: &GameState, plot: PlotId, revealed: bool) -> (super::citizens::Jobs, Yields) {
     let rules = state.rules();
     // XP2 GetYield retains terrain and resource output under fallout.
     // Citizen assignment checks IsAllowedToWorkFallout, which permits a
@@ -90,7 +125,7 @@ fn tile(
     let b = state.board();
     // Rules::Yields takes resource visibility and improvement upgrades
     // from the actual owner whenever the plot has one.
-    let owner = b.owner(plot).or(observer);
+    let owner = b.owner(plot);
     // Rules::Yields checks the wonder marker before terrain, resources
     // or specialists, including an unfinished site or damaged building.
     // Impassable terrain and features also return zero before adjacency.
@@ -215,15 +250,8 @@ fn tile(
         }
     }
 
-    if let Some(res_kind) = b.resource(plot) {
-        let res = rules.resource(res_kind);
-        let revealed = (res.reveal_tech.is_none() && res.reveal_civic.is_none())
-            || owner
-                .and_then(|o| state.players().get(o))
-                .is_some_and(|p| state.sees_resource(p, res));
-        if revealed {
-            y += res.yields;
-        }
+    if revealed && let Some(k) = b.resource(plot) {
+        y += rules.resource(k).yields;
     }
 
     let mut natural = y + natural_adjacent;
