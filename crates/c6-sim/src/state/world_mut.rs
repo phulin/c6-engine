@@ -125,6 +125,8 @@ impl<'a> WorldMut<'a> {
         }
     }
 
+    // Trade reads terrain, hazards, roads, portals, city domains and
+    // refueling districts. Other edits update ordinary movement only.
     fn map_changed(&mut self, plot: PlotId, routes: bool) {
         self.state.trade_tile_changed(plot, None);
         self.land_use_changed(plot, routes);
@@ -206,7 +208,7 @@ impl<'a> WorldMut<'a> {
                 until > turn
             });
             for plot in expired {
-                self.map_changed(plot, true);
+                self.land_use_changed(plot, true);
             }
         }
         self.state.turn = turn;
@@ -775,7 +777,7 @@ impl<'a> WorldMut<'a> {
         if duration > 0 {
             self.state.fallout.push((plot, self.state.turn + duration));
         }
-        self.map_changed(plot, true);
+        self.land_use_changed(plot, true);
     }
 
     pub fn fire_silo(&mut self, plot: PlotId) {
@@ -825,12 +827,12 @@ impl<'a> WorldMut<'a> {
         self.state.board.river_mask[a.index()] |= dir.bit();
         self.state.board.refresh_fresh_water(a);
         self.state.refresh_nearby_yields(a);
-        self.map_changed(a, true);
+        self.land_use_changed(a, true);
         if let Some(b) = neighbor {
             self.state.board.river_mask[b.index()] |= dir.opposite().bit();
             self.state.board.refresh_fresh_water(b);
             self.state.refresh_nearby_yields(b);
-            self.map_changed(b, true);
+            self.land_use_changed(b, true);
         }
     }
 
@@ -838,15 +840,15 @@ impl<'a> WorldMut<'a> {
         if let Some(b) = self.state.board.geometry.neighbor(a, dir) {
             self.state.board.cliff_mask[a.index()] |= dir.bit();
             self.state.board.cliff_mask[b.index()] |= dir.opposite().bit();
-            self.map_changed(b, true);
-            self.map_changed(a, true);
+            self.land_use_changed(b, true);
+            self.land_use_changed(a, true);
         }
     }
 
     pub fn set_continent(&mut self, plot: PlotId, continent: u8) {
         self.state.board.continent[plot.index()] = continent;
         self.state.refresh_nearby_yields(plot);
-        self.map_changed(plot, true);
+        self.land_use_changed(plot, true);
     }
 
     pub fn recompute_fresh_water(&mut self) {

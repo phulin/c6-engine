@@ -9,8 +9,8 @@ impl WorldMut<'_> {
         {
             self.state.board.cliff_mask[a.index()] &= !dir.bit();
             self.state.board.cliff_mask[b.index()] &= !dir.opposite().bit();
-            self.map_changed(a, true);
-            self.map_changed(b, true);
+            self.land_use_changed(a, true);
+            self.land_use_changed(b, true);
         }
     }
 
@@ -19,7 +19,7 @@ impl WorldMut<'_> {
             self.state.board.lowland_order.push(plot);
         }
         self.state.board.lowlands[plot.index()] = Some(lowland);
-        self.map_changed(plot, true);
+        self.land_use_changed(plot, true);
     }
 
     pub fn set_flooded(&mut self, plot: PlotId, value: bool) {
@@ -32,7 +32,7 @@ impl WorldMut<'_> {
         } else {
             board.flooded.remove(plot.index());
         }
-        self.map_changed(plot, true);
+        self.land_use_changed(plot, true);
     }
 
     pub fn submerge_lowland(&mut self, plot: PlotId) {
@@ -106,7 +106,7 @@ impl WorldMut<'_> {
                     b.river_mask[n.index()] &= !bit;
                     b.cliff_mask[n.index()] &= !bit;
                     self.state.refresh_nearby_yields(n);
-                    self.map_changed(n, true);
+                    self.land_use_changed(n, true);
                 }
             }
         }
@@ -117,7 +117,7 @@ impl WorldMut<'_> {
         // its generated edge pairs and floodplain indices. A neighboring
         // inland bank still floods and counts its original edges for Dams.
         self.state.refresh_nearby_yields(plot);
-        self.map_changed(plot, true);
+        self.land_use_changed(plot, true);
     }
 
     pub fn set_route_pillaged(&mut self, plot: PlotId, value: bool) {
@@ -133,6 +133,6 @@ impl WorldMut<'_> {
         if board.route_tier(plot) == RouteTier::Railroad {
             self.state.refresh_crossings(plot);
         };
-        self.map_changed(plot, true);
+        self.land_use_changed(plot, true);
     }
 }

@@ -135,7 +135,7 @@ impl WorldMut<'_> {
                 tribe: None,
             });
             self.state.refresh_nearby_yields(plot);
-            self.map_changed(plot, true);
+            self.land_use_changed(plot, true);
         }
     }
 
@@ -154,7 +154,7 @@ impl WorldMut<'_> {
         self.state.board.villages.insert(plot.index());
 
         self.state.refresh_nearby_yields(plot);
-        self.map_changed(plot, true);
+        self.land_use_changed(plot, true);
     }
 
     // An annexed camp or village can already have an improvement owner.
@@ -173,7 +173,7 @@ impl WorldMut<'_> {
             self.clear_tribal_site(plot);
 
             self.state.refresh_nearby_yields(plot);
-            self.map_changed(plot, false);
+            self.land_use_changed(plot, false);
             true
         } else {
             false
@@ -217,7 +217,7 @@ impl WorldMut<'_> {
         }
         self.state.camps.retain(|c| c.plot != plot);
         self.state.refresh_nearby_yields(plot);
-        self.map_changed(plot, true);
+        self.land_use_changed(plot, true);
         true
     }
 

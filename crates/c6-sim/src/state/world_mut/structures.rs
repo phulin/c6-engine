@@ -101,14 +101,18 @@ impl WorldMut<'_> {
         }
     }
 
-    pub(super) fn district_site_changed(&mut self, city: CityId, plot: PlotId) {
+    pub(super) fn district_site_changed(&mut self, city: CityId, plot: PlotId, kind: DistrictKind) {
         self.state.city_tables(city);
         self.state.regional_source(city);
         self.state.refresh_nearby_yields(plot);
         self.state.refresh_city_trade(city);
         self.extraction_changed(plot);
         self.state.refresh_crossings(plot);
-        self.map_changed(plot, true);
+        let def = self.rules().district(kind);
+        if def.free_embark || def.role == c6_rules::DistrictRole::Canal {
+            self.state.trade_tile_changed(plot, None);
+        }
+        self.land_use_changed(plot, true);
     }
 
     pub(super) fn replacement_structures(&mut self, city: CityId) {
@@ -602,7 +606,7 @@ impl WorldMut<'_> {
             .unwrap()
             .attach_district(id);
         preserve(self, Edit::District(plot));
-        self.district_site_changed(city_id, plot);
+        self.district_site_changed(city_id, plot, district.kind);
         id
     }
 
@@ -775,7 +779,7 @@ impl WorldMut<'_> {
             self.retain_city_specialty_requirements(c.owner, d.city, threshold);
         }
         preserve(self, Edit::District(d.plot));
-        self.district_site_changed(d.city, d.plot);
+        self.district_site_changed(d.city, d.plot, d.kind);
     }
 
     /// Re-run placement before restoring the old city's purchased plots.
@@ -954,7 +958,7 @@ impl WorldMut<'_> {
         }
         self.state.board.wonder_sites.push(site);
         self.state.refresh_nearby_yields(site.plot);
-        self.map_changed(site.plot, true);
+        self.land_use_changed(site.plot, true);
     }
 
     pub fn take_wonder_site(&mut self, plot: PlotId) -> Option<crate::state::WonderSite> {
@@ -977,7 +981,7 @@ impl WorldMut<'_> {
         let i = sites.iter().position(|s| s.plot == plot)?;
         let site = sites.swap_remove(i);
         self.state.refresh_nearby_yields(plot);
-        self.map_changed(plot, true);
+        self.land_use_changed(plot, true);
         if let Some(d) = self
             .state
             .board
@@ -1048,7 +1052,10 @@ impl WorldMut<'_> {
             self.state.player_trade(owner);
         }
         self.state.refresh_crossings(plot);
-        self.map_changed(plot, true);
+        if self.rules().wonder(kind).bridge {
+            self.state.trade_tile_changed(plot, None);
+        }
+        self.land_use_changed(plot, true);
     }
 
     /// The building and its works survive. Only the building is damaged,

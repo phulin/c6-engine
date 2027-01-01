@@ -1389,6 +1389,7 @@ impl WorldMut<'_> {
         let d = self.state.districts.get(previous.id).unwrap();
         let (city, plot) = (d.city, d.plot);
         let active = d.completed && !d.pillaged;
+        let changed_kind = previous.kind != d.kind;
         let damaged = previous.active && d.pillaged;
         let built = d.completed && !previous.completed;
         if active && !previous.active {
@@ -1412,7 +1413,10 @@ impl WorldMut<'_> {
             self.pillage_incident(plot);
         }
         preserve(self, Edit::District(plot));
-        self.district_site_changed(city, plot);
+        if changed_kind {
+            self.state.trade_tile_changed(plot, None);
+        }
+        self.district_site_changed(city, plot, previous.kind);
     }
 
     pub fn clear_city_faiths(&mut self, id: CityId) {

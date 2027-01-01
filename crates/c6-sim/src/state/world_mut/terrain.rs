@@ -164,7 +164,7 @@ impl WorldMut<'_> {
                 .filter_map(PlotId::into_option)
             {
                 if self.state.board.refresh_fresh_water(neighbor) {
-                    self.map_changed(neighbor, true);
+                    self.land_use_changed(neighbor, true);
                 }
             }
         }
@@ -201,7 +201,7 @@ impl WorldMut<'_> {
         }
         self.state.refresh_nearby_yields(plot);
         self.extraction_changed(plot);
-        self.map_changed(plot, true);
+        self.land_use_changed(plot, true);
     }
 
     pub fn set_natural_wonder(&mut self, plot: PlotId, wonder: NaturalWonderKind) {
