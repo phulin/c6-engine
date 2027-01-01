@@ -315,7 +315,14 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
         .filter(|_| viewers.contains(donor.index()))
         .chain(recipients.iter_ones().map(PlayerId::from_index))
         .filter(|&pid| world.players().get(pid).is_some_and(|p| p.alive))
-        .map(|pid| (pid, super::Discoveries::start(world.state(), pid)));
+        .map(|pid| {
+            let discoveries = if ch.shared.is_some() {
+                Discoveries::start(world.state(), pid)
+            } else {
+                None
+            };
+            (pid, discoveries)
+        });
     // Most moves have only the owner. Keep discoveries local to this
     // placement because a contact can move another unit recursively.
     let (mut one, mut shared);
@@ -423,6 +430,9 @@ fn add_plot(
             continue;
         }
         let p = world.players().get(pid).unwrap();
+        if discoveries.is_none() {
+            *discoveries = Discoveries::start(world.state(), pid);
+        }
         let discovery = discoveries.as_mut().and_then(|found| {
             found.observe(
                 |j| p.discovered.contains(j),

@@ -47,6 +47,9 @@ impl WorldMut<'_> {
                 }
             }
         }
+        if old.visible != new.visible {
+            self.runtime.contacts.visible(player, plot, new.visible);
+        }
         if old.discovered != new.discovered {
             self.state.update_map_tile(plot);
             self.state.discovery_changed(plot, player, new.discovered);
@@ -100,6 +103,7 @@ impl WorldMut<'_> {
         if !changed {
             return;
         }
+        self.runtime.contacts.visible(player, plot, visible);
         let knowledge = (p.remembered[i].resource.is_some()
             || self.state.board.resource(plot).is_some())
         .then(|| p.plot_knowledge(plot));

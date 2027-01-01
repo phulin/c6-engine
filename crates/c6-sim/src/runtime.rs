@@ -133,6 +133,8 @@ pub struct SimRuntime {
     pub(crate) camp_map: Option<crate::world::barbarians::CampMap>,
     pub(crate) spatial: crate::movement::SpatialScratch,
     plot_count: usize,
+    /// Observer masks and stationed agents for first contacts.
+    pub(crate) contacts: crate::visibility::contacts::Index,
     /// Ordered contributions installed at each unit’s last placement.
     pub(crate) unit_sight: crate::visibility::units::geometry::Footprints,
     /// A hand-edited scenario may carry fog from an earlier position.

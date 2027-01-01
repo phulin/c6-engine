@@ -220,16 +220,11 @@ impl<'a> WorldMut<'a> {
         if routes {
             self.invalidate_waypoints();
         }
-        let (s, rt) = (&*self.state, &mut *self.runtime);
+        let rt = &self.runtime;
         if !rt.is_live() {
             return;
         }
-        let mut viewers = BitMask64::EMPTY;
-        for (pid, p) in s.players().iter() {
-            if p.alive && p.visible.contains(plot.index()) {
-                viewers.insert(pid.index());
-            }
-        }
+        let viewers = rt.contacts.observers[plot.index()];
         visibility::refresh_memory(self, viewers, &[plot]);
     }
     fn plot_ownership_changed(

@@ -276,17 +276,21 @@ impl WorldMut<'_> {
                         mission(after),
                         Some(Mission::Counterspy | Mission::GuardDistrict(_))
                     ));
+        if (from != to || replaces) && to.is_some() {
+            self.state.placements.serial += 1;
+            self.state.players.get_mut(owner).unwrap().espionage.spies[index as usize]
+                .as_mut()
+                .unwrap()
+                .arrival = self.state.placements.serial;
+        }
+        if !self.runtime.is_live() {
+            return;
+        }
+        let current = self.spy(owner, index as usize);
+        self.runtime
+            .contacts
+            .place(owner, index, if displaced { current } else { old }, current);
         if from != to || replaces {
-            if to.is_some() {
-                self.state.placements.serial += 1;
-                self.state.players.get_mut(owner).unwrap().espionage.spies[index as usize]
-                    .as_mut()
-                    .unwrap()
-                    .arrival = self.state.placements.serial;
-            }
-            if !self.runtime.is_live() {
-                return;
-            }
             if let Some(plot) = to {
                 crate::engine::arrivals::arrive(self, None, from, plot);
             }
@@ -346,6 +350,14 @@ impl WorldMut<'_> {
                         assignment: None,
                     });
                 }
+            }
+        }
+        // All displaced agents already occupy their new stations when
+        // the first arrival is processed.
+        if self.runtime.is_live() {
+            for &(id, index, old) in &displaced {
+                let new = self.spy(id, index as usize);
+                self.runtime.contacts.place(id, index, old, new);
             }
         }
         for (id, index, old) in displaced {

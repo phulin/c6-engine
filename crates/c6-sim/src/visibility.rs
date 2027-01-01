@@ -696,7 +696,7 @@ pub(crate) fn refresh_memory(world: &mut WorldMut<'_>, observers: BitMask64, plo
     for i in observers.iter_ones() {
         let player = PlayerId::from_index(i);
         for &plot in plots {
-            let Some(p) = world.players().get(player) else {
+            let Some(p) = world.players().get(player).filter(|p| p.alive) else {
                 break;
             };
             if p.visible.contains(plot.index()) {
@@ -750,7 +750,7 @@ pub(crate) fn refresh_changed(world: &mut WorldMut<'_>, player_mask: BitMask64, 
             &runtime.unit_sight,
             Some(&mut batch),
         );
-        batch.collect(state, pid);
+        batch.collect(state, &runtime.contacts, pid);
         let mut paths = std::mem::take(paths);
         let visible = std::mem::take(visible);
         let mut detection = std::mem::take(detection);
@@ -794,6 +794,7 @@ pub(crate) fn refresh_changed(world: &mut WorldMut<'_>, player_mask: BitMask64, 
 /// Recreate only derived counts when loading a snapshot. No discoveries or RNG.
 pub(crate) fn hydrate(s: &GameState, rt: &mut SimRuntime) {
     let n = s.board().plot_count();
+    rt.contacts.hydrate(s);
     rt.unit_sight.init_origins(s);
     rt.unit_sight.rebuild(s, BitMask64(u64::MAX));
     for (id, p) in s.players().iter().filter(|(_, p)| p.alive) {
@@ -906,6 +907,13 @@ pub(crate) fn verify_sight(
             "sight counts drifted for {pid:?}"
         );
         assert_eq!(player.visible, expected, "visibility drifted for {pid:?}");
+        for (j, viewers) in runtime.contacts.observers.iter().enumerate() {
+            assert_eq!(
+                viewers.contains(i),
+                expected.contains(j),
+                "observer index drifted for {pid:?} at {j}"
+            );
+        }
         for j in expected.iter_ones() {
             assert!(player.discovered.contains(j));
             let plot = PlotId::from_index(j);

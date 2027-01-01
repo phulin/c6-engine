@@ -24,7 +24,7 @@ pub(super) fn observe(
     let owner = s.board().owner(plot);
     if clans {
         let mut foreign = Vec::new();
-        contacts::unit_contacts(s, plot, |owner| {
+        contacts::unit_contacts(s, &w.runtime().contacts, plot, |owner| {
             if owner != src.owner {
                 foreign.push(owner);
             }

@@ -320,7 +320,7 @@ fn stacked_contacts_follow_layers_then_reversed_arrivals() {
         state.unit_layers().position(|l| l == layer).unwrap()
     });
     let mut owners = Vec::new();
-    super::contacts::unit_contacts(&state, plot, |owner| owners.push(owner));
+    super::contacts::unit_contacts(&state, &context.contacts, plot, |owner| owners.push(owner));
     assert!(
         owners
             .into_iter()

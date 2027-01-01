@@ -3,9 +3,69 @@
 use super::*;
 use crate::progression::ages::exploration::Discovery;
 
+use crate::state::espionage::{Spy, post_plot};
+
+// Index by city because the district selected by a mission can change
+// without the agent receiving a new assignment.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Index {
+    pub(crate) observers: Vec<BitMask64>,
+    stationed: Vec<Vec<(u64, PlayerId, u16)>>,
+}
+
+impl Index {
+    pub(super) fn hydrate(&mut self, s: &GameState) {
+        self.observers = vec![BitMask64::EMPTY; s.board().plot_count()];
+        self.stationed.clear();
+        for (id, p) in s.players().iter() {
+            for i in p.visible.iter_ones() {
+                self.observers[i].insert(id.index());
+            }
+            for (slot, spy) in p.spies_in_slot_order() {
+                self.place(id, slot, None, Some(*spy));
+            }
+        }
+    }
+
+    pub(crate) fn visible(&mut self, viewer: PlayerId, plot: PlotId, visible: bool) {
+        if let Some(mask) = self.observers.get_mut(plot.index()) {
+            if visible {
+                mask.insert(viewer.index());
+            } else {
+                mask.remove(viewer.index());
+            }
+        }
+    }
+
+    pub(crate) fn place(&mut self, owner: PlayerId, slot: u16, old: Option<Spy>, new: Option<Spy>) {
+        let site = |spy: Spy| {
+            spy.on_map()
+                .then_some((spy.station?.city.into_option()?.index(), spy.arrival))
+        };
+        if let Some((i, _)) = old.and_then(site)
+            && let Some(row) = self.stationed.get_mut(i)
+        {
+            row.retain(|&(_, id, n)| (id, n) != (owner, slot));
+        }
+        if let Some((i, arrival)) = new.and_then(site) {
+            if i >= self.stationed.len() {
+                self.stationed.resize_with(i + 1, Vec::new);
+            }
+            let row = &mut self.stationed[i];
+            let at = row.partition_point(|entry| entry.0 <= arrival);
+            row.insert(at, (arrival, owner, slot));
+        }
+    }
+}
+
 // ViewPlotContents visits each grid in creation order, then each unit in
 // insertion order. The spatial index already provides the latter.
-pub(super) fn unit_contacts(s: &GameState, plot: PlotId, mut meet: impl FnMut(PlayerId)) {
+pub(super) fn unit_contacts(
+    s: &GameState,
+    index: &Index,
+    plot: PlotId,
+    mut meet: impl FnMut(PlayerId),
+) {
     if s.has_any_unit(plot) {
         for layer in s.unit_layers() {
             for id in s.units_at(plot) {
@@ -18,7 +78,15 @@ pub(super) fn unit_contacts(s: &GameState, plot: PlotId, mut meet: impl FnMut(Pl
     }
     // ViewPlotContents also visits the spy layer. Team visibility hides
     // the agent, but the encounter still introduces the two players.
-    if s.board().district(plot).is_some() {
+    let Some(district) = s
+        .board()
+        .district(plot)
+        .and_then(|id| s.districts().get(id))
+    else {
+        return;
+    };
+    if index.observers.is_empty() {
+        // Detached scenario edits do not maintain live indexes.
         let mut agents = Vec::new();
         for (owner, player) in s.players().iter() {
             for (_, spy) in player.spies_in_slot_order() {
@@ -36,6 +104,17 @@ pub(super) fn unit_contacts(s: &GameState, plot: PlotId, mut meet: impl FnMut(Pl
         for (_, owner) in agents {
             meet(owner);
         }
+    } else if let Some(agents) = index.stationed.get(district.city.index()) {
+        for &(_, owner, slot) in agents {
+            let player = s.players().get(owner).unwrap();
+            if player.espionage.spies[slot as usize]
+                .and_then(|spy| spy.station)
+                .and_then(|at| post_plot(s, at))
+                == Some(plot)
+            {
+                meet(owner);
+            }
+        }
     }
 }
 
@@ -48,6 +127,11 @@ pub(super) fn view_plot(
     source: Option<PlotId>,
     visible: bool,
 ) {
+    let mut known = w.state().diplomacy().met_mask(viewer);
+    known.insert(viewer.index());
+    if known.count() as usize == w.players().slot_count() {
+        return;
+    }
     let meet = |w: &mut WorldMut<'_>, id: PlayerId, unit: bool| {
         if id == viewer || w.state().diplomacy().has_met(viewer, id) {
             return;
@@ -74,7 +158,7 @@ pub(super) fn view_plot(
     }
     if visible {
         let mut owners = Vec::new();
-        unit_contacts(w.state(), plot, |id| {
+        unit_contacts(w.state(), &w.runtime().contacts, plot, |id| {
             if id != viewer && !w.state().diplomacy().has_met(viewer, id) {
                 owners.push(id);
             }
@@ -140,7 +224,7 @@ impl Batch {
         });
     }
 
-    pub(super) fn collect(&mut self, s: &GameState, viewer: PlayerId) {
+    pub(super) fn collect(&mut self, s: &GameState, index: &Index, viewer: PlayerId) {
         let mut known = s.diplomacy().met_mask(viewer);
         known.insert(viewer.index());
         for view in self.views.drain(..) {
@@ -179,7 +263,7 @@ impl Batch {
                 if let Some(owner) = s.board().owner(view.plot) {
                     meet(owner, false);
                 }
-                unit_contacts(s, view.plot, |owner| meet(owner, true));
+                unit_contacts(s, index, view.plot, |owner| meet(owner, true));
             }
             if let Some(found) = view.discovery {
                 self.events.push(Ordered {
@@ -230,17 +314,23 @@ pub(super) fn arrival(w: &mut WorldMut<'_>, owner: PlayerId, plot: PlotId) {
     if let Some(p) = w.state().players().get(owner).filter(|p| p.alive) {
         let human = p.human_difficulty.is_some();
         crate::world::barbarians::interaction::arrival(w, owner, plot);
-        for i in 0..w.state().players().slot_count() {
+        let mut pending = w.runtime().contacts.observers[plot.index()];
+        pending.0 &= !w.state().diplomacy().met_mask(owner).0;
+        pending.remove(owner.index());
+        // A meeting can change shared sight. Re-read later seats after it.
+        while !pending.is_empty() {
+            let i = pending.0.trailing_zeros() as usize;
             let viewer = PlayerId::from_index(i);
-            if viewer != owner
-                && w.state().players().get(viewer).is_some_and(|other| {
-                    other.alive
-                        && (!human || other.human_difficulty.is_some())
-                        && other.visible.contains(plot.index())
-                })
+            if w.players()
+                .get(viewer)
+                .is_some_and(|other| other.alive && (!human || other.human_difficulty.is_some()))
             {
                 Observation::Meet(viewer, owner, plot).apply(w);
+                pending = w.runtime().contacts.observers[plot.index()];
+                pending.0 &= !w.state().diplomacy().met_mask(owner).0;
+                pending.remove(owner.index());
             }
+            pending.0 &= (u64::MAX << i) << 1;
         }
     }
 }
