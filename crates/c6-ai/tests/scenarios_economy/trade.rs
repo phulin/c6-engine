@@ -11,16 +11,20 @@ fn itinerary_survives_reload_and_expires_only_after_return_home() {
     send(&mut sim, trader, dest);
     assert_eq!(sim.state().board().route(plot(3)), RouteTier::Ancient);
     assert_eq!(sim.state().board().route(plot(4)), RouteTier::None);
+    // Submitting a replacement interrupts the itinerary even on a failed start.
+    let mut interrupted = Simulator::from_snapshot(sim.snapshot());
     assert!(
-        sim.execute(
-            A,
-            Command::Movement(MovementOrder::MoveTo {
-                unit: trader,
-                destination: plot(4)
-            })
-        )
-        .is_err()
+        !interrupted
+            .submit_operation(
+                A,
+                Command::Movement(MovementOrder::MoveTo {
+                    unit: trader,
+                    destination: plot(4)
+                })
+            )
+            .unwrap()
     );
+    assert!(interrupted.state().trade_routes().is_empty());
     // Dispatch spends movement immediately. Subsequent steps wait for
     // the sender to close its turn, including the return that earns posts.
     for step in 1..=24u32 {

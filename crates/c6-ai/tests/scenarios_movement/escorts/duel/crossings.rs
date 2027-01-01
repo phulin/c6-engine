@@ -41,8 +41,9 @@ fn disembarking_through_a_friendly_stack_prices_the_path_but_debits_each_placeme
         let route = q.route(guard, p.inland).unwrap();
         assert_eq!(route[0].plot, p.beach);
         assert!(!route[0].can_stop);
-        assert_eq!(route[0].exit_cost, Mp::from_whole(2));
-        assert_eq!(route[1].remaining, Mp::THREE_QUARTERS);
+        // The city accepts the starting sea domain, so no shore surcharge applies.
+        assert_eq!(route[0].exit_cost, Mp::ZERO);
+        assert_eq!(route[1].remaining, Mp::from_whole(2) + Mp::THREE_QUARTERS);
         assert_eq!(route[1].unit_remaining, Some(Mp::THREE_QUARTERS));
         replay(
             &mut sim,

@@ -212,8 +212,9 @@ fn city_landing_caps_the_warrior_before_both_live_steps() {
     });
     let mut q = view(&sim).spatial_queries(Default::default());
     let route = q.route(unit, plot(6)).unwrap();
-    assert_eq!(route[0].exit_cost, Mp::from_whole(2));
-    assert_eq!(route[1].remaining, Mp::ZERO);
+    // The city accepts the starting sea domain, so no shore surcharge applies.
+    assert_eq!(route[0].exit_cost, Mp::ZERO);
+    assert_eq!(route[1].remaining, Mp::from_whole(2));
     assert_eq!(route[1].unit_remaining, Some(Mp::ZERO));
     replay(
         &mut sim,

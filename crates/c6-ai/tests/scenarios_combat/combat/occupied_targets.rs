@@ -218,7 +218,7 @@ fn duel_barbarian_guard_kill_and_captive_orders_replay_from_each_snapshot() {
     let mut ai = NpcDriver::new();
     let rng = sim.state().rng().policy;
     let mut captive = None;
-    for step in 0..=2 {
+    for step in 0..=3 {
         let save = MatchSnapshot {
             state: sim.snapshot(),
             npc_ai: ai.state().clone(),
@@ -245,8 +245,15 @@ fn duel_barbarian_guard_kill_and_captive_orders_replay_from_each_snapshot() {
                     destination: to,
                 })
             ),
-            // This guard has no camp to escort the captured builder to.
+            // Make Formation precedes the attempt to find a camp.
             1 => assert_eq!(
+                cmd,
+                Command::Movement(MovementOrder::Escort {
+                    guard: a,
+                    charge: captive.unwrap()
+                })
+            ),
+            2 => assert_eq!(
                 cmd,
                 Command::Raid(c6_sim::RaidOrder::EndEscort {
                     captor: a,

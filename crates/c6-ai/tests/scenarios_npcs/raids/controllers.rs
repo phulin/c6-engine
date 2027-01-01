@@ -547,6 +547,38 @@ fn an_assault_cannot_recapture_a_newly_assigned_guard() {
 }
 
 #[test]
+fn a_captor_escorting_a_ram_cannot_also_pair_with_its_captive() {
+    let (mut sim, (guard, ram, civilian)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        found(w, A, 3);
+        found(w, B, 22);
+        let guard = spawn(w, C, UnitKind::Warrior, 9);
+        let ram = spawn(w, C, UnitKind::BatteringRam, 9);
+        let civilian = spawn(w, C, UnitKind::Builder, 9);
+        w.link_escort(guard, ram);
+        w.record_capture(civilian, A);
+        w.record_barbarian_capture(civilian, guard);
+        (guard, ram, civilian)
+    });
+    let end = choose(&sim, &mut NpcDriver::new());
+    assert_eq!(
+        end,
+        Command::Raid(RaidOrder::EndEscort {
+            captor: guard,
+            civilian
+        })
+    );
+    sim.execute(C, end).unwrap();
+    assert!(
+        sim.state()
+            .escort_group(guard)
+            .members()
+            .any(|id| id == ram)
+    );
+    assert!(sim.state().units().get(civilian).unwrap().escort.is_none());
+}
+
+#[test]
 fn captive_camps_use_live_land_connections_and_survey_order_across_fog() {
     let (sim, ()) = scenario(PLAYERS, |w| {
         for y in 0..8 {

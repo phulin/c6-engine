@@ -288,9 +288,17 @@ fn ranged_capture_preserves_attacks_and_only_melee_finishes_its_tactical_turn() 
             sim.execute(C, finish).unwrap();
             assert!(sim.state().units().get(unit).unwrap().movement.is_zero());
         }
-        // With no outpost the capture trigger must release the pair.
-        // Ending the controller consumes neither movement nor the shot.
+        // The formation survives the failure to find an outpost.
         let event = sim.state().barbarian_captures()[0];
+        let escort = replay(&sim, &mut ai);
+        assert_eq!(
+            escort,
+            Command::Movement(MovementOrder::Escort {
+                guard: unit,
+                charge: event.civilian
+            })
+        );
+        sim.execute(C, escort).unwrap();
         let end = replay(&sim, &mut ai);
         assert_eq!(
             end,
@@ -301,6 +309,7 @@ fn ranged_capture_preserves_attacks_and_only_melee_finishes_its_tactical_turn() 
         );
         sim.execute(C, end).unwrap();
         assert!(sim.state().barbarian_captures().is_empty());
+        assert!(sim.state().units().get(unit).unwrap().escort.is_some());
         let cmd = replay(&sim, &mut ai);
         assert_eq!(
             matches!(cmd,Command::Combat(CombatOrder::Attack{attacker,mode:AttackMode::Ranged,..}) if attacker==unit),

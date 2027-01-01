@@ -677,6 +677,15 @@ fn occupation_and_support_bids_belong_to_the_original_pair_across_capture_and_re
             Command::Movement(MovementOrder::FinishMoves { unit: captor })
         );
         sim.execute(C, finish).unwrap();
+        let escort = npc_order(&sim, &mut ai);
+        assert_eq!(
+            escort,
+            Command::Movement(MovementOrder::Escort {
+                guard: captor,
+                charge: sim.state().barbarian_captures()[0].civilian
+            })
+        );
+        sim.execute(C, escort).unwrap();
         let release = npc_order(&sim, &mut ai);
         assert!(matches!(
             release,

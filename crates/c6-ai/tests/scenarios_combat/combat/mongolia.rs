@@ -173,6 +173,8 @@ fn keshig_uses_ordu_movement_to_escort_a_builder_through_enemy_control() {
             .unwrap()
             .0;
         spawn(w, B, UnitKind::Warrior, 5);
+        assert!(w.unit(guard).movement.is_zero());
+        w.reset_unit_movement(guard);
         (guard, spawn(w, A, UnitKind::Builder, 3))
     });
     // InitUnit sets movement before the city's OnUnitInitialized gives
@@ -198,7 +200,7 @@ fn keshig_uses_ordu_movement_to_escort_a_builder_through_enemy_control() {
             .spatial_queries(Default::default())
             .route(id, plot(4))
             .unwrap()[0];
-        assert_eq!(step.remaining, MovementPoints::from_whole(3));
+        assert_eq!(step.remaining, MovementPoints::from_whole(4));
     }
     sim.execute(
         A,
