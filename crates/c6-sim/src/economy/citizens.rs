@@ -7,7 +7,7 @@ use c6_core::{CityId, PlayerId, PlotId, Yields};
 use c6_rules::DistrictRole;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(super) struct Jobs {
+pub(crate) struct Jobs {
     pub(super) capacity: u8,
     pub(super) yields: Yields,
 }
@@ -53,8 +53,7 @@ fn jobs(s: &GameState, c: &City, p: PlotId) -> Option<Jobs> {
     if p == c.plot || s.board().city_owner(p) != Some(c.id) {
         return None;
     }
-    let jobs = s.tile(p).jobs;
-    (jobs.capacity > 0).then_some(jobs)
+    s.tile(p).jobs()
 }
 
 pub(crate) fn can_work(s: &GameState, c: &City, p: PlotId) -> bool {
@@ -315,14 +314,12 @@ pub(crate) fn population_changed(w: &mut WorldMut<'_>, id: CityId, previous: u16
     }
 }
 
-// Remember the last full solve, in clockwise order. Population changes
-// may fill just the new jobs between two full assignments.
-#[derive(Clone, Debug)]
+// Plot edits discard the solution when jobs change. Growth can fill
+// additional jobs between full solves, so keep the original result.
 pub(crate) struct Assignment {
     population: u16,
     focus: CitizenFocus,
     locked: Vec<PlotId>,
-    jobs: Vec<(PlotId, Jobs)>,
     needed: Option<i32>,
     worked: Vec<PlotId>,
 }
@@ -340,7 +337,7 @@ fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>, before_hu
         w.update_appeal(city.plot, 4);
     }
     let keep = additional.is_some();
-    let (s, rt) = w.split();
+    let s = w.state();
     let Some(c) = s.cities().get(id) else {
         return;
     };
@@ -351,13 +348,11 @@ fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>, before_hu
         s.city_plots(id)
             .filter_map(|p| jobs(s, c, p).map(|job| (p, job)))
     };
-    let saved = &mut rt.scratch.assignments;
     if full
-        && let Some(Some(last)) = saved.get(id.index())
+        && let Some(last) = &s.derived().assignments[id.index()]
         && last.population == c.population
         && last.focus == focus
         && last.locked == c.locked_plots
-        && candidates().eq(last.jobs.iter().copied())
         && last
             .needed
             .is_none_or(|n| n == food_needed(s, c, &last.locked))
@@ -381,11 +376,7 @@ fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>, before_hu
         Vec::with_capacity(pop.min(36))
     };
     let mut slots = Vec::with_capacity(c.territory.len().min(36));
-    let mut inputs = Vec::with_capacity(if full { slots.capacity() } else { 0 });
     for (plot, job) in candidates() {
-        if full {
-            inputs.push((plot, job));
-        }
         let forced = count(&c.locked_plots, plot).min(job.capacity);
         let existing = if keep {
             count(&c.worked_plots, plot)
@@ -423,21 +414,21 @@ fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>, before_hu
     if let Some(needed) = needed {
         allocate(&mut worked, &slots, available, needed);
     }
+    let changed = c.worked_plots != worked || c.locked_plots != locked;
     // Removing excess locks changed the inputs after the slots were built.
     if full && !excess {
-        if saved.len() <= id.index() {
-            saved.resize_with(id.index() + 1, || None);
-        }
-        saved[id.index()] = Some(Assignment {
-            population: c.population,
-            focus,
-            locked: locked.clone(),
-            jobs: inputs,
-            needed,
-            worked: worked.clone(),
-        });
+        w.remember_assignment(
+            id,
+            Assignment {
+                population: c.population,
+                focus,
+                locked: locked.clone(),
+                needed,
+                worked: worked.clone(),
+            },
+        );
     }
-    if c.worked_plots != worked || c.locked_plots != locked {
+    if changed {
         w.set_city_workers(id, worked, locked);
     }
 }
@@ -467,28 +458,29 @@ mod tests {
         let id = crate::lifecycle::apply_found_city(&mut w, actor, settler, center, String::new());
         reassign_citizens(&mut w, id);
         let first = w.cities().get(id).unwrap().worked_plots.clone();
-        let saved = w.runtime().scratch.assignments[id.index()]
-            .as_ref()
+        let saved = w.state().derived().assignments[id.index()].clone().unwrap();
+        let other = w
+            .state()
+            .city_plots(id)
+            .find(|&p| !first.contains(&p) && can_work(w.state(), w.cities().get(id).unwrap(), p))
             .unwrap();
-        let jobs = saved.jobs.as_ptr();
-        let other = saved
-            .jobs
-            .iter()
-            .find(|(p, _)| !first.contains(p))
-            .unwrap()
-            .0;
         w.set_city_worked_plots(id, vec![]);
         reassign_citizens(&mut w, id);
         assert_eq!(w.cities().get(id).unwrap().worked_plots, first);
-        assert_eq!(
-            w.runtime().scratch.assignments[id.index()]
+        assert!(std::sync::Arc::ptr_eq(
+            w.state().derived().assignments[id.index()]
                 .as_ref()
-                .unwrap()
-                .jobs
-                .as_ptr(),
-            jobs
-        );
+                .unwrap(),
+            &saved
+        ));
         lock(&mut w, id, other, 1);
+        assert_eq!(w.cities().get(id).unwrap().worked_plots, [other]);
+
+        // Even an unworked job participates in the next full assignment.
+        assert!(w.state().derived().assignments[id.index()].is_some());
+        w.set_terrain(first[0], c6_rules::Terrain::Mountain, false);
+        assert!(w.state().derived().assignments[id.index()].is_none());
+        reassign_citizens(&mut w, id);
         assert_eq!(w.cities().get(id).unwrap().worked_plots, [other]);
     }
 

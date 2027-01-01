@@ -6,7 +6,6 @@ use c6_core::{BitMask64, BitSet, PlayerId, UnitId};
 /// Search storage is grown lazily, outside snapshots and the single-step hot path.
 #[derive(Clone, Debug, Default)]
 pub struct SearchScratch {
-    pub(crate) assignments: Vec<Option<crate::economy::citizens::Assignment>>,
     pub(crate) opening: Vec<(c6_core::CityId, crate::economy::OpeningYields)>,
     pub(crate) introductions: crate::visibility::contacts::Batch,
     pub(crate) spotted: Vec<UnitId>,

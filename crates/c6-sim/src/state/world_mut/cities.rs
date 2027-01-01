@@ -196,6 +196,14 @@ impl WorldMut<'_> {
         self.update_city(id, |city| city.locked_plots = plots);
     }
 
+    pub(crate) fn remember_assignment(
+        &mut self,
+        id: CityId,
+        result: crate::economy::citizens::Assignment,
+    ) {
+        self.state.derived_mut().assignments[id.index()] = Some(std::sync::Arc::new(result));
+    }
+
     pub fn set_city_workers(&mut self, id: CityId, worked: Vec<PlotId>, locked: Vec<PlotId>) {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.worked_plots = worked;

@@ -107,6 +107,7 @@ pub(crate) struct Derived {
     pub(crate) providers: Vec<Vec<CityId>>,
     recipients: Vec<Vec<CityId>>,
     pub(crate) parts: Vec<Option<Arc<crate::economy::CityParts>>>,
+    pub(crate) assignments: Vec<Option<Arc<economy::citizens::Assignment>>>,
     pub(crate) effects: crate::modifiers::Effects,
     pub(crate) commanders: crate::progression::great_people::military::Commanders,
     pub(crate) guidance: Vec<usize>,
@@ -238,7 +239,7 @@ impl GameState {
         }
     }
 
-    fn derived_mut(&mut self) -> &mut Derived {
+    pub(super) fn derived_mut(&mut self) -> &mut Derived {
         Arc::make_mut(&mut self.derived.values)
     }
 
@@ -362,10 +363,27 @@ impl GameState {
 
     pub(super) fn tile_output(&mut self, plots: &[PlotId]) {
         for &p in plots {
-            let i = p.index();
-            let tile = crate::economy::TileDerived::build(self, p);
-            Arc::make_mut(&mut self.derived_mut().tiles)[i] = tile;
+            let tile = economy::TileDerived::build(self, p);
+            self.install_tile(p, tile);
         }
+    }
+
+    fn job_changed(&mut self, id: CityId, p: PlotId) {
+        if self.derived().assignments[id.index()].is_some()
+            && self.derived().city_plots[id.index()].contains(&p)
+            && self.cities().get(id).is_some_and(|c| c.plot != p)
+        {
+            self.derived_mut().assignments[id.index()] = None;
+        }
+    }
+
+    fn install_tile(&mut self, p: PlotId, tile: economy::TileDerived) {
+        if self.tile(p).jobs() != tile.jobs()
+            && let Some(id) = self.board.city_owner(p)
+        {
+            self.job_changed(id, p);
+        }
+        Arc::make_mut(&mut self.derived_mut().tiles)[p.index()] = tile;
     }
 
     fn refresh_parts(&mut self, id: CityId) {
@@ -664,6 +682,7 @@ impl GameState {
         d.city_plots[id.index()] = Arc::default();
         d.frontiers[id.index()].clear();
         d.parts[id.index()] = None;
+        d.assignments[id.index()] = None;
         d.war_targets[id.index()] = WarTarget::default();
         for (other, _) in std::mem::take(&mut d.neighbors[id.index()]) {
             d.neighbors[other.index()].retain(|&(cid, _)| cid != id);
@@ -707,6 +726,7 @@ impl GameState {
         d.advance();
         d.city_tick.resize(count, 0);
         d.parts.resize(count, None);
+        d.assignments.resize(count, None);
         d.war_targets.resize_with(count, WarTarget::default);
         d.providers.resize_with(count, Vec::new);
         d.recipients.resize_with(count, Vec::new);
@@ -745,6 +765,11 @@ impl GameState {
     pub(super) fn border_changed(&mut self, plot: PlotId, former: Option<CityId>) {
         self.border_plot(plot);
         let owner = self.board.city_owner(plot);
+        if owner != former && self.tile(plot).jobs().is_some() {
+            for id in former.into_iter().chain(owner) {
+                self.job_changed(id, plot);
+            }
+        }
         for n in self
             .board
             .geometry()
@@ -883,7 +908,7 @@ impl GameState {
             let changed = tile != *old;
             let delta = tile.worker_yields() - old.worker_yields();
             if changed {
-                Arc::make_mut(&mut self.derived_mut().tiles)[p.index()] = tile;
+                self.install_tile(p, tile);
             }
             let Some(id) = self.board().city_owner(p) else {
                 continue;

@@ -22,7 +22,7 @@ pub(crate) struct TileDerived {
     pub(crate) adjacent_terrain: u8,
     pub(crate) appeal: i32,
     pub(super) adjacency: Yields,
-    pub(super) jobs: super::citizens::Jobs,
+    jobs: super::citizens::Jobs,
     natural: Yields,
 }
 
@@ -37,6 +37,10 @@ fn unworkable(s: &GameState, p: PlotId) -> bool {
 }
 
 impl TileDerived {
+    pub(crate) fn jobs(&self) -> Option<super::citizens::Jobs> {
+        (self.jobs.capacity > 0).then_some(self.jobs)
+    }
+
     pub(crate) fn worker_yields(&self) -> Yields {
         self.jobs.yields
     }
@@ -564,6 +568,9 @@ pub(crate) struct OpeningYields {
     pub yields: Yields,
     pub amenities: i32,
     pub food_q8: i64,
+    // Worker allocation substitutes the locked plots before food is rounded.
+    nonworker_food: i32,
+    food_percent: i32,
     pub production_q8: i64,
     pub income: IncomeQ8,
     pub overflow_cap_q8: i64,
@@ -826,15 +833,11 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
 }
 
 pub(super) fn food_surplus(s: &GameState, c: &crate::state::City, workers: &[PlotId]) -> i64 {
-    let part = parts(s, c);
-    let ctx = Evaluation::for_city(s, c.id);
-    let (envoys, kilwa, _) =
-        s.derived().envoys[c.owner.index()].yields(s, c, c.active_order().map(|o| o.item));
-    let food = part.local().food + worked(s, c, workers).food + envoys.food;
-    let extra = ctx.sum_yields(TargetKind::City, Channel::LocalYieldPercent);
+    let output = &parts(s, c).output;
+    let food = output.nonworker_food + worked(s, c, workers).food;
     rate(
         ticks(food) + i64::from(s.derived().trade.total(c.id).food),
-        extra.food + kilwa.food,
+        output.food_percent,
     ) - i64::from(c.population) * 2 * 256
 }
 
@@ -929,6 +932,7 @@ pub(crate) fn calculate_output(
         ethiopia && state.board().is_hills(city.plot),
     );
     y = income.hundredths(y);
+    let nonworker_food = y.food - parts.worked.food;
     let food_q8 = rate(ticks(y.food) + i64::from(routes.food), extra.food);
     y.food = (food_q8 * 100 / 256) as i32;
     // Display the same modified ticks as the construction queue. Applying
@@ -940,6 +944,8 @@ pub(crate) fn calculate_output(
         yields: y,
         amenities,
         food_q8,
+        nonworker_food,
+        food_percent: extra.food,
         production_q8,
         income,
         overflow_cap_q8,
