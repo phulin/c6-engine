@@ -1285,10 +1285,7 @@ impl Run {
                     }
                     city
                 } else {
-                    *self
-                        .cities
-                        .get(&(actor, local))
-                        .ok_or("unknown attacking city")?
+                    self.city(actor, local)?
                 };
                 self.issue(
                     actor,
