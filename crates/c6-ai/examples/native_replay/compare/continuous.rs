@@ -519,6 +519,7 @@ impl Run {
             (actor, target)
         };
         let mut terms = Terms::default();
+        let mut joint_signers = [false; 2];
         for item in row["items"].as_array().ok_or("missing working deal")? {
             let from = seat(number(item, "from")?);
             let to = seat(number(item, "to")?);
@@ -607,6 +608,27 @@ impl Run {
                         terms.peace.get_or_insert_default();
                         continue;
                     }
+                    (Some("00000000"), Some("236dda8a"), DURATION) => {
+                        use c6_sim::state::diplomacy::{WarAgreement, WarCause};
+                        let Some([0x234988cf, 2, 0, 0, opponent]) =
+                            item["parameters"].as_str().and_then(orders::wire_words)
+                        else {
+                            return Err("invalid joint war parameters".into());
+                        };
+                        // Without an explicit war type, the agreement uses
+                        // the formal war justification of either party.
+                        let war = WarAgreement {
+                            target: seat(opponent),
+                            cause: WarCause::Formal,
+                        };
+                        if joint_signers[give as usize]
+                            || *terms.joint_war.get_or_insert(war) != war
+                        {
+                            return Err("inconsistent joint war items".into());
+                        }
+                        joint_signers[give as usize] = true;
+                        continue;
+                    }
                     (Some("00000000"), Some("f18dfd9a"), DURATION) => {
                         payment.open_borders = true;
                         direction(GiveOpenBorders, RequestOpenBorders)
@@ -614,6 +636,9 @@ impl Run {
                     _ => return Err(format!("unsupported deal item {item}").into()),
                 },
             );
+        }
+        if joint_signers[0] != joint_signers[1] {
+            return Err("missing joint war partner".into());
         }
         self.issue(actor, Command::Deal(Order::Offer { to: target, terms }))?;
         self.issue(target, Command::Deal(Order::Accept { from: actor }))
