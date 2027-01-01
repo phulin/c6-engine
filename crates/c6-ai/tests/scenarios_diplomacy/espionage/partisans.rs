@@ -66,6 +66,46 @@ fn setup(variant: &str, occupied: bool, loyalty: i32, reveal: bool) -> (Simulato
     )
 }
 
+// Windows 56, 1250797. The direct order supplies no destination list.
+#[test]
+fn a_second_partisan_order_can_start_even_if_the_briefing_omits_the_site() {
+    let (mut sim, city) = setup("neighborhood", false, 12800, true);
+    sim.execute(A, operate(RecruitPartisans)).unwrap();
+    let mut state = sim.snapshot();
+    let mut context = c6_sim::SimRuntime::setup();
+    let spy = state.world_mut(&mut context).recruit_spy(
+        A,
+        Spy {
+            station: Some(Station {
+                owner: B,
+                city,
+                assignment: None,
+            }),
+            ..Default::default()
+        },
+    ) as u16;
+    assert!(espionage::mission_briefing(&state, A, spy, RecruitPartisans).is_none());
+    let mut sim = Simulator::from_snapshot(state);
+    sim.execute(
+        A,
+        Command::Espionage(Order::Operate {
+            spy,
+            mission: RecruitPartisans,
+        }),
+    )
+    .unwrap();
+    let spies = &sim.state().players().get(A).unwrap().espionage.spies;
+    assert_eq!(
+        spies
+            .iter()
+            .flatten()
+            .filter_map(|s| s.station?.assignment)
+            .filter(|job| job.mission == RecruitPartisans)
+            .count(),
+        2
+    );
+}
+
 #[test]
 fn rebellion_levels_use_fractional_loyalty_and_original_ownership() {
     for (occupied, loyalty, extra) in [

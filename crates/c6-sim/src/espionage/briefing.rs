@@ -64,6 +64,25 @@ pub fn destination_visible(state: &GameState, actor: PlayerId, order: Order) -> 
                         placement::guard_plot(state, station.city, job.mission) == Some(plot)
                     })
         }
+        Order::Operate {
+            spy,
+            mission: Mission::RecruitPartisans,
+        } => {
+            let spies = &player.espionage.spies;
+            let Some(post) = spies
+                .get(usize::from(spy))
+                .copied()
+                .flatten()
+                .and_then(|a| a.station)
+            else {
+                return false;
+            };
+            !spies.iter().flatten().filter_map(|a| a.station).any(|s| {
+                s.city == post.city
+                    && s.assignment
+                        .is_some_and(|job| job.mission == Mission::RecruitPartisans)
+            })
+        }
         _ => true,
     }
 }

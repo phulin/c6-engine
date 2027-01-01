@@ -64,9 +64,11 @@ pub(super) fn mission_allowed(
             && state.board().wonder_site(plot).is_none()
             && !state.board().is_impassable(plot);
     }
-    // XP1 handlers check the same operation at the target plot. Different
-    // operations can share a city center. Breach Dam has no such exclusion.
-    if mission != Mission::BreachDam && underway.any(|m| m == mission) {
+    // Recruit Partisans checks duplicates only when listing destinations.
+    // Breach Dam has no such exclusion.
+    if !matches!(mission, Mission::BreachDam | Mission::RecruitPartisans)
+        && underway.any(|m| m == mission)
+    {
         return false;
     }
     if state
