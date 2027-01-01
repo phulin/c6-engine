@@ -249,6 +249,7 @@ fn route(
         {
             (destination, Policy::ATTACK)
         }
+        M::SafeMove { destination, .. } => (destination, Policy::SAFE),
         M::MoveTo { destination, .. } | M::AttackMove { destination, .. } => {
             (destination, Policy::MOVE)
         }

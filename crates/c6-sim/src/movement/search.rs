@@ -356,6 +356,10 @@ impl<'a> MovementPolicy<'a> {
         route: RoutePolicy::MOVE,
         danger: Danger::Ignore,
     };
+    pub const SAFE: Self = Self {
+        danger: Danger::Capture,
+        ..Self::MOVE
+    };
     /// Search for a live attack order on a visible destination.
     pub const ATTACK: Self = Self {
         route: RoutePolicy {

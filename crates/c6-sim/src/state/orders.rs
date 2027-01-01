@@ -26,6 +26,7 @@ pub enum Activity {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MoveMode {
     Ordinary,
+    AvoidDanger,
     Attack,
     Projected {
         known_only: bool,
@@ -41,10 +42,11 @@ impl MoveMode {
     pub(crate) fn avoids_capture(self) -> bool {
         matches!(
             self,
-            Self::Projected {
-                avoid_land_danger: true,
-                ..
-            }
+            Self::AvoidDanger
+                | Self::Projected {
+                    avoid_land_danger: true,
+                    ..
+                }
         )
     }
 }

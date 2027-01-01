@@ -18,6 +18,7 @@ impl Command {
         Some(match *self {
             Self::Movement(
                 ref movement @ (M::MoveTo { unit, destination }
+                | M::SafeMove { unit, destination }
                 | M::MoveVia {
                     unit, destination, ..
                 }

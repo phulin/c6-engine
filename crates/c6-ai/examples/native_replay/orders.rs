@@ -261,6 +261,8 @@ pub fn unit(
                     avoid_land_danger: flags & 8 != 0,
                     avoid_hostile: flags & 2 != 0,
                 }
+            } else if flags & 8 != 0 {
+                M::SafeMove { unit, destination }
             } else {
                 M::MoveTo { unit, destination }
             }

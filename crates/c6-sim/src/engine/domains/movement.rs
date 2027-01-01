@@ -88,6 +88,11 @@ pub enum MovementOrder {
     RestRepair {
         unit: UnitId,
     },
+    /// XP2 0x8 avoids first-turn threats without ignoring future blockers.
+    SafeMove {
+        unit: UnitId,
+        destination: PlotId,
+    },
     /// MoveTo with XP2's attack flag. Starting in fog strips permission.
     AttackMove {
         unit: UnitId,
@@ -147,6 +152,7 @@ impl MovementOrder {
                 avoid_land_danger,
                 avoid_hostile,
             },
+            Self::SafeMove { .. } => MoveMode::AvoidDanger,
             Self::AttackMove { .. } => MoveMode::Attack,
             _ => MoveMode::Ordinary,
         }
@@ -264,6 +270,7 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::AttackMove { unit, destination }
+            | MovementOrder::SafeMove { unit, destination }
             | MovementOrder::MoveTo { unit, destination }
             | MovementOrder::ExploreTo {
                 unit, destination, ..

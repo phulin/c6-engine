@@ -196,7 +196,7 @@ impl crate::WorldMut<'_> {
                 avoid_land_danger,
                 avoid_hostile,
             )),
-            MoveMode::Ordinary | MoveMode::Attack => None,
+            MoveMode::Ordinary | MoveMode::AvoidDanger | MoveMode::Attack => None,
         };
         let player = self.state().players().get(actor).unwrap();
         let visible = player.visible.contains(destination.index());
@@ -240,6 +240,8 @@ impl crate::WorldMut<'_> {
         }
         let order = if let Some(projection) = projection {
             projection
+        } else if mode == MoveMode::AvoidDanger {
+            MovementPolicy::SAFE
         } else if mode == MoveMode::Attack {
             if resumed && visible && self.move_attack_target(&u, destination) {
                 // Closing automation cannot initiate combat. A route
