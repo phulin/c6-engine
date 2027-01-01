@@ -163,6 +163,18 @@ impl Run {
         if !self.delayed_moves.is_empty() {
             return Err("uncleared move on a delayed casualty".into());
         }
+        // Windows records changes, but keeping the current government
+        // after a civic unlock emits no order (56, Divine Right, turn 130).
+        if self
+            .sim
+            .obligations(actor)
+            .contains(&c6_sim::Obligation::ConsiderGovernment)
+        {
+            self.issue(
+                actor,
+                Command::Progression(c6_sim::ProgressionOrder::ConsiderGovernment),
+            )?;
+        }
         // The AI can leave production empty and can leave a slot vacant
         // after a dark-age card expires (Windows 52, Theology, turn 121).
         let pending = self.sim.obligations(actor);
