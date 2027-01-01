@@ -242,6 +242,7 @@ impl Query<'_> {
         initial: bool,
         to: PlotId,
         edge: Edge,
+        limit: Mp,
     ) -> Option<(Arrival, Mp)> {
         let cross = self.crossing::<SOLO>(a, to, edge)?;
         let available = cross.available();
@@ -296,7 +297,6 @@ impl Query<'_> {
             return None;
         }
 
-        let exhaust = lock && !cross.active.moving_members().any(|m| m.projects_attack);
         let mp = if now {
             available
         } else if !available.is_zero() {
@@ -325,6 +325,10 @@ impl Query<'_> {
         } else {
             cost.min(mp)
         };
+        if price > limit {
+            return None;
+        }
+        let exhaust = lock && !cross.active.moving_members().any(|m| m.projects_attack);
         let next = cross.arrive::<SOLO>(self, a.turn + u32::from(!now), mp, cost, lock, exhaust);
         // A blocked first-turn goal ends the order. Later occupied
         // intermediates still participate in queue tie breaking.

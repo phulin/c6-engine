@@ -86,15 +86,14 @@ impl Queue {
     }
 }
 
+const BASE: u32 = 2 * 256;
+const PRICE_SCALE: u32 = 1000;
+
 pub(super) fn edge_score(q: &Query<'_>, mode: &Projection<'_>, at: Arrival, cost: Mp) -> u32 {
     let p = at.plot;
     let known = mode.revealed.contains(p.index());
     let tile = q.nav.tile(p);
-    let mut extras = if known || mode.policy.exploring() {
-        2
-    } else {
-        3
-    };
+    let mut extras = u32::from(!known && !mode.policy.exploring());
     if at.remaining.is_zero() {
         extras += 4;
         if known {
@@ -129,7 +128,9 @@ pub(super) fn edge_score(q: &Query<'_>, mode: &Projection<'_>, at: Arrival, cost
     if known && tile.water() && mode.prefer_land {
         extras += 1000;
     }
-    cost.q8().saturating_mul(1000).saturating_add(extras * 256)
+    cost.q8()
+        .saturating_mul(PRICE_SCALE)
+        .saturating_add(BASE + extras * 256)
 }
 
 fn add(cost: u32, extra: u32) -> u32 {
@@ -254,7 +255,8 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                 }
             }
         }
-        let cheapest = add(node.known, floor.q8() * 1000 + 2 * 256);
+        let base = node.known + BASE;
+        let cheapest = base + floor.q8() * PRICE_SCALE;
         // PathNodeExtraChildrenCount enumerates the live portal
         // links even beyond the frontier (Windows 56, 1430863).
         let exits = q.nav.map.exits(p);
@@ -275,10 +277,19 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
             }
             let slot = &mut s.heads[to.index() * 2];
             // Still check blocked goals and record every legal approach for planning.
-            let dominated =
-                !PROBE && slot.0 == s.generation && queue.nodes[slot.1 as usize].known <= cheapest;
-            if dominated && !planning && q.goal != Some(to) {
-                continue;
+            let mut limit = Mp::MAX;
+            let mut dominated = false;
+            if !PROBE && slot.0 == s.generation {
+                let prior = queue.nodes[slot.1 as usize].known;
+                dominated = prior <= cheapest;
+                if !planning && q.goal != Some(to) {
+                    if dominated {
+                        continue;
+                    }
+                    // Only a strict improvement can replace this arrival.
+                    // The remaining penalties in edge_score are nonnegative.
+                    limit = Mp::from_q8((prior - base - 1) / PRICE_SCALE);
+                }
             }
             let known = mode.revealed.contains(to.index());
             // AddReachablePosition checks placement even at the frontier.
@@ -381,7 +392,7 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                 }
             }
             let Some((mut at, mut cost)) =
-                q.ordered_step::<SOLO>(mode, departure, node.parent == NONE, to, edge)
+                q.ordered_step::<SOLO>(mode, departure, node.parent == NONE, to, edge, limit)
             else {
                 continue;
             };
@@ -440,7 +451,7 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                 && Some(to) != q.goal
             {
                 let mut partial = child;
-                partial.known = add(known, at.remaining.q8().saturating_mul(1000));
+                partial.known = add(known, at.remaining.q8().saturating_mul(PRICE_SCALE));
                 partial.at.remaining = Mp::ZERO;
                 queue.push(partial);
             }
