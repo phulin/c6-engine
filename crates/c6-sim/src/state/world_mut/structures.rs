@@ -653,6 +653,10 @@ impl WorldMut<'_> {
         let Some(d) = self.state.districts.remove(id) else {
             return;
         };
+        self.state
+            .board
+            .inland_districts
+            .retain(|&(_, p)| p != d.plot);
         self.forget_district_grants(id);
         self.remove_reactors(|r| r.plot == d.plot);
         for site in &mut self.state.board.wonder_sites {
@@ -879,6 +883,10 @@ impl WorldMut<'_> {
 
     pub fn take_wonder_site(&mut self, plot: PlotId) -> Option<crate::state::WonderSite> {
         let site = self.clear_wonder_marker(plot)?;
+        self.state
+            .board
+            .inland_districts
+            .retain(|&(_, p)| p != plot);
         if let Some(c) = self.state.cities.get_mut(site.city) {
             c.wonder_districts.retain(|&(_, p)| p != plot);
             let owner = self.state.players.get_mut(c.owner).unwrap();
@@ -996,6 +1004,10 @@ impl WorldMut<'_> {
         };
         self.state.board.clear_wonder_damage(kind);
         self.state.wonders_built[kind.index()] = WonderStatus::Destroyed;
+        self.state
+            .board
+            .inland_districts
+            .retain(|&(_, p)| p != plot);
         self.state.board.wonder[plot.index()] = WonderKind::NONE;
         let venue = crate::state::works::Venue::Wonder(kind);
         city.venues.retain(|&v| v != venue);

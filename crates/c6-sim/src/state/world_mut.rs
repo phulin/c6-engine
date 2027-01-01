@@ -1120,6 +1120,16 @@ impl<'a> WorldMut<'a> {
     }
 
     fn city_state_bonuses(&mut self, id: PlayerId, minor: Option<PlayerId>) {
+        if !self.state.board.inland_districts.is_empty()
+            && !self
+                .state
+                .has_city_state_bonus(id, c6_rules::CityState::NanMadol)
+        {
+            self.state
+                .board
+                .inland_districts
+                .retain(|&(owner, _)| owner != id);
+        }
         self.runtime.changes.supply.insert(id.index());
         self.empire_tables(id);
         if minor.is_none_or(|m| {

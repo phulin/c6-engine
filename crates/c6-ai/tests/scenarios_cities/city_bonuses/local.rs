@@ -86,6 +86,15 @@ fn nan_madol_counts_the_center_and_each_operating_coastal_district_once() {
         w.remove_envoys(B, C, 1);
         w.set_district_pillaged(port, true);
         assert_eq!(culture(w), base + 200);
+
+        // A new coastline does not refresh an existing Nan Madol grant.
+        w.set_lowland(plot(1), c6_sim::state::climate::Lowland::OneMeter);
+        w.submerge_lowland(plot(1));
+        w.set_terrain(plot(1), Terrain::Coast, false);
+        assert_eq!(culture(w), base + 200);
+        w.add_envoys(B, C, 1);
+        w.remove_envoys(B, C, 1);
+        assert_eq!(culture(w), base + 400);
     });
 }
 

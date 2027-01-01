@@ -107,6 +107,11 @@ impl Evaluation<'_> {
                         })
                 })
             }
+            ReceivesCityStateBonus(c6_rules::CityState::NanMadol)
+                if plot.is_some_and(|p| state.board().inland_districts.contains(&(owner, p))) =>
+            {
+                false
+            }
             ReceivesCityStateBonus(kind) => match self.prior_city_state_bonus {
                 Some((minor, enabled)) if minor == *kind => enabled,
                 _ => state.has_city_state_bonus(owner, *kind),

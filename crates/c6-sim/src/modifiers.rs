@@ -94,7 +94,7 @@ impl Evaluation<'_> {
 }
 mod production;
 
-fn on_or_adjacent_to_coast(state: &GameState, plot: PlotId) -> bool {
+pub(crate) fn on_or_adjacent_to_coast(state: &GameState, plot: PlotId) -> bool {
     let b = state.board();
     let coast = |p| b.terrain(p) == c6_rules::Terrain::Coast;
     coast(plot)

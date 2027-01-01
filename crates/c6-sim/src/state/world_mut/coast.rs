@@ -1,6 +1,6 @@
 use super::{PlotId, WorldMut};
 use crate::state::climate::Lowland;
-use c6_core::RouteTier;
+use c6_core::{EntityId, RouteTier};
 
 impl WorldMut<'_> {
     pub fn clear_cliff(&mut self, a: PlotId, dir: c6_core::Direction) {
@@ -40,6 +40,26 @@ impl WorldMut<'_> {
         if b.lowland(plot).is_none() {
             return;
         }
+        // Nan Madol tests each district when its modifier attaches.
+        // Submerging adjacent land does not repeat that test (Windows 52, T394).
+        for p in b
+            .geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+        {
+            let b = self.state.board();
+            if b.has_structure(p)
+                && let Some(owner) = b.owner(p)
+                && self
+                    .state
+                    .has_city_state_bonus(owner, c6_rules::CityState::NanMadol)
+                && !crate::modifiers::on_or_adjacent_to_coast(self.state, p)
+            {
+                self.state.board.inland_districts.push((owner, p));
+            }
+        }
+        let b = &mut self.state.board;
         b.flooded.remove(plot.index());
         // The terrain requirement belongs to each building's existing
         // plot effect. A later Lighthouse can still benefit from this tile.
