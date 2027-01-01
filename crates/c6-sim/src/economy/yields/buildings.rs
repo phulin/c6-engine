@@ -130,14 +130,14 @@ pub(super) fn intrinsic(s: &GameState, city: &crate::state::City, b: &BuildingDe
 // percentages. The normal city modifier pass already credits these once.
 fn base(s: &GameState, ctx: &Evaluation, b: &BuildingDef, powered: bool) -> Yields {
     let mut base = ctx.city().map_or(b.yields, |city| intrinsic(s, city, b));
-    for m in &b.modifiers {
+    for (i, m) in b.modifiers.iter().enumerate() {
         if m.channel == YieldFlat
             && m.target == City
             && let ModifierOp::AddYields(v) = m.op
             && if m.predicate == Predicate::CityPowered {
                 powered
             } else {
-                ctx.matches(&m.predicate)
+                ctx.condition(c6_rules::ModifierSource::Building(b.kind), i)
             }
         {
             base += v;

@@ -1,7 +1,7 @@
-//! Compile the recurring stock effects. An entity stores only the amounts
-//! and row boundaries that its target can receive.
-use c6_rules::{Channel, CompiledModifier, ModifierOp, Predicate, TargetKind};
-use std::{env, fmt::Write, fs, path::PathBuf};
+//! Emit Rust from the complete catalog. Only source updates and itemized
+//! queries use declaration keys. Ordinary reads use target-local bit masks.
+use c6_rules::{Channel, CompiledModifier, ModifierOp, ModifierSource, Predicate, TargetKind};
+use std::{collections::HashMap, env, fmt::Write, fs, path::PathBuf};
 
 #[path = "src/modifiers/channels.rs"]
 mod channels;
@@ -14,8 +14,8 @@ struct Layout {
     scalars: Vec<Channel>,
     yields: Vec<Channel>,
     rows: Vec<Channel>,
+    bits: usize,
 }
-
 fn slot(list: &mut Vec<Channel>, channel: Channel) -> usize {
     if let Some(i) = list.iter().position(|&c| c == channel) {
         return i;
@@ -32,15 +32,101 @@ fn slots(list: &[Channel]) -> [u8; Channel::COUNT] {
     result
 }
 
+fn source(s: ModifierSource) -> String {
+    use ModifierSource::*;
+    let name = match s {
+        Global => "Global".into(),
+        Leader(k) => format!("Leader(c6_rules::Leader::{k:?})"),
+        Civilization(k) => format!("Civilization(c6_rules::Civilization::{k:?})"),
+        Policy(k) => format!("Policy(c6_core::PolicyKind::{k:?})"),
+        Belief(k, b) => format!("Belief(c6_core::BeliefId::{k:?},c6_rules::BeliefKind::{b:?})"),
+        Government(k) => format!("Government(c6_core::GovernmentKind::{k:?})"),
+        Building(k) => format!("Building(c6_core::BuildingKind::{k:?})"),
+        EmpireBuilding(k) => format!("EmpireBuilding(c6_core::BuildingKind::{k:?})"),
+        District(k) => format!("District(c6_core::DistrictKind::{k:?})"),
+        Wonder(k) => format!("Wonder(c6_core::WonderKind::{k:?})"),
+        Promotion(k) => format!("Promotion(c6_core::PromotionKind::{k:?})"),
+        Unit(k) => format!("Unit(c6_core::UnitKind::{k:?})"),
+    };
+    format!("ModifierSource::{name}")
+}
+
+fn key(m: &CompiledModifier) -> String {
+    format!("({}, {})", source(m.source), m.ordinal)
+}
+fn requirements(m: &CompiledModifier) -> String {
+    let d = &m.def;
+    let mut check = conditions::condition(&d.predicate);
+    if let ModifierSource::Building(k) = m.source {
+        let plot = match d.target {
+            TargetKind::Plot => Some("self.plot.filter(|&p|self.state.board().is_submerged(p))"),
+            TargetKind::City if d.predicate == Predicate::OnOrAdjacentToCoast => {
+                Some("self.city.map(|c|c.plot)")
+            }
+            _ => None,
+        };
+        if let Some(p) = plot {
+            check = format!(
+                "{p}.is_none_or(|p|!self.state.board().excluded_coast_bonuses.contains(&(p,c6_core::BuildingKind::{k:?}))) && {check}"
+            );
+        }
+        if d.channel == Channel::CityPower
+            && d.predicate
+                == Predicate::EstablishedPromotion(c6_rules::GovernorPromotion::RenewableEnergy)
+        {
+            check = format!(
+                "self.city.is_none_or(|c|!c.pending_renewables.contains(&crate::state::governors::RenewableSource::Building(c6_core::BuildingKind::{k:?}))) && {check}"
+            );
+        }
+    }
+    if matches!(d.channel, Channel::Amenities | Channel::GrowthPercent)
+        && let Some((_, minor)) = district_bonus(m)
+    {
+        check = format!(
+            "(if self.retains_bonus(c6_rules::CityState::{minor:?}) {{self.receives_city_state_bonus(c6_rules::CityState::{minor:?})}} else {{{check}}})"
+        );
+    }
+    if let Predicate::SpecialtyDistricts(n) = d.predicate {
+        check = format!(
+            "(self.retains_specialty({}, {n}) || {check})",
+            source(m.source)
+        );
+    }
+    if d.channel == Channel::BuildingYieldPercent
+        && let ModifierSource::Policy(card) = m.source
+    {
+        check = check.replace(
+            "self.adjacency_at_least(",
+            &format!("self.for_card(c6_core::PolicyKind::{card:?}).adjacency_at_least("),
+        );
+    }
+    check
+}
+
 fn main() {
-    println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-changed=src/modifiers/channels.rs");
-    println!("cargo:rerun-if-changed=build/conditions.rs");
-    let mut checks = conditions::Conditions::default();
-    checks.index("true".into());
-    let rules = c6_rules::stock_rules();
-    let mut rows: Vec<_> = rules.modifiers.entries().iter().collect();
-    rows.sort_unstable_by_key(|m| m.program);
+    for f in ["build.rs", "src/modifiers/channels.rs", "build"] {
+        println!("cargo:rerun-if-changed={f}");
+    }
+    let rules = c6_rules::Content {
+        monopolies: true,
+        ..c6_rules::Content::INSTALLED
+    }
+    .compiled();
+    let mut seen = HashMap::new();
+    let rows: Vec<_> = rules
+        .modifiers
+        .entries()
+        .iter()
+        .filter(|m| {
+            // Leaders can share the same civilization ability.
+            if let Some(def) = seen.insert((m.source, m.ordinal), &m.def) {
+                assert_eq!(def, &m.def);
+                false
+            } else {
+                true
+            }
+        })
+        .collect();
     let mut layouts: [Layout; TargetKind::COUNT] = std::array::from_fn(|_| Layout::default());
     // Training and formation changes also write directly to these slots.
     use Channel::*;
@@ -57,9 +143,15 @@ fn main() {
         .push(CombatStrength);
     let mut population_tiers = std::collections::BTreeSet::new();
     let mut file = String::new();
-    writeln!(file, "static PROGRAMS: [Program; {}] = [", rows.len()).unwrap();
-    for (i, m) in rows.into_iter().enumerate() {
-        assert_eq!(i, m.program as usize);
+    let mut raw = String::new();
+    let mut special = String::new();
+    let mut install = String::new();
+    let mut loyalty = String::new();
+    let mut flags = String::new();
+    let mut flag_bits = 0;
+    let mut dynamic = Vec::new();
+    for &m in &rows {
+        let key = key(m);
         let d = &m.def;
         let t = &mut layouts[d.target as usize];
         let ch = d.channel;
@@ -73,41 +165,85 @@ fn main() {
             }
         }
         let live = live_row(m);
-        let op = match d.op {
-            ModifierOp::Grant(_) => "Write::Trigger".to_string(),
-            ModifierOp::SetFlag(f) => format!("Write::Flag(RuleFlag::{f:?})"),
-            _ if ch == ExperiencePercent => {
-                assert_eq!(d.target, TargetKind::Unit);
-                "Write::Experience".to_string()
+        let condition = conditions::condition(&d.predicate);
+        let require = requirements(m);
+        if condition != "true" {
+            writeln!(raw, "{key} => {condition},").unwrap();
+        }
+        if condition != require {
+            writeln!(special, "{key} => {require},").unwrap();
+        }
+        if matches!(d.op, ModifierOp::Grant(_)) {
+            continue;
+        }
+        let mut gate = conditions::gate(m);
+        if gate != "true" && d.target == TargetKind::City {
+            gate = format!("(self.city.is_none() || ({gate}))");
+        }
+        if !live && require != "true" {
+            gate = if gate == "true" {
+                require.clone()
+            } else {
+                format!("{gate} && ({require})")
+            };
+        }
+        let action = match d.op {
+            ModifierOp::SetFlag(f) if live => {
+                let bit = flag_bits;
+                flag_bits += 1;
+                writeln!(flags,"if flag==RuleFlag::{f:?} && t.ability_bits.contains({bit}) && ({require}) {{return true;}}").unwrap();
+                format!(
+                    "if add {{t.ability_bits.insert({bit});}}else{{t.ability_bits.remove({bit});}}"
+                )
             }
-            _ if live => format!("Write::Row({})", slot(&mut t.rows, ch)),
-            ModifierOp::Add(n) if ch == StockpileCapacity => {
-                format!("Write::Capacity({}, {n})", slot(&mut t.scalars, ch))
+            ModifierOp::SetFlag(f) => format!("t.adjust_flag(RuleFlag::{f:?},add);"),
+            _ if ch == ExperiencePercent => format!("t.experience({},add);", amount(m).unwrap()),
+            _ if !live && amount(m).is_some() => {
+                let i = slot(&mut t.scalars, ch);
+                if let (Predicate::CityLoyalty { min, max }, ModifierOp::AddPercent(n)) =
+                    (&d.predicate, &d.op)
+                {
+                    writeln!(loyalty, "change({i},{min}..={max},{n});").unwrap();
+                }
+                format!("t.adjust({i},{},add);", amount(m).unwrap())
             }
-            ModifierOp::Add(n) | ModifierOp::AddPercent(n) => {
-                format!("Write::Amount({}, {n})", slot(&mut t.scalars, ch))
+            ModifierOp::AddYields(y) if !live => {
+                format!("t.income({},{y:?},add);", slot(&mut t.yields, ch))
             }
-            ModifierOp::HandicapScale { .. } => {
-                format!("Write::Handicap({})", slot(&mut t.scalars, ch))
+            ModifierOp::HandicapYields { origin, step } if !live => format!(
+                "t.income({}, self.handicap_yields({},{step:?}),add);",
+                slot(&mut t.yields, ch),
+                origin as i32
+            ),
+            _ => {
+                let i = slot(&mut t.rows, ch);
+                let bit = t.bits;
+                t.bits += 1;
+                dynamic.push((m, bit));
+                format!("t.change_row({i},{bit},m,add);")
             }
-            ModifierOp::AddYields(_) | ModifierOp::HandicapYields { .. } => {
-                format!("Write::Income({})", slot(&mut t.yields, ch))
-            }
-            _ => format!("Write::Row({})", slot(&mut t.rows, ch)),
         };
-        let gate = checks.index(conditions::gate(m));
-        let test = checks.index(conditions::condition(&d.predicate));
         writeln!(
-            file,
-            "Program {{ live: {live}, write: {op}, gate: {gate}, test: {test} }},"
+            install,
+            "{key} => {{if let Some(add)=t.membership(m,add,|| {gate}) {{ {action} }} }},"
         )
         .unwrap();
     }
-    writeln!(file, "];\nstatic LAYOUTS: [Layout; TargetKind::COUNT] = [").unwrap();
+    assert!(flag_bits <= 64);
+    writeln!(file,"
+ #[allow(unused_parens)] impl Evaluation<'_> {{
+ pub fn condition(&self,source:ModifierSource,ordinal:usize)->bool{{ match (source,ordinal){{ {raw} _=>true }} }}
+ pub(super) fn requirements(&self,m:&CompiledModifier)->bool{{match (m.source,m.ordinal){{ {special} _=>self.compiled_condition(m) }} }}
+ fn install(&self,t:&mut Table,m:&'static CompiledModifier,add:bool){{match (m.source,m.ordinal){{ {install} _=>unreachable!() }} }}
+ pub(super) fn live_flag(&self,t:&Table,flag:RuleFlag)->bool{{ {flags} false }}
+ }}
+ fn loyalty_bands(mut change:impl FnMut(usize,std::ops::RangeInclusive<i16>,i32)){{ {loyalty} }}
+ ").unwrap();
+    writeln!(file, "static LAYOUTS: [Layout; TargetKind::COUNT] = [").unwrap();
     for t in &layouts {
         assert!(t.rows.len() <= u64::BITS as usize);
-        writeln!(file,"Layout {{ scalar: {:?}, income: {:?}, rows: {:?}, amounts: {}, yields: {}, boundaries: {} }},",
-            slots(&t.scalars), slots(&t.yields), slots(&t.rows),t.scalars.len(),t.yields.len(),t.rows.len()+1).unwrap();
+        writeln!(file,"Layout {{ scalar: {:?}, income: {:?}, rows: {:?}, amounts: {}, yields: {}, bits: {} }},",
+            slots(&t.scalars), slots(&t.yields), slots(&t.rows),t.scalars.len(),t.yields.len(),t.bits).unwrap();
     }
     writeln!(file, "];").unwrap();
     // Rationalism and its counterparts only affect the district contribution
@@ -121,7 +257,6 @@ fn main() {
         writeln!(file, "if (old >= {n}) != (new >= {n}) {{ return true; }}").unwrap();
     }
     writeln!(file, "false }}").unwrap();
-    checks.emit(&mut file);
     fs::write(
         PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("effects.rs"),
         file,
@@ -183,4 +318,17 @@ fn live_row(m: &CompiledModifier) -> bool {
         || channel == Channel::BuildingYieldPercent
         || (m.def.target == TargetKind::City && itemized(channel))
         || district_bonus(m).is_some()
+}
+
+fn amount(m: &CompiledModifier) -> Option<String> {
+    Some(match m.def.op {
+        ModifierOp::Add(n) if m.def.channel == Channel::StockpileCapacity => {
+            format!("self.state.game_speed().adjust({n})")
+        }
+        ModifierOp::Add(n) | ModifierOp::AddPercent(n) => n.to_string(),
+        ModifierOp::HandicapScale { base, origin, step } => {
+            format!("self.handicap({base},{},{step})", origin as i32)
+        }
+        _ => return None,
+    })
 }

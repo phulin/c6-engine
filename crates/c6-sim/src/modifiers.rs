@@ -4,6 +4,7 @@
 mod channels;
 pub(crate) use channels::district_bonus;
 mod conversions;
+#[cfg(test)]
 mod plots;
 mod resources;
 use crate::state::{GameState, PlayerKind};
@@ -81,10 +82,7 @@ impl Evaluation<'_> {
     pub fn has_flag(&self, flag: c6_rules::RuleFlag) -> bool {
         if let Some(table) = self.abilities() {
             return table.flags[flag as usize] != 0
-                || table
-                    .flag_checks
-                    .iter()
-                    .any(|&(f, m)| f == flag && self.requirements(m));
+                || (!table.ability_bits.is_empty() && self.live_flag(table, flag));
         }
         self.state
             .rules()

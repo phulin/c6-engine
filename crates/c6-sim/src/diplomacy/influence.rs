@@ -269,7 +269,7 @@ pub(crate) fn retract_lost(
 // Each +15% or +20% adjustment and its separately floored negative
 // leave one negative Q8 tick on every affected city when patronage ends.
 fn retract_rates(w: &mut WorldMut<'_>, owner: PlayerId, kind: CityState) {
-    use c6_rules::{Channel, Predicate};
+    use c6_rules::Channel;
     for id in w.state().players().get(owner).unwrap().cities.clone() {
         match kind {
             CityState::Brussels => {
@@ -281,7 +281,7 @@ fn retract_rates(w: &mut WorldMut<'_>, owner: PlayerId, kind: CityState) {
             CityState::Mitla => {
                 let s = w.state();
                 let ctx = crate::modifiers::Evaluation::for_city(s, id);
-                if ctx.matches(&Predicate::HasDistrict(c6_core::DistrictKind::Campus))
+                if ctx.has_district(c6_core::DistrictKind::Campus)
                     || s.players()
                         .get(owner)
                         .unwrap()

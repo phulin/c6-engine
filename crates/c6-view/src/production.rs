@@ -721,7 +721,7 @@ impl<'a> PlayerView<'a> {
             if m.target != c6_rules::TargetKind::Plot || m.channel != c6_rules::Channel::YieldFlat {
                 return None;
             }
-            Some(&m.predicate)
+            Some((kind, index))
         } else {
             None
         };
@@ -737,7 +737,9 @@ impl<'a> PlayerView<'a> {
                         return false;
                     }
                     ctx.plot = Some(p);
-                    predicate.is_none_or(|test| ctx.matches(test))
+                    predicate.is_none_or(|(kind, index)| {
+                        ctx.condition(c6_rules::ModifierSource::Building(kind), index)
+                    })
                 })
                 .count() as i32,
         )

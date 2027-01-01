@@ -207,7 +207,11 @@ pub(crate) fn change_existing(
         {
             super::envoys::retract_wonder(w, owner, host);
         }
-        progression::government::retract_city_modifiers(w, owner, &d.modifiers);
+        progression::government::retract_city_modifiers(
+            w,
+            owner,
+            c6_rules::ModifierSource::Wonder(kind),
+        );
     }
     if let Some(class) = d.extra_person_charge {
         progression::great_people::adjust_charges(w, owner, class, gained);

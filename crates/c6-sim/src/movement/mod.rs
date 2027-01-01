@@ -76,7 +76,7 @@ pub(crate) fn initial_movement(
                         | Predicate::RecentTerritorialWar
                         | Predicate::RecentSurpriseWar
                 )
-                && ctx.matches(&m.def.predicate)
+                && ctx.compiled_condition(m)
             {
                 Some(n)
             } else {

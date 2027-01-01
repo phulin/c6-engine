@@ -36,9 +36,8 @@ pub(in crate::economy) fn allocation_base(
             .unwrap()
             .retained_district_bonuses()
             .contains(&(city.id, Muscat))
-            || Evaluation::for_city(state, city.id).matches(&c6_rules::Predicate::HasDistrict(
-                c6_core::DistrictKind::CommercialHub,
-            )))
+            || Evaluation::for_city(state, city.id)
+                .has_district(c6_core::DistrictKind::CommercialHub))
     {
         return base + i32::from(old) - i32::from(current);
     }

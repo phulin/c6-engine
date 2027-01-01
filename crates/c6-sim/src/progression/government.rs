@@ -3,7 +3,7 @@ use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::state::{Anarchy, GameState, GovernmentReview, Player, PolicyPlacement};
 use c6_core::{GovernmentKind, PlayerId, PolicyKind};
-use c6_rules::{CompiledRules, PolicySlotKind as Slot};
+use c6_rules::{CompiledRules, ModifierSource, PolicySlotKind as Slot};
 mod positions;
 pub(crate) use positions::{Loadout, prepare};
 pub use positions::{placements, validate_policies};
@@ -53,8 +53,8 @@ pub(crate) fn retract_policy_modifiers(w: &mut WorldMut<'_>, actor: PlayerId, ca
     {
         return;
     }
-    projects::retract(w, actor, &r.policy(card).modifiers);
-    for row in &r.policy(card).modifiers {
+    projects::retract(w, actor, ModifierSource::Policy(card));
+    for (index, row) in r.policy(card).modifiers.iter().enumerate() {
         let ModifierOp::AddPercent(percent) = row.op else {
             continue;
         };
@@ -69,7 +69,7 @@ pub(crate) fn retract_policy_modifiers(w: &mut WorldMut<'_>, actor: PlayerId, ca
         for unit in &r.units {
             let mut ctx = crate::modifiers::Evaluation::for_player(w.state(), actor);
             ctx.target = Some(unit.kind);
-            if ctx.matches(&row.predicate) {
+            if ctx.condition(ModifierSource::Policy(card), index) {
                 w.record_unit_production_rounding(actor, unit.kind, delta);
             }
         }
@@ -253,7 +253,7 @@ pub(crate) fn adopt(w: &mut WorldMut<'_>, actor: PlayerId, gov: GovernmentKind) 
     let previous = assignments(s, p);
     let former = p.government;
     if former.is_some() {
-        projects::retract(w, actor, &r.government(former).modifiers);
+        projects::retract(w, actor, ModifierSource::Government(former));
     }
     // ClearPolicies uses the original order. Only the later restoration
     // follows the cost-sorted list.

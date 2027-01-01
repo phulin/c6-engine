@@ -36,10 +36,10 @@ pub(crate) fn expire_dedications(w: &mut WorldMut<'_>, actor: PlayerId) {
         let Predicate::All(conditions) = &row.predicate else {
             continue;
         };
-        let [age @ Predicate::GoldenDedication(_), effect] = conditions.as_slice() else {
+        let [Predicate::GoldenDedication(age), effect] = conditions.as_slice() else {
             continue;
         };
-        if !Evaluation::for_player(w.state(), actor).matches(age) {
+        if !Evaluation::for_player(w.state(), actor).golden_dedication(*age) {
             continue;
         }
         let ticks = remainder(row);
@@ -61,11 +61,17 @@ pub(crate) fn expire_dedications(w: &mut WorldMut<'_>, actor: PlayerId) {
 
 // A modifier changes every matching entry, even in cities that cannot
 // start any of those projects yet. Weapon-only bonuses are exact in Q8.
-pub(crate) fn retract(w: &mut WorldMut<'_>, actor: PlayerId, rows: &[ModifierDef]) {
+pub(crate) fn retract(w: &mut WorldMut<'_>, actor: PlayerId, source: ModifierSource) {
     let r = w.rules();
 
     use c6_rules::Predicate;
-    for row in rows {
+    let defs = match source {
+        ModifierSource::Policy(k) => &r.policy(k).modifiers,
+        ModifierSource::Government(k) => &r.government(k).modifiers,
+        ModifierSource::Wonder(k) => &r.wonder(k).modifiers,
+        _ => unreachable!(),
+    };
+    for (index, row) in defs.iter().enumerate() {
         let ticks = remainder(row);
         if ticks == 0 {
             continue;
@@ -109,7 +115,7 @@ pub(crate) fn retract(w: &mut WorldMut<'_>, actor: PlayerId, rows: &[ModifierDef
         let count = w.state().players().get(actor).unwrap().cities.len();
         for i in 0..count {
             let id = w.state().players().get(actor).unwrap().cities[i];
-            if Evaluation::for_city(w.state(), id).matches(&row.predicate) {
+            if Evaluation::for_city(w.state(), id).condition(source, index) {
                 w.adjust_production_rounding(id, row.channel, ticks);
             }
         }

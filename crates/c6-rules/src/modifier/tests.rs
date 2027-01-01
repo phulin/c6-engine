@@ -103,27 +103,36 @@ fn alliance_sight_never_aliases_the_next_leaders_first_bucket() {
 }
 
 #[test]
-fn modifier_programs_are_stable_across_pack_selection() {
-    let mut catalog = crate::stock_rules()
-        .modifiers
-        .entries()
-        .iter()
-        .collect::<Vec<_>>();
-    catalog.sort_unstable_by_key(|m| m.program);
-    for mask in 0..32 {
+fn source_ordinals_are_stable_across_pack_selection() {
+    let catalog = crate::Content {
+        monopolies: true,
+        ..crate::Content::INSTALLED
+    }
+    .compiled()
+    .modifiers
+    .entries()
+    .iter()
+    .map(|m| ((m.source, m.ordinal), &m.def))
+    .collect::<std::collections::HashMap<_, _>>();
+    for mask in 0..64 {
         let rules = crate::Content {
             ethiopia: mask & 1 != 0,
             maya_gran_colombia: mask & 2 != 0,
             vietnam_kublai_khan: mask & 4 != 0,
             teddy_personas: mask & 8 != 0,
             leader_pass: mask & 16 != 0,
+            monopolies: mask & 32 != 0,
             ..crate::Content::NO_EXTRA_PACKS
         }
         .compiled();
         for m in rules.modifiers.entries() {
-            let original = catalog[m.program as usize];
-            assert_eq!(original.source, m.source);
-            assert_eq!(original.def, m.def);
+            assert_eq!(
+                catalog[&(m.source, m.ordinal)],
+                &m.def,
+                "{:?} {}",
+                m.source,
+                m.ordinal
+            );
         }
     }
 }

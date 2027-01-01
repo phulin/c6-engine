@@ -1,40 +1,4 @@
 use super::*;
-pub(super) fn location(eval: Evaluation<'_>, pred: &Predicate) -> bool {
-    let state = eval.state;
-    match pred {
-        Predicate::CityCapitalDistance(min, max) => eval.city.is_some_and(|city| {
-            state
-                .players()
-                .get(city.owner)
-                .and_then(|p| state.cities().get(p.capital))
-                .is_some_and(|c| {
-                    (*min..=*max).contains(&state.board().geometry().distance(city.plot, c.plot))
-                })
-        }),
-        Predicate::CityTerrainCount(t, amount) => eval.city.is_some_and(|c| {
-            // XP2 starts the count at one, then visits the center and three
-            // rings. Other cities' tiles qualify when they have the same owner.
-            let b = state.board();
-            let needed = usize::from(amount.saturating_sub(1));
-            b.geometry()
-                .neighborhood(c.plot, 3)
-                .filter(|&p| b.owner(p) == Some(c.owner) && b.terrain(p) == *t)
-                .take(needed)
-                .count()
-                == needed
-        }),
-        // PlotNearCapital evaluates the ability holder, even when firing at a distant plot.
-        Predicate::UnitNearCapital(range) => eval.unit.is_some_and(|u| {
-            state
-                .players()
-                .get(u.owner)
-                .and_then(|p| state.cities().get(p.capital))
-                .is_some_and(|c| state.board().geometry().distance(u.plot, c.plot) <= *range)
-        }),
-        _ => unreachable!(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -75,17 +75,17 @@ impl Effects {
                 _ if row.def.target == TargetKind::Combat => true,
                 _ => continue,
             };
-            let live = PROGRAMS[row.program as usize].live;
+
             for &uid in &player.units {
                 let ctx = Evaluation::for_unit(state, uid);
-                let enable = ctx.attached(row) && (live || ctx.requirements(row));
+                let enable = ctx.attached(row);
                 let effects = self.unit(uid).unwrap();
                 let table = if combat {
                     &effects.combat
                 } else {
                     &effects.unit
                 };
-                if table.installed.contains(row.edit_slot) != enable {
+                if enable || table.installed.contains(row.edit_slot) {
                     let u = self.unit_mut(uid);
                     let table = if combat { &mut u.combat } else { &mut u.unit };
                     table.change(&ctx, row, enable);
@@ -150,29 +150,16 @@ impl Effects {
 
     // Only the percentage channels use the global loyalty bands. The
     // Monument's flat culture also depends on its operating status.
-    pub(crate) fn change_loyalty(
-        &mut self,
-        rules: &c6_rules::CompiledRules,
-        city: CityId,
-        old: i16,
-        new: i16,
-    ) {
+    pub(crate) fn change_loyalty(&mut self, city: CityId, old: i16, new: i16) {
         let Some(slot) = self.cities[city.index()].as_mut() else {
             return;
         };
-        for channel in [Channel::YieldPercent, Channel::LoyaltyGrowthPercent] {
-            for row in rules.modifiers.slice(TargetKind::City, channel) {
-                if let (Predicate::CityLoyalty { min, max }, ModifierOp::AddPercent(amount)) =
-                    (&row.def.predicate, &row.def.op)
-                {
-                    let band = *min..=*max;
-                    let delta = i32::from(band.contains(&new)) - i32::from(band.contains(&old));
-                    if delta != 0 {
-                        *Arc::make_mut(slot)[0].scalar_mut(channel) += amount * delta;
-                    }
-                }
+        loyalty_bands(|i, band, amount| {
+            let delta = i32::from(band.contains(&new)) - i32::from(band.contains(&old));
+            if delta != 0 {
+                Arc::make_mut(slot)[0].scalars[i] += amount * delta;
             }
-        }
+        });
     }
 
     pub(crate) fn refresh_unit(&mut self, s: &GameState, id: UnitId) {
@@ -323,7 +310,8 @@ pub(super) struct Table {
     // Independent grants can supply the same ability.
     pub flags: [u8; RuleFlag::COUNT],
     pub experience_q8: i32,
-    pub flag_checks: Vec<(RuleFlag, &'static CompiledModifier)>,
+    pub ability_bits: c6_core::BitMask64,
+    active: c6_core::BitSet,
     // Offsets into the installed rows by channel. Each row comes from
     // the fixed catalog, which fits in u16 even before filtering.
     // Only channels with contextual rows need to touch the offset array.
@@ -338,26 +326,7 @@ struct Layout {
     rows: [u8; Channel::COUNT],
     amounts: usize,
     yields: usize,
-    boundaries: usize,
-}
-
-#[derive(Clone, Copy)]
-enum Write {
-    Amount(usize, i32),
-    Capacity(usize, i32),
-    Handicap(usize),
-    Experience,
-    Income(usize),
-    Row(usize),
-    Flag(RuleFlag),
-    Trigger,
-}
-
-struct Program {
-    gate: u16,
-    test: u16,
-    live: bool,
-    write: Write,
+    bits: usize,
 }
 
 include!(concat!(env!("OUT_DIR"), "/effects.rs"));
@@ -377,9 +346,10 @@ impl Table {
             yields: vec![Yields::ZERO; layout.yields].into(),
             flags: [0; RuleFlag::COUNT],
             experience_q8: 0,
-            flag_checks: Vec::new(),
+            ability_bits: Default::default(),
+            active: c6_core::BitSet::new(layout.bits),
             occupied: 0,
-            offsets: vec![0; layout.boundaries].into(),
+            offsets: vec![0; Channel::COUNT + 1].into(),
             conditional: Vec::new(),
         };
         let leader = ctx.player.and_then(|p| p.leader);
@@ -410,82 +380,52 @@ impl Table {
     }
 
     fn change(&mut self, ctx: &Evaluation, m: &'static CompiledModifier, add: bool) {
-        let channel = m.def.channel;
-        let program = &PROGRAMS[m.program as usize];
-        let live = program.live;
-        let tracked = m.edit_slot != usize::MAX && !self.installed.is_empty();
-        let eligible = || {
-            (program.gate == 0
-                || m.def.target == TargetKind::City && ctx.city.is_none()
-                || ctx.test(program.gate, m))
-                && (live || ctx.requirements(m))
-        };
-        let add = if tracked {
-            let enable = add && eligible();
-            if enable {
-                if !self.installed.insert(m.edit_slot) {
-                    return;
-                }
-            } else if !self.installed.remove(m.edit_slot) {
-                return;
-            }
-            enable
+        ctx.install(self, m, add)
+    }
+    #[inline]
+    fn membership(
+        &mut self,
+        m: &CompiledModifier,
+        add: bool,
+        eligible: impl FnOnce() -> bool,
+    ) -> Option<bool> {
+        if m.edit_slot == usize::MAX || self.installed.is_empty() {
+            return eligible().then_some(add);
+        }
+        if add && eligible() {
+            self.installed.insert(m.edit_slot).then_some(true)
         } else {
-            if !eligible() {
-                return;
-            }
-            add
+            self.installed.remove(m.edit_slot).then_some(false)
+        }
+    }
+    fn adjust(&mut self, i: usize, n: i32, add: bool) {
+        let total = &mut self.scalars[i];
+        *total = if add {
+            total.saturating_add(n)
+        } else {
+            total.saturating_sub(n)
         };
-        let adjust = |total: &mut i32, n| {
-            *total = if add {
-                total.saturating_add(n)
-            } else {
-                total.saturating_sub(n)
-            };
-        };
-        match program.write {
-            Write::Amount(i, n) => adjust(&mut self.scalars[i], n),
-            Write::Capacity(i, n) => adjust(&mut self.scalars[i], ctx.state.game_speed().adjust(n)),
-            Write::Handicap(i) => adjust(
-                &mut self.scalars[i],
-                ctx.scalar_rows(channel, 0, std::iter::once(m), |_, _| {}),
-            ),
-            Write::Experience => {
-                let amount = ctx.scalar_rows(channel, 0, std::iter::once(m), |_, _| {});
-                if add {
-                    self.change_experience(0, amount);
-                } else {
-                    self.change_experience(amount, 0);
-                }
-            }
-            Write::Income(i) => {
-                let y = match m.def.op {
-                    ModifierOp::AddYields(y) => y,
-                    _ => ctx.sum_entries(std::iter::once(m), channel, None),
-                };
-                if add {
-                    self.yields[i] += y;
-                } else {
-                    self.yields[i] -= y;
-                }
-            }
-            Write::Flag(f) if live => {
-                if add {
-                    self.flag_checks.push((f, m));
-                } else {
-                    self.flag_checks.retain(|&(_, row)| !std::ptr::eq(m, row));
-                }
-            }
-            Write::Flag(f) => {
-                let count = &mut self.flags[f as usize];
-                if add {
-                    *count += 1;
-                } else {
-                    *count -= 1;
-                }
-            }
-            Write::Row(i) => self.change_row(i, m, add),
-            Write::Trigger => unreachable!(),
+    }
+    fn income(&mut self, i: usize, y: Yields, add: bool) {
+        if add {
+            self.yields[i] += y;
+        } else {
+            self.yields[i] -= y;
+        }
+    }
+    fn experience(&mut self, n: i32, add: bool) {
+        if add {
+            self.change_experience(0, n)
+        } else {
+            self.change_experience(n, 0)
+        }
+    }
+    fn adjust_flag(&mut self, f: RuleFlag, add: bool) {
+        let count = &mut self.flags[f as usize];
+        if add {
+            *count += 1;
+        } else {
+            *count -= 1;
         }
     }
 
@@ -514,7 +454,12 @@ impl Table {
         i != u8::MAX && self.occupied & (1u64 << i) != 0
     }
 
-    fn change_row(&mut self, index: usize, m: &'static CompiledModifier, add: bool) {
+    fn change_row(&mut self, index: usize, bit: usize, m: &'static CompiledModifier, add: bool) {
+        if add {
+            self.active.insert(bit);
+        } else {
+            self.active.remove(bit);
+        }
         let start = usize::from(self.offsets[index]);
         let end = usize::from(self.offsets[index + 1]);
         if add {
@@ -572,12 +517,40 @@ impl Table {
 }
 
 impl<'a> Evaluation<'a> {
-    #[inline]
-    pub(super) fn compiled_condition(&self, m: &CompiledModifier) -> bool {
-        let test = PROGRAMS[m.program as usize].test;
-        test == 0 || self.test(test, m)
+    pub(crate) fn compiled_condition(&self, m: &CompiledModifier) -> bool {
+        self.condition(m.source, m.ordinal)
     }
 
+    fn retains_bonus(&self, minor: c6_rules::CityState) -> bool {
+        self.city
+            .zip(self.player)
+            .is_some_and(|(c, p)| p.retained_district_bonuses().contains(&(c.id, minor)))
+    }
+    fn retains_specialty(&self, source: ModifierSource, n: u8) -> bool {
+        self.city
+            .zip(self.player)
+            .is_some_and(|(c, p)| p.retained_specialty_requirement(c.id, source, n))
+    }
+    fn for_card(&self, card: c6_core::PolicyKind) -> Self {
+        let adjacency = self
+            .city
+            .zip(self.player)
+            .and_then(|(c, p)| p.policy_adjacency(c.id, card))
+            .unwrap_or(self.adjacency);
+        Self { adjacency, ..*self }
+    }
+    fn handicap(&self, base: i32, origin: i32, step: i32) -> i32 {
+        self.player
+            .and_then(|p| p.difficulty())
+            .map_or(0, |d| base + step * (d as i32 - origin))
+    }
+    fn handicap_yields(&self, origin: i32, step: Yields) -> Yields {
+        self.player
+            .and_then(|p| p.difficulty())
+            .map_or(Yields::ZERO, |d| {
+                step.scale_percent((d as i32 - origin - 1) * 100)
+            })
+    }
     // A proposed unit changes requirements, never the city's attachments.
     pub(super) fn city_table(&self) -> Option<&'a Table> {
         Self {

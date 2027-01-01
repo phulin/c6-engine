@@ -126,11 +126,18 @@ pub(super) fn install(r: &mut Ruleset) {
         ]
         .into_iter()
         .chain(
-            industry
-                .products
-                .iter()
-                .filter(|(_, k, _)| industry.effects[k.index()] == Some(effect))
-                .map(|&(_, _, p)| (Predicate::CityProduct(p), 1, p == Product::Coffee)),
+            // Keep declaration positions independent of the Honey pack.
+            // Only enabled products can be created by an industry project.
+            Product::ALL
+                .into_iter()
+                .filter(|&p| {
+                    if p == Product::Honey {
+                        effect == Growth
+                    } else {
+                        industry.effects[p.resource().index()] == Some(effect)
+                    }
+                })
+                .map(|p| (Predicate::CityProduct(p), 1, p == Product::Coffee)),
         );
         for (has, m, coffee) in sources {
             match effect {

@@ -211,61 +211,6 @@ impl<'a> Evaluation<'a> {
     pub(crate) fn active(&self, m: &CompiledModifier) -> bool {
         self.attached(m) && self.requirements(m)
     }
-    pub(super) fn requirements(&self, m: &CompiledModifier) -> bool {
-        if let ModifierSource::Building(kind) = m.source
-            && let Some(plot) = match m.def.target {
-                TargetKind::Plot => self.plot.filter(|&p| self.state.board().is_submerged(p)),
-                TargetKind::City if m.def.predicate == Predicate::OnOrAdjacentToCoast => {
-                    self.city.map(|c| c.plot)
-                }
-                _ => None,
-            }
-            && self
-                .state
-                .board()
-                .excluded_coast_bonuses
-                .contains(&(plot, kind))
-        {
-            return false;
-        }
-        if m.def.channel == Channel::CityPower
-            && m.def.predicate
-                == Predicate::EstablishedPromotion(c6_rules::GovernorPromotion::RenewableEnergy)
-            && let ModifierSource::Building(k) = m.source
-            && self.city.is_some_and(|c| {
-                c.pending_renewables
-                    .contains(&crate::state::governors::RenewableSource::Building(k))
-            })
-        {
-            return false;
-        }
-        if matches!(m.def.channel, Channel::Amenities | Channel::GrowthPercent)
-            && let Some(city) = self.city.map(|c| c.id)
-            && let Some((_, minor)) = district_bonus(m)
-            && self
-                .player
-                .is_some_and(|p| p.retained_district_bonuses().contains(&(city, minor)))
-        {
-            return self.matches(&Predicate::ReceivesCityStateBonus(minor));
-        }
-        if let Predicate::SpecialtyDistricts(n) = m.def.predicate
-            && let Some(city) = self.city.map(|c| c.id)
-            && self
-                .player
-                .is_some_and(|p| p.retained_specialty_requirement(city, m.source, n))
-        {
-            return true;
-        }
-        if m.def.channel == Channel::BuildingYieldPercent
-            && let ModifierSource::Policy(card) = m.source
-            && let Some(city) = self.city.map(|c| c.id)
-            && let Some(adjacency) = self.player.and_then(|p| p.policy_adjacency(city, card))
-        {
-            return Self { adjacency, ..*self }.compiled_condition(m);
-        }
-        self.compiled_condition(m)
-    }
-
     pub(crate) fn catalog(
         self,
         target: TargetKind,
@@ -518,15 +463,6 @@ mod tests {
                 Evaluation::for_city(s, city),
                 Evaluation::for_unit(s, uid),
             ] {
-                for m in rules.modifiers.entries() {
-                    assert_eq!(
-                        ctx.compiled_condition(m),
-                        ctx.matches(&m.def.predicate),
-                        "step {step}, {:?} {:?}",
-                        m.source,
-                        m.def.predicate
-                    );
-                }
                 if ctx.city.is_some() {
                     let mut order = ctx;
                     order.target = Some(nth(&all.units, step).kind);
