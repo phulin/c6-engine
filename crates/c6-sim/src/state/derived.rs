@@ -223,6 +223,16 @@ impl GameState {
         self.derived_mut().effects = effects;
     }
 
+    pub(super) fn unit_effects_changed(
+        &mut self,
+        id: PlayerId,
+        edit: c6_rules::modifier::CityChange,
+    ) {
+        let mut effects = std::mem::take(&mut self.derived_mut().effects);
+        effects.change_units(self, id, edit);
+        self.derived_mut().effects = effects;
+    }
+
     pub(super) fn unit_tables(&mut self, id: UnitId) {
         let mut effects = std::mem::take(&mut self.derived_mut().effects);
         effects.refresh_unit(self, id);

@@ -36,6 +36,7 @@ impl WorldMut<'_> {
         self.empire_income(owner);
         self.state.player_trade(owner);
         if bonus == c6_rules::great_people::actions::Legacy::OceanNavigation {
+            self.include_movement_classes(owner);
             self.refresh_sight(owner);
         }
     }

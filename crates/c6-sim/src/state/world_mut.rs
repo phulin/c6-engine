@@ -1499,7 +1499,11 @@ impl Changes {
 impl WorldMut<'_> {
     fn empire_effects_changed(&mut self, id: PlayerId, edit: c6_rules::modifier::CityChange) {
         self.state.player_tables(id);
-        self.refresh_unit_effects(id);
+        self.state.unit_effects_changed(id, edit);
+        if edit == c6_rules::modifier::CityChange::Religion {
+            // Missionary Zeal changes terrain entry costs.
+            self.include_movement_classes(id);
+        }
         let cities = self.state.players.get(id).unwrap().cities.clone();
         self.state.city_effects_changed(&cities, edit);
     }
@@ -1526,6 +1530,10 @@ impl WorldMut<'_> {
 
     fn refresh_unit_effects(&mut self, id: PlayerId) {
         self.state.refresh_unit_tables(id);
+        self.include_movement_classes(id);
+    }
+
+    fn include_movement_classes(&mut self, id: PlayerId) {
         if let Some(player) = self.state.players().get(id) {
             for i in 0..player.units.len() {
                 let unit = self.state.players().get(id).unwrap().units[i];

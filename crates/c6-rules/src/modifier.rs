@@ -542,8 +542,8 @@ pub struct ModifierDef {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CompiledModifier {
-    /// Membership bit for rows that can change on an existing city.
-    pub city_slot: usize,
+    /// Membership bit for rows that can change on an existing city or unit.
+    pub edit_slot: usize,
     pub source: ModifierSource,
     pub def: ModifierDef,
 }
@@ -604,7 +604,7 @@ impl ModifierDef {
     }
 }
 
-/// Only city and city-owned plot tables use these source lists. An edit
+/// City, plot and unit tables share these source lists. An edit
 /// also revisits prerequisites on other sources, such as a policy requiring
 /// a University or its civilization's replacement.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -683,8 +683,8 @@ pub struct CompiledModifiers {
     offsets: Vec<u32>,
     policies: Vec<Vec<usize>>,
     governments: Vec<Vec<usize>>,
-    city_rows: std::collections::HashMap<CityChange, Vec<usize>>,
-    pub city_slots: usize,
+    changed_rows: std::collections::HashMap<CityChange, Vec<usize>>,
+    pub edit_slots: usize,
 }
 
 impl CompiledModifiers {
@@ -715,7 +715,7 @@ impl CompiledModifiers {
             for def in list {
                 let idx = Self::index(def);
                 buckets[idx].push(CompiledModifier {
-                    city_slot: usize::MAX,
+                    edit_slot: usize::MAX,
                     source,
                     def: def.clone(),
                 });
@@ -761,7 +761,7 @@ impl CompiledModifiers {
                 for def in effects {
                     let idx = (leader.leader as usize + 1) * Self::STRIDE + Self::index(def);
                     buckets[idx].push(CompiledModifier {
-                        city_slot: usize::MAX,
+                        edit_slot: usize::MAX,
                         source,
                         def: def.clone(),
                     });
@@ -775,7 +775,7 @@ impl CompiledModifiers {
                 pr.modifiers
                     .iter()
                     .map(|def| CompiledModifier {
-                        city_slot: usize::MAX,
+                        edit_slot: usize::MAX,
                         source: ModifierSource::Promotion(pr.kind),
                         def: def.clone(),
                     })
@@ -797,8 +797,8 @@ impl CompiledModifiers {
         }
         let mut policies = vec![Vec::new(); rules.policies.len()];
         let mut governments = vec![Vec::new(); rules.governments.len()];
-        let mut city_rows = std::collections::HashMap::<CityChange, Vec<usize>>::new();
-        let mut city_slots = 0;
+        let mut changed_rows = std::collections::HashMap::<CityChange, Vec<usize>>::new();
+        let mut edit_slots = 0;
         for (i, m) in entries.iter_mut().enumerate() {
             // One-shot grants are looked up by trigger, never installed in a table.
             if matches!(m.def.op, ModifierOp::Grant(_)) {
@@ -809,9 +809,7 @@ impl CompiledModifiers {
                 ModifierSource::Government(k) => governments[k.index()].push(i),
                 _ => {}
             }
-            if !matches!(m.def.target, TargetKind::City | TargetKind::Plot)
-                && !matches!(m.def.op, ModifierOp::SetFlag(_))
-            {
+            if m.def.target == TargetKind::Player && !matches!(m.def.op, ModifierOp::SetFlag(_)) {
                 continue;
             }
             use ModifierSource::*;
@@ -819,16 +817,19 @@ impl CompiledModifiers {
                 continue;
             }
             let mut add = |edit| {
-                let rows = city_rows.entry(edit).or_default();
+                let rows = changed_rows.entry(edit).or_default();
                 if rows.last() != Some(&i) {
                     rows.push(i);
                 }
-                if m.city_slot == usize::MAX {
-                    m.city_slot = city_slots;
-                    city_slots += 1;
+                if m.edit_slot == usize::MAX {
+                    m.edit_slot = edit_slots;
+                    edit_slots += 1;
                 }
             };
             match m.source {
+                Building(k) if m.def.target == TargetKind::Player => {
+                    add(CityChange::EmpireBuilding(k))
+                }
                 Building(k) => add(CityChange::Building(k)),
                 District(k) => add(CityChange::District(k)),
                 EmpireBuilding(k) => add(CityChange::EmpireBuilding(k)),
@@ -843,8 +844,8 @@ impl CompiledModifiers {
             offsets,
             policies,
             governments,
-            city_slots,
-            city_rows,
+            edit_slots,
+            changed_rows,
         })
     }
 
@@ -853,7 +854,7 @@ impl CompiledModifiers {
         &self.entries[self.offsets[index] as usize..self.offsets[index + 1] as usize]
     }
 
-    pub fn city_rows(
+    pub fn changed_rows(
         &self,
         edit: CityChange,
         leader: Option<crate::Leader>,
@@ -861,7 +862,7 @@ impl CompiledModifiers {
         let shared = self.offsets[Self::STRIDE] as usize;
         let base = leader.map_or(0, |id| (id as usize + 1) * Self::STRIDE);
         let local = self.offsets[base] as usize..self.offsets[base + Self::STRIDE] as usize;
-        self.city_rows
+        self.changed_rows
             .get(&edit)
             .into_iter()
             .flatten()

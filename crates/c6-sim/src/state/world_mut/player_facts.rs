@@ -50,7 +50,8 @@ impl WorldMut<'_> {
             self.state.touch_player(id);
         }
         if row.unit_modifiers {
-            self.refresh_unit_effects(id);
+            self.state.unit_effects_changed(id, CityChange::Research);
+            self.include_movement_classes(id);
         }
         if row.city_modifiers
             || row.plot_modifiers

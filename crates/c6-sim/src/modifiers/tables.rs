@@ -42,6 +42,39 @@ impl Effects {
         }
     }
 
+    pub(crate) fn change_units(
+        &mut self,
+        state: &GameState,
+        id: PlayerId,
+        edit: c6_rules::modifier::CityChange,
+    ) {
+        let player = state.players().get(id).unwrap();
+        for row in state.rules().modifiers.changed_rows(edit, player.leader) {
+            let combat = match row.def.op {
+                ModifierOp::SetFlag(_) => false,
+                _ if row.def.target == TargetKind::Unit => false,
+                _ if row.def.target == TargetKind::Combat => true,
+                _ => continue,
+            };
+            let live = Table::live_row(row);
+            for &uid in &player.units {
+                let ctx = Evaluation::for_unit(state, uid);
+                let enable = ctx.attached(row) && (live || ctx.requirements(row));
+                let effects = self.unit(uid).unwrap();
+                let table = if combat {
+                    &effects.combat
+                } else {
+                    &effects.unit
+                };
+                if table.installed.contains(row.edit_slot) != enable {
+                    let u = self.unit_mut(uid);
+                    let table = if combat { &mut u.combat } else { &mut u.unit };
+                    table.change(&ctx, row, enable);
+                }
+            }
+        }
+    }
+
     fn city_plots<'a>(s: &'a GameState, c: &crate::state::City) -> Evaluation<'a> {
         let mut ctx = Evaluation::for_player(s, c.owner);
         // Founding inside existing borders installs the new city's tables
@@ -79,13 +112,18 @@ impl Effects {
         for m in s
             .rules()
             .modifiers
-            .city_rows(edit, city.player.unwrap().leader)
+            .changed_rows(edit, city.player.unwrap().leader)
         {
+            if matches!(m.def.target, TargetKind::Unit | TargetKind::Combat)
+                && !matches!(m.def.op, ModifierOp::SetFlag(_))
+            {
+                continue;
+            }
             let tile =
                 m.def.target == TargetKind::Plot && !matches!(m.def.op, ModifierOp::SetFlag(_));
             let ctx = if tile { &plot } else { &city };
             let attached = ctx.attached(m);
-            if attached || pair[tile as usize].installed.contains(m.city_slot) {
+            if attached || pair[tile as usize].installed.contains(m.edit_slot) {
                 Arc::make_mut(pair)[tile as usize].change(ctx, m, attached);
             }
         }
@@ -257,7 +295,7 @@ impl UnitEffects {
 
 #[derive(Clone)]
 pub(super) struct Table {
-    // City changes arrive after the write. Retain the previous membership
+    // Source changes arrive after the write. Retain the previous membership
     // so a lost prerequisite removes exactly the previously applied row.
     installed: c6_core::BitSet,
     pub scalars: Box<[i32; Channel::COUNT]>,
@@ -338,13 +376,11 @@ impl Table {
     fn build(ctx: Evaluation, target: TargetKind) -> Self {
         let rules = ctx.state.rules();
         let mut t = Self {
-            installed: c6_core::BitSet::new(
-                if matches!(target, TargetKind::City | TargetKind::Plot) {
-                    rules.modifiers.city_slots
-                } else {
-                    0
-                },
-            ),
+            installed: c6_core::BitSet::new(if target != TargetKind::Player {
+                rules.modifiers.edit_slots
+            } else {
+                0
+            }),
             scalars: Box::new([0; Channel::COUNT]),
             yields: Vec::new(),
             flags: [0; RuleFlag::COUNT],
@@ -420,39 +456,33 @@ impl Table {
         true
     }
 
-    fn change(&mut self, ctx: &Evaluation, m: &'static CompiledModifier, add: bool) {
+    fn live_row(m: &CompiledModifier) -> bool {
         let channel = m.def.channel;
-        if channel == Channel::ExperiencePercent {
-            if ctx.requirements(m) {
-                let amount = ctx.scalar_rows(channel, 0, std::iter::once(m), |_, _| {});
-                if add {
-                    self.change_experience(0, amount);
-                } else {
-                    self.change_experience(amount, 0);
-                }
-            }
-            return;
-        }
         // A retained specialty requirement overrides the count until
         // the policy is detached. Nested count checks use current districts.
         let loyalty_band = matches!(
             channel,
             Channel::YieldPercent | Channel::LoyaltyGrowthPercent
         ) && matches!(m.def.predicate, Predicate::CityLoyalty { .. });
-        let live = matches!(m.def.predicate, Predicate::SpecialtyDistricts(_))
+        matches!(m.def.predicate, Predicate::SpecialtyDistricts(_))
             || (!loyalty_band && !settled(&m.def.predicate))
             || channel == Channel::BuildingYieldPercent
             || (m.def.target == TargetKind::City && itemized(channel))
-            || district_bonus(m).is_some();
-        let tracked = m.city_slot != usize::MAX && !self.installed.is_empty();
+            || district_bonus(m).is_some()
+    }
+
+    fn change(&mut self, ctx: &Evaluation, m: &'static CompiledModifier, add: bool) {
+        let channel = m.def.channel;
+        let live = Self::live_row(m);
+        let tracked = m.edit_slot != usize::MAX && !self.installed.is_empty();
         let eligible = || Self::eligible(ctx, m) && (live || ctx.requirements(m));
         let add = if tracked {
             let enable = add && eligible();
             if enable {
-                if !self.installed.insert(m.city_slot) {
+                if !self.installed.insert(m.edit_slot) {
                     return;
                 }
-            } else if !self.installed.remove(m.city_slot) {
+            } else if !self.installed.remove(m.edit_slot) {
                 return;
             }
             enable
@@ -462,7 +492,14 @@ impl Table {
             }
             add
         };
-        if let ModifierOp::SetFlag(f) = m.def.op {
+        if channel == Channel::ExperiencePercent {
+            let amount = ctx.scalar_rows(channel, 0, std::iter::once(m), |_, _| {});
+            if add {
+                self.change_experience(0, amount);
+            } else {
+                self.change_experience(amount, 0);
+            }
+        } else if let ModifierOp::SetFlag(f) = m.def.op {
             if live {
                 if add {
                     self.flag_checks.push((f, m));

@@ -448,6 +448,39 @@ mod tests {
     }
 
     #[test]
+    fn changing_empire_effects_keeps_training_and_reverses_dedication_grants() {
+        use c6_core::{TechKind, UnitKind};
+        use c6_rules::{Age, Dedication};
+        let mut s = crate::Simulator::new_stock(Default::default())
+            .unwrap()
+            .snapshot();
+        let owner = PlayerId::new(0);
+        let id = s.players().get(owner).unwrap().units[1];
+        let mut runtime = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut runtime);
+        w.replace_unit_kind(id, UnitKind::Galley);
+        w.set_unit_sea_movement(id, 2);
+        let moves = |s: &GameState| {
+            Evaluation::for_unit(s, id).sum_i32(TargetKind::Unit, Channel::MovementAllowance)
+        };
+        let before = moves(w.state());
+        w.grant_tech(owner, TechKind::Mathematics);
+        w.set_age(owner, Age::Golden);
+        w.set_dedication(owner, Dedication::HicSuntDracones);
+        assert_eq!(moves(w.state()), before + 3);
+        w.clear_dedications(owner);
+        assert_eq!(moves(w.state()), before + 1);
+        w.replace_unit_kind(id, UnitKind::Fighter);
+        w.set_unit_experience_percent(id, 17);
+        let xp = |s: &GameState| Evaluation::for_unit(s, id).experience_q8();
+        let before = xp(w.state());
+        w.set_dedication(owner, Dedication::SkyAndStars);
+        assert_eq!(xp(w.state()), before + 256);
+        w.set_age(owner, Age::Normal);
+        assert_eq!(xp(w.state()), before);
+    }
+
+    #[test]
     fn cached_totals_match_catalog_after_edits() {
         let rules = c6_rules::stock_rules();
         let mut state = crate::Simulator::new_stock(Default::default())
