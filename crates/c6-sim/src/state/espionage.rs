@@ -41,6 +41,8 @@ pub struct Spy {
     pub damage: i16,
     /// FinishMoves blocks promotion and travel until this unit's next activation.
     pub moves_spent: bool,
+    /// A queued TravelNewCity whose Start never set an end destination.
+    pub pending_travel: bool,
     /// Off-map travel follows a location and expected owner across city replacement.
     pub return_plot: Option<c6_core::PlotId>,
     pub citizen: Option<crate::state::intelligence::CitizenId>,

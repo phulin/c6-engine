@@ -404,13 +404,13 @@ fn scandal_strips_the_largest_rival_delegations_and_changes_suzerainty() {
     use PlayerKind::{CityState, Major};
     let minor = PlayerId::new(3);
     let (mut sim, city) = scenario(&[Major, Major, Major, CityState], |w| {
-        found(w, A, 2);
+        let home = found(w, A, 2);
         found(w, B, 8);
         found(w, C, 14);
         let city = found(w, minor, 20);
         w.set_met(A, minor);
         w.set_plot_discovered(A, plot(20), true);
-        w.recruit_spy(A, Default::default());
+        economy::complete_item(w, home, ProductionItem::Unit(UnitKind::Spy));
         w.add_envoys(A, minor, 4);
         w.add_envoys(B, minor, 5);
         w.add_envoys(C, minor, 4);

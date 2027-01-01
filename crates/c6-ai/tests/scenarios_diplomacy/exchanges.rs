@@ -159,6 +159,55 @@ fn two_full_palaces_exchange_works_but_a_competing_offer_fails_atomically() {
     reject(&mut reload(&sim, C, 1), C, accept(A));
 }
 
+// Windows 54, 1134173. Travel requested immediately after the exchange
+// remains at the front without starting. TurnStartCheck uses the unset
+// destination and finishes movement without sending the spy on a journey.
+#[test]
+fn redeemed_spy_without_movement_keeps_an_unstarted_travel_order() {
+    use c6_sim::espionage::Order;
+    let (mut sim, destination) = setup(|w, _, _, c| {
+        w.set_computer_difficulty(A, Some(c6_rules::Difficulty::Prince));
+        captive(w, A, B);
+        c
+    });
+    sim = reload(&sim, B, 1);
+    sim.execute(
+        B,
+        propose(
+            A,
+            Payment {
+                captives: vec![0],
+                ..Default::default()
+            },
+        ),
+    )
+    .unwrap();
+    sim = reload(&sim, A, 1);
+    sim.execute(A, accept(B)).unwrap();
+    let agent = |sim: &Simulator| sim.state().players().get(A).unwrap().espionage.spies[0].unwrap();
+    let travel = || {
+        Command::Espionage(Order::Dispatch {
+            spy: 0,
+            city: destination,
+        })
+    };
+    assert!(agent(&sim).moves_spent);
+    sim.execute(A, travel()).unwrap();
+    assert!(agent(&sim).pending_travel);
+    assert!(agent(&sim).station.unwrap().assignment.is_none());
+    let mut next = advance_spies(sim.snapshot(), 2);
+    assert!(agent(&next).moves_spent);
+    assert!(!agent(&next).pending_travel);
+    assert!(agent(&next).station.is_none());
+    next.execute(A, travel()).unwrap();
+    let mut later = advance_spies(next.snapshot(), 3);
+    assert!(!agent(&later).moves_spent);
+    assert!(agent(&later).pending_travel);
+    later.execute(A, travel()).unwrap();
+    assert!(!agent(&later).pending_travel);
+    reject(&mut later, A, travel());
+}
+
 #[test]
 fn mixed_venue_uses_compatible_slots_and_art_lock_does_not_block_deals() {
     let (mut sim, (b, building, items)) = setup(|w, a, b, _| {

@@ -125,6 +125,7 @@ impl Run {
 
     pub(super) fn spy_return(&mut self, call: Call, a: &Value) -> Result<()> {
         let after = &a["after"];
+        let spy = self.agent(call.owner, call.slot);
         if let Some(handler) = call.operation {
             let starts = a["starts"].as_array().ok_or("missing spy starts")?;
             if let Some(before) = call.rejected {
@@ -133,14 +134,19 @@ impl Run {
                 }
                 return Ok(());
             }
-            if starts.len() != 1 || after["front"] != handler || after["queue"] != 1 {
+            let started =
+                spy.is_some_and(|agent| agent.station.is_some_and(|s| s.assignment.is_some()));
+            let queued = started || spy.is_some_and(|agent| agent.pending_travel);
+            if starts.len() != usize::from(started)
+                || after["front"] != if queued { i64::from(handler) } else { -1 }
+                || after["queue"] != usize::from(queued)
+            {
                 return Err(format!(
                     "expected spy operation {handler}, got {after} with starts {starts:?}"
                 )
                 .into());
             }
         }
-        let spy = self.agent(call.owner, call.slot);
         if after.is_null() {
             self.spies.remove(&(call.owner, call.native));
             return if spy.is_none() {

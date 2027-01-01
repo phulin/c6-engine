@@ -455,7 +455,9 @@ impl WorldMut<'_> {
     ) {
         if let Some(mut spy) = self.spy(owner, index) {
             if let Some(station) = &mut spy.station {
-                self.state.diplomacy.recheck_visibility(owner, station.owner);
+                self.state
+                    .diplomacy
+                    .recheck_visibility(owner, station.owner);
                 station.assignment = assignment;
             }
 
@@ -471,6 +473,12 @@ impl WorldMut<'_> {
         {
             spy.damage = if spy.on_map() { damage } else { 0 };
         }
+    }
+    pub(crate) fn set_pending_spy_travel(&mut self, owner: PlayerId, index: usize, pending: bool) {
+        self.state.players.get_mut(owner).unwrap().espionage.spies[index]
+            .as_mut()
+            .unwrap()
+            .pending_travel = pending;
     }
     pub fn set_spy_moves_spent(&mut self, owner: PlayerId, index: usize, moves_spent: bool) {
         if let Some(Some(spy)) = self

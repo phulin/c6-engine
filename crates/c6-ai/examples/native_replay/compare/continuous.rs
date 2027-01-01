@@ -291,8 +291,14 @@ impl Run {
                         continue;
                     }
                 }
-                self.bind_spy(u)?;
-                off_map += usize::from(u["x"] == -9999);
+                let slot = self.bind_spy(u)?;
+                // A live spy with no location still occupies a roster slot.
+                off_map += usize::from(
+                    !self
+                        .agent(seat(number(u, "owner")?), slot)
+                        .unwrap()
+                        .on_map(),
+                );
             } else {
                 let id = self.sample(u, u["unit_key"].as_str().ok_or("unit key")?)?;
                 if !roster.insert(id) {

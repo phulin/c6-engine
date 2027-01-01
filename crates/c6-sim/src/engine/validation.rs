@@ -93,6 +93,28 @@ impl Dispatch<'_> {
                 .unwrap()
                 .submit_operation(actor, id, kind, command);
         }
+        // Like MoveTo, a travel request can occupy the front without
+        // starting. CanStart still reports false to validation and the UI.
+        if !self.checking()
+            && let Command::Espionage(crate::espionage::Order::Dispatch { spy, .. }) = command
+            && let Some(Some(agent)) = s
+                .players()
+                .get(actor)
+                .unwrap()
+                .espionage
+                .spies
+                .get(usize::from(*spy))
+            && agent.on_map()
+            && agent.escape.is_none()
+            && agent.station.is_none_or(|s| s.assignment.is_none())
+            && (agent.moves_spent || agent.pending_travel)
+        {
+            let pending = agent.moves_spent;
+            self.world()
+                .unwrap()
+                .set_pending_spy_travel(actor, usize::from(*spy), pending);
+            return Ok(false);
+        }
         self.domain().map(|()| true)
     }
 

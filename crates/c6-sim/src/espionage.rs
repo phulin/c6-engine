@@ -155,6 +155,9 @@ pub fn validate(state: &GameState, actor: PlayerId, order: Order) -> Result<(), 
     }
     // XP1 SpyTravelNewCity and Promote check CanMove. Local missions
     // check the current operation but do not require movement.
+    if matches!(order, Order::Dispatch { .. }) && spy.station.is_none() {
+        return Err("spy has no location");
+    }
     if spy.moves_spent && !matches!(order, Order::Operate { .. }) {
         return Err("spy has no moves remaining");
     }
@@ -350,13 +353,18 @@ fn return_captive(world: &mut WorldMut<'_>, owner: PlayerId, index: usize) {
     let player = world.state().players().get(owner).unwrap();
     let capital = player.capital;
     let returning = player.espionage.spies[index].unwrap();
+    let active_ai =
+        world.state().active_player() == owner && player.computer_difficulty().is_some();
     restore_promotions(world, owner, returning);
     world.post_spy(
         owner,
         index,
         Some(Spy {
             captured_by: None,
-            moves_spent: false,
+            // Control::Manager::OnUnitCreated processes the returning unit
+            // only during its controller's active turn.
+            moves_spent: active_ai,
+            pending_travel: false,
             choices: Default::default(),
             station: Some(Station {
                 city: capital,
@@ -672,6 +680,17 @@ pub(crate) fn check_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: 
     // RestoreMovement precedes TurnStartCheck even for continuing orders.
     let restored = spy.moves_spent;
     spy.moves_spent = false;
+    // SpyTravelNewCity::TurnStartCheck runs even if Start never ran.
+    // With a valid origin the default end turn has elapsed and Placement
+    // sets the default (-9999, -9999) destination, then spends movement.
+    // Without an origin the pending operation stays on the live unit.
+    if spy.pending_travel && spy.station.is_some() {
+        spy.station = None;
+        spy.pending_travel = false;
+        spy.moves_spent = true;
+        world.post_spy(actor, index, Some(spy));
+        return;
+    }
     let Some((mut s, job)) = spy.station.and_then(|s| Some((s, s.assignment?))) else {
         if restored {
             world.set_spy_moves_spent(actor, index, false);
