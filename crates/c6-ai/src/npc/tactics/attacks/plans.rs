@@ -351,7 +351,7 @@ impl Plans {
                 if source
                     .attacks
                     .iter()
-                    .any(|a| a.target == target && a.origin == c.origin)
+                    .any(|a| a.target == target && a.origin == c.position.plot)
                 {
                     return;
                 }
@@ -364,12 +364,15 @@ impl Plans {
                     return;
                 };
                 source.potential_kill |= damage > i32::from(c.hp);
+                if c.position.blocked {
+                    return;
+                }
                 source.attacks.push(Prediction {
                     target,
                     target_plot: c.plot,
-                    origin: c.origin,
+                    origin: c.position.plot,
                     mode: c.mode,
-                    turn: c.turn,
+                    turn: c.position.turn,
                     damage,
                     kills: damage >= i32::from(c.hp),
                     tracked_hp: Some(c.hp),

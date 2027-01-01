@@ -346,8 +346,7 @@ pub struct Pursuit {
     pub unit: UnitId,
     pub plot: PlotId,
     pub hp: i16,
-    pub origin: PlotId,
-    pub turn: u32,
+    pub position: PlannedPosition,
     pub strike: combat::CombatForecast,
     pub reply: combat::CombatForecast,
 }
@@ -417,8 +416,7 @@ impl SpatialQueries<'_> {
                     unit: enemy.id,
                     plot: p,
                     hp: enemy.hp,
-                    origin,
-                    turn: pos.turn,
+                    position: *pos,
                     strike: attack,
                     reply,
                 });
