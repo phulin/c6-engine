@@ -48,6 +48,15 @@ def influence(data, seats):
     return dict(zip(seats, maps, strict=True))
 
 
+def danger(file, data, seats, risks):
+    maps = influence(data, seats)
+    for owner, phase in risks.items():
+        got = dict(phase["risk"])
+        for plot, expected in enumerate(struct.unpack_from("<3404H", data, maps[owner])):
+            if expected != got.get(plot, 0):
+                yield file, "danger", (phase["turn"], owner, plot), expected, got.get(plot, 0)
+
+
 def compare(run, trace):
     names, types, _, _ = catalog(run)
     with (run / "game.jsonl").open() as src:
@@ -73,13 +82,20 @@ def compare(run, trace):
             expected = shores[owner, uid]
             if expected != got:
                 yield file, "ignore_shores", (owner, uid), expected, got
-        maps = influence(data, seats)
-        for owner, phase in risks.items():
-            got = dict(phase["risk"])
-            for plot, expected in enumerate(struct.unpack_from("<3404H", data, maps[owner])):
-                if expected != got.get(plot, 0):
-                    yield file, "danger", (phase["turn"], owner, plot), expected, got.get(plot, 0)
+        yield from danger(file, data, seats, risks)
         risks.clear()
+
+    # A failed order has no following simulated frame. Its activation map
+    # is already available, and the native run continued to the next save.
+    if risks:
+        last_event = max(r["event"] for r in risks.values())
+        with (run / "boundaries.jsonl").open() as frames:
+            for line in frames:
+                frame = json.loads(line)
+                if frame.get("event_index", -1) > last_event:
+                    file = frame["file"]
+                    yield from danger(file, read_save(run / file), seats, risks)
+                    break
 
 
 if __name__ == "__main__":

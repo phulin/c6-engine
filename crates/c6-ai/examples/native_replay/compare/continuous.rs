@@ -1900,19 +1900,20 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
             terminal = a["terminal"] == true;
             frame_count += 1;
         }
+        let result = run.step(&a);
         if let Some(out) = trace.as_mut()
             && a["kind"] == "phase"
-            && a["name"] == "deactivate"
+            && a["name"] == "activate"
+            && result.is_ok()
             && let Some(map) = run.sim.state().initial_danger()
         {
             let risk: Vec<_> = map.iter().enumerate().filter(|(_, v)| **v != 0).collect();
             writeln!(
                 out,
                 "{}",
-                json!({"turn":a["turn"],"owner":a["owner"],"risk":risk})
+                json!({"turn":a["turn"],"event":a["event_index"],"owner":a["owner"],"risk":risk})
             )?;
         }
-        let result = run.step(&a);
         if let Err(e) = run.controller.check().and(result).and_then(|()| {
             if a["kind"] == "frame" {
                 let f = checkpoint(&a)?;
