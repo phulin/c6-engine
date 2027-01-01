@@ -3,7 +3,7 @@
 use crate::WorldMut;
 use crate::modifiers::Evaluation;
 use crate::state::{GameState, PlayerKind};
-use c6_core::{CityId, EntityId, PlayerId, PlotId};
+use c6_core::{BitMask128, CityId, EntityId, PlayerId, PlotId};
 use c6_core::{
     Precise,
     fixed::{CENT, TICK},
@@ -17,8 +17,7 @@ const MINOR_START: i32 = 5;
 pub(crate) struct Candidate {
     plot: PlotId,
     order: (i8, i8),
-    distance: i32,
-    yields: [i32; 2],
+    cost: [i32; 2],
 }
 
 // The draw indexes axial columns, then rows. A narrow wrapped board can
@@ -54,19 +53,18 @@ pub(crate) fn update(s: &GameState, city: CityId, plot: PlotId, frontier: &mut V
     if g.wrap_x() {
         dx = min + (dx - min).rem_euclid(width);
     }
-    let yields = super::yields::border_scores(s, plot);
+    // Keep both prices. Seeing a resource replaces the water and outer
+    // ring penalties, even beyond the working radius.
+    let [plain, revealed] = super::yields::border_scores(s, plot);
+    let base = distance * 200 - 105 * i32::from(b.natural_wonder(plot).is_some());
+    let cost = [
+        base - plain + 25 * i32::from(b.terrain(plot).is_water()) + 100 * i32::from(distance > 3),
+        base - revealed - 105 * i32::from(distance <= 3),
+    ];
     while (min..=max).contains(&dx) {
         let order = (dx as i8, dy as i8);
         let index = frontier.partition_point(|e| e.order < order);
-        frontier.insert(
-            index,
-            Candidate {
-                plot,
-                order,
-                distance,
-                yields,
-            },
-        );
+        frontier.insert(index, Candidate { plot, order, cost });
         if !g.wrap_x() {
             break;
         }
@@ -74,59 +72,39 @@ pub(crate) fn update(s: &GameState, city: CityId, plot: PlotId, frontier: &mut V
     }
 }
 
-pub(crate) fn candidates(s: &GameState, city: CityId) -> Vec<PlotId> {
-    let r = s.rules();
-    let mut ties = Vec::new();
-    let Some(c) = s.cities().get(city) else {
-        return ties;
-    };
-    let Some(player) = s.players().get(c.owner) else {
-        return ties;
-    };
+fn pick(w: &mut WorldMut<'_>, city: CityId) -> Option<PlotId> {
+    let s = w.state();
+    let c = s.cities().get(city)?;
+    let visibility = s.resource_visibility(c.owner)?;
     let b = s.board();
     let g = b.geometry();
     let visible = |p| {
         b.resource(p)
-            .is_some_and(|k| s.sees_resource(player, r.resource(k)))
+            .is_some_and(|k| visibility.sees_resource(s.rules().resource(k)))
     };
+    // Radius five has at most 91 offsets, including wrapped duplicates.
+    // Draw in axial order, once per preview even for a single winner.
+    let mut ties = BitMask128::EMPTY;
     let mut best = i32::MAX;
-    for &Candidate {
-        plot: p,
-        distance,
-        yields,
-        ..
-    } in &s.derived().frontiers[city.index()]
-    {
-        let neighbors = || {
-            g.neighbors_raw(p)
-                .into_iter()
-                .filter_map(PlotId::into_option)
-        };
-        let resource = visible(p);
-        let mut cost = distance * 200;
-        if resource {
-            if distance <= 3 {
-                cost -= 105
-            }
-        } else {
-            if b.terrain(p).is_water() {
-                cost += 25
-            }
-            if distance > 3 {
-                cost += 100
-            }
-        }
+    for (i, candidate) in s.derived().frontiers[city.index()].iter().enumerate() {
+        let p = candidate.plot;
+        let mut cost = candidate.cost[usize::from(visible(p))];
         if b.has_camp(p) {
             cost += 100
         } else if b.has_goody(p) || b.improvement(p).is_some() {
             cost -= 5
         }
-        if b.natural_wonder(p).is_some() {
-            cost -= 105
+        // At most two points per neighbor and one more for proximity.
+        if cost.saturating_sub(13) > best {
+            continue;
         }
-        cost -= yields[usize::from(resource)];
         let mut near_wonder = false;
-        for n in neighbors().filter(|&n| b.owner(n).is_none()) {
+        for n in g
+            .neighbors_raw(p)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+            .filter(|&n| b.owner(n).is_none())
+        {
             if visible(n) {
                 cost -= 1
             }
@@ -138,18 +116,18 @@ pub(crate) fn candidates(s: &GameState, city: CityId) -> Vec<PlotId> {
         cost -= i32::from(near_wonder);
         if cost < best {
             best = cost;
-            ties.clear();
+            ties = BitMask128::EMPTY;
         }
         if cost == best {
-            ties.push(p)
+            ties.insert(i);
         }
     }
-    ties
-}
-
-fn pick(w: &mut WorldMut<'_>, city: CityId) -> Option<PlotId> {
-    let ties = candidates(w.state(), city);
-    (!ties.is_empty()).then(|| ties[w.draw_gameplay_index(ties.len())])
+    if ties.is_empty() {
+        return None;
+    }
+    let draw = w.draw_gameplay_index(ties.count() as usize);
+    let i = ties.iter_ones().nth(draw)?;
+    Some(w.state().derived().frontiers[city.index()][i].plot)
 }
 
 /// Culture::AnnexPlot resets jobs before reporting each acquisition, even
@@ -457,13 +435,21 @@ fn frontier_keeps_wrapped_ties_and_tracks_neighbor_claims_and_yields() {
                         .filter_map(PlotId::into_option)
                         .any(|n| b.city_owner(n) == Some(city))
                 {
-                    expected.push((p, super::yields::border_scores(s, p)));
+                    let [plain, revealed] = super::yields::border_scores(s, p);
+                    let distance = g.distance(center, p) as i32;
+                    let base = 200 * distance;
+                    let costs = if distance <= 3 {
+                        [base - plain, base - revealed - 105]
+                    } else {
+                        [base - plain + 100, base - revealed]
+                    };
+                    expected.push((p, costs));
                 }
             }
         }
         let actual: Vec<_> = s.derived().frontiers[city.index()]
             .iter()
-            .map(|c| (c.plot, c.yields))
+            .map(|c| (c.plot, c.cost))
             .collect();
         assert_eq!(actual, expected);
     };
