@@ -6,15 +6,35 @@ use crate::progression::ages::exploration::Discovery;
 // ViewPlotContents visits each grid in creation order, then each unit in
 // insertion order. The spatial index already provides the latter.
 pub(super) fn unit_contacts(s: &GameState, plot: PlotId, mut meet: impl FnMut(PlayerId)) {
-    if !s.has_any_unit(plot) {
-        return;
-    }
-    for layer in s.unit_layers() {
-        for id in s.units_at(plot) {
-            let u = s.units().get(id).unwrap();
-            if s.rules().unit(u.kind).layer_mask() == layer {
-                meet(u.owner);
+    if s.has_any_unit(plot) {
+        for layer in s.unit_layers() {
+            for id in s.units_at(plot) {
+                let u = s.units().get(id).unwrap();
+                if s.rules().unit(u.kind).layer_mask() == layer {
+                    meet(u.owner);
+                }
             }
+        }
+    }
+    // ViewPlotContents also visits the spy layer. Team visibility hides
+    // the agent, but the encounter still introduces the two players.
+    if s.board().district(plot).is_some() {
+        let mut agents = Vec::new();
+        for (owner, player) in s.players().iter() {
+            for (_, spy) in player.spies_in_slot_order() {
+                if spy.on_map()
+                    && spy
+                        .station
+                        .and_then(|at| crate::state::espionage::post_plot(s, at))
+                        == Some(plot)
+                {
+                    agents.push((spy.arrival, owner));
+                }
+            }
+        }
+        agents.sort_unstable_by_key(|a| a.0);
+        for (_, owner) in agents {
+            meet(owner);
         }
     }
 }
