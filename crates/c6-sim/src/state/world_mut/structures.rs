@@ -46,7 +46,8 @@ impl WorldMut<'_> {
             self.state.player_trade(owner);
         } else {
             if def.modifiers.iter().any(|m| m.target == TargetKind::Player) {
-                self.state.player_tables(owner);
+                self.state
+                    .player_effects_changed(owner, CityChange::EmpireBuilding(kind));
             }
             self.state
                 .city_effects_changed(&[city], CityChange::Building(kind));

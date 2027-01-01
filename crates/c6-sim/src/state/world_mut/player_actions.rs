@@ -183,7 +183,7 @@ impl WorldMut<'_> {
         }
         self.state.touch_player(id);
         if !changes.is_empty() {
-            self.state.governance_tables(id, &changes);
+            self.state.change_sources(id, changes.into_iter());
         }
         if units {
             for uid in self.state.players.get(id).unwrap().units.clone() {
@@ -777,18 +777,35 @@ impl WorldMut<'_> {
         self.update_player_if_present(id, |p| p.set_governor_titles(value));
     }
     pub fn set_human_difficulty(&mut self, id: PlayerId, value: Option<Difficulty>) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_human_difficulty(value);
-            self.configure_empire_tables(id);
-            self.state.player_output(id);
-        }
+        self.set_difficulty(id, value, true);
     }
     pub fn set_computer_difficulty(&mut self, id: PlayerId, value: Option<Difficulty>) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.set_difficulty(id, value, false);
+    }
+
+    fn set_difficulty(&mut self, id: PlayerId, value: Option<Difficulty>, human: bool) {
+        let Some(p) = self.state.players.get(id) else {
+            return;
+        };
+        // Handicap amounts depend on the old level as well as the new one.
+        let rules = self.state.rules();
+        let leader = p.leader;
+        let changes = |add| {
+            rules
+                .modifiers
+                .changed_rows(c6_rules::modifier::CityChange::Difficulty, leader)
+                .map(move |m| (m, add))
+        };
+        self.state.change_sources(id, changes(false));
+        let p = self.state.players.get_mut(id).unwrap();
+        if human {
+            p.set_human_difficulty(value);
+        } else {
             p.set_computer_difficulty(value);
-            self.configure_empire_tables(id);
-            self.state.player_output(id);
         }
+        self.state.change_sources(id, changes(true));
+        self.state.touch_player(id);
+        self.state.player_output(id);
     }
     pub fn set_current_tech(&mut self, id: PlayerId, value: Option<TechKind>) {
         self.update_player_if_present(id, |p| p.set_current_tech(value));

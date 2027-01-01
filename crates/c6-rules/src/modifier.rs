@@ -619,6 +619,7 @@ pub enum CityChange {
     Research,
     Age,
     Retirement,
+    Difficulty,
     Coast,
 }
 
@@ -661,6 +662,7 @@ impl CityChange {
             SuzerainOf(_) | ReceivesCityStateBonus(_) => add(Self::Patronage),
             HasCivic(_) | HasTech(_) => add(Self::Research),
             GoldenDedication(_) | Age(_) | PlayerEraAtLeast(_) => add(Self::Age),
+            MajorHandicap { .. } => add(Self::Difficulty),
             Retired(_) => add(Self::Retirement),
             CityOnCoast => add(Self::Coast),
             All(ps) | Any(ps) => {
@@ -812,9 +814,6 @@ impl CompiledModifiers {
                 ModifierSource::Policy(k) => policies[k.index()].push(i),
                 ModifierSource::Government(k) => governments[k.index()].push(i),
                 _ => {}
-            }
-            if m.def.target == TargetKind::Player && !matches!(m.def.op, ModifierOp::SetFlag(_)) {
-                continue;
             }
             use ModifierSource::*;
             if matches!(m.source, Promotion(_) | Unit(_)) {

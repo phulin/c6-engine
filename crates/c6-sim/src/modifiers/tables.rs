@@ -128,19 +128,40 @@ impl Effects {
             return;
         };
         let plot = Self::city_plots(s, c);
-        for m in s
+        Self::change_pair(pair, city, plot, TargetKind::City, edit);
+    }
+
+    pub(crate) fn change_player(
+        &mut self,
+        s: &GameState,
+        id: PlayerId,
+        edit: c6_rules::modifier::CityChange,
+    ) {
+        let ctx = Evaluation::for_player(s, id);
+        let pair = self.players[id.index()].as_mut().unwrap();
+        Self::change_pair(pair, ctx, ctx, TargetKind::Player, edit);
+    }
+
+    fn change_pair(
+        pair: &mut Arc<[Table; 2]>,
+        owner: Evaluation,
+        plot: Evaluation,
+        target: TargetKind,
+        edit: c6_rules::modifier::CityChange,
+    ) {
+        for m in owner
+            .state
             .rules()
             .modifiers
-            .changed_rows(edit, city.player.unwrap().leader)
+            .changed_rows(edit, owner.player.unwrap().leader)
         {
-            if matches!(m.def.target, TargetKind::Unit | TargetKind::Combat)
-                && !matches!(m.def.op, ModifierOp::SetFlag(_))
-            {
-                continue;
-            }
-            let tile =
-                m.def.target == TargetKind::Plot && !matches!(m.def.op, ModifierOp::SetFlag(_));
-            let ctx = if tile { &plot } else { &city };
+            let tile = match m.def.op {
+                ModifierOp::SetFlag(_) => false,
+                _ if m.def.target == target => false,
+                _ if m.def.target == TargetKind::Plot => true,
+                _ => continue,
+            };
+            let ctx = if tile { &plot } else { &owner };
             let attached = ctx.attached(m);
             if attached || pair[tile as usize].installed.contains(m.edit_slot) {
                 Arc::make_mut(pair)[tile as usize].change(ctx, m, attached);
@@ -187,14 +208,14 @@ impl Effects {
         });
     }
 
-    pub(crate) fn change_governance(
+    pub(crate) fn change_sources(
         &mut self,
         state: &GameState,
         id: PlayerId,
-        changes: &[(&'static CompiledModifier, bool)],
+        changes: impl Iterator<Item = (&'static CompiledModifier, bool)>,
     ) {
         let player = state.players().get(id).unwrap();
-        for &(m, add) in changes {
+        for (m, add) in changes {
             use TargetKind::*;
             let flags = matches!(m.def.op, ModifierOp::SetFlag(_));
             let target = m.def.target;
@@ -335,11 +356,7 @@ impl Table {
         let layout = &LAYOUTS[target as usize];
         let mut t = Self {
             layout,
-            installed: c6_core::BitSet::new(if target != TargetKind::Player {
-                rules.modifiers.edit_slots
-            } else {
-                0
-            }),
+            installed: c6_core::BitSet::new(rules.modifiers.edit_slots),
             scalars: vec![0; layout.amounts].into(),
             yields: vec![Yields::ZERO; layout.yields].into(),
             flags: [0; RuleFlag::COUNT],
@@ -385,7 +402,7 @@ impl Table {
         add: bool,
         eligible: impl FnOnce() -> bool,
     ) -> Option<bool> {
-        if m.edit_slot == usize::MAX || self.installed.is_empty() {
+        if m.edit_slot == usize::MAX {
             return eligible().then_some(add);
         }
         if add && eligible() {

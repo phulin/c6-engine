@@ -510,19 +510,28 @@ impl<'a> WorldMut<'a> {
         self.state.regional_reach(owner);
         self.state.city_tables(id);
         self.state.owned_yields(&[id]);
-        if let Some((kind, first)) = self
-            .state
-            .players
-            .get(owner)
-            .map(|p| (p.kind, p.cities.len() == 1))
-        {
+        if let Some(p) = self.state.players.get(owner) {
+            let kind = p.kind;
+            let mvemba = p.leader == Some(c6_rules::Leader::Mvemba);
             if kind == crate::state::PlayerKind::CityState {
                 self.state.refresh_privileges(owner);
             }
-            if first
-                || self.state.players.get(owner).unwrap().leader == Some(c6_rules::Leader::Mvemba)
-            {
-                self.state.player_tables(owner);
+            if mvemba {
+                self.state
+                    .player_effects_changed(owner, c6_rules::modifier::CityChange::Religion);
+            }
+            for i in self.state.cities.get(id).unwrap().buildings.iter_ones() {
+                let b = &self.rules().buildings[i];
+                if !b.empire_modifiers.is_empty()
+                    || b.modifiers
+                        .iter()
+                        .any(|m| m.target == c6_rules::TargetKind::Player)
+                {
+                    self.state.player_effects_changed(
+                        owner,
+                        c6_rules::modifier::CityChange::EmpireBuilding(b.kind),
+                    );
+                }
             }
         }
         self.state.refresh_crossings(plot);
@@ -1301,7 +1310,7 @@ impl<'a> WorldMut<'a> {
         let leader = p.leader;
         // Mvemba can gain or lose a founder's effects with the majority of his cities.
         let majority = p.leader == Some(c6_rules::Leader::Mvemba) && p.religion.is_none();
-        self.state.player_tables(id);
+        self.state.touch_player(id);
         let rules = self.state.rules();
         let buildings = buildings.iter_ones().filter_map(|i| {
             let b = &rules.buildings[i];
@@ -1327,6 +1336,7 @@ impl<'a> WorldMut<'a> {
                 adjacency |= row.def.channel == c6_rules::Channel::DistrictAdjacencyFlat;
                 empire_cities |= row.def.target == c6_rules::TargetKind::City;
             }
+            self.state.player_effects_changed(id, edit);
             self.state.unit_effects_changed(id, edit);
             self.state.city_effects_changed(&cities, edit);
         }
@@ -1604,7 +1614,7 @@ impl Changes {
 
 impl WorldMut<'_> {
     fn empire_effects_changed(&mut self, id: PlayerId, edit: c6_rules::modifier::CityChange) {
-        self.state.player_tables(id);
+        self.state.player_effects_changed(id, edit);
         self.state.unit_effects_changed(id, edit);
         if edit == c6_rules::modifier::CityChange::Religion {
             // Missionary Zeal changes terrain entry costs.

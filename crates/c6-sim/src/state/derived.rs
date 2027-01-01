@@ -1073,13 +1073,27 @@ impl GameState {
         }
     }
 
-    pub(super) fn governance_tables(
+    pub(super) fn change_sources(
         &mut self,
         id: PlayerId,
-        changes: &[(&'static c6_rules::CompiledModifier, bool)],
+        changes: impl Iterator<Item = (&'static c6_rules::CompiledModifier, bool)>,
     ) {
         let mut effects = std::mem::take(&mut self.derived_mut().effects);
-        effects.change_governance(self, id, changes);
+        effects.change_sources(self, id, changes);
+        self.derived_mut().effects = effects;
+    }
+
+    pub(super) fn player_effects_changed(
+        &mut self,
+        id: PlayerId,
+        edit: c6_rules::modifier::CityChange,
+    ) {
+        if id.is_none() {
+            return;
+        }
+        self.touch_player(id);
+        let mut effects = std::mem::take(&mut self.derived_mut().effects);
+        effects.change_player(self, id, edit);
         self.derived_mut().effects = effects;
     }
 

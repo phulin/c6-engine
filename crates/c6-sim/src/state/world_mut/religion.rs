@@ -59,7 +59,8 @@ impl WorldMut<'_> {
             })
             .collect();
         for owner in owners {
-            self.state.player_tables(owner);
+            self.state
+                .player_effects_changed(owner, CityChange::Religion);
             self.state.envoy_thresholds(owner);
         }
     }
@@ -95,7 +96,8 @@ impl WorldMut<'_> {
                 .get(owner)
                 .is_some_and(|p| p.leader == Some(c6_rules::Leader::Mvemba))
             {
-                self.state.player_tables(owner);
+                self.state
+                    .player_effects_changed(owner, CityChange::Religion);
                 self.state.envoy_thresholds(owner);
             }
             self.state.city_effects_changed(&[id], CityChange::Religion);

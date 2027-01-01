@@ -38,7 +38,7 @@ impl WorldMut<'_> {
 
     pub(super) fn apply_unlocks(&mut self, id: PlayerId, row: &c6_rules::ResearchUnlocks) {
         if row.player_modifiers || row.plot_modifiers {
-            self.state.player_tables(id);
+            self.state.player_effects_changed(id, CityChange::Research);
         } else {
             self.state.touch_player(id);
         }
