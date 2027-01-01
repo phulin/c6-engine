@@ -673,7 +673,15 @@ impl Query<'_> {
             s.skipped_hazard = true;
             return;
         }
-        let edge = self.nav.edge_tiles(a.plot, from, destination, to, dir);
+        let mut edge = self.nav.edge_tiles(a.plot, from, destination, to, dir);
+        // PathNodeAdd calls IsValidLocation before reporting positions
+        // to PlotsOnly. Its territory test reads even an unseen owner.
+        if let Some((state, mover)) = self.military_influence
+            && !self.nav.explored(to)
+        {
+            edge.owner = state.board().owner(to);
+            edge.closed = !super::borders::can_enter(state, mover.owner, edge.owner);
+        }
         self.traverse::<SINGLE, SOLO>(s, id, label, to, edge);
     }
 }

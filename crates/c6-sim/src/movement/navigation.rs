@@ -467,6 +467,11 @@ impl Layer {
                 enemy,
                 def.domain == Domain::Air && s.flight(u.id).is_some_and(|f| f.patrol.is_some()),
             );
+            // PathValid sees a parked enemy aircraft as an opposing
+            // unit. It can be overrun at the goal, not crossed en route.
+            if enemy && def.domain == Domain::Air {
+                layer.occupants[i].capturable = true;
+            }
             layer.occupants[i].embarked_defender |=
                 u.owner != actor && u.embarked && def.on_primary_layer();
             let religious = def.stack_bit() == c6_rules::UnitDef::RELIGIOUS;
