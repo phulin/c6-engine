@@ -267,6 +267,14 @@ pub(super) fn reinforce_districts(
         }
         let plot = d.plot;
         let unit = world::spawn_unit(w, owner, kind, plot, None);
+        // Túpac Amaru can levy a Musketman on an enemy Harbor.
+        // Windows 53, 1785786 places it embarked with no moves left.
+        if w.state().board().is_navigable_water(plot)
+            && crate::movement::can_embark(w.state(), unit)
+        {
+            w.set_unit_embarked(unit, true);
+            crate::movement::finish_unit_moves(w, unit);
+        }
         crate::progression::unit_created(w, unit);
         crate::combat::history::trained(w, unit);
         economy::construction::record_training(w, owner, kind);

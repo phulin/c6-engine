@@ -702,6 +702,23 @@ impl WorldMut<'_> {
             c.zoning.retain(|&did| did != id);
             c.building_plots.retain(|&(_, plot)| plot != d.plot);
         }
+        // OnDistrictDestroyed runs before Districts::Destroy erases the
+        // entry. Existing requirements still count the lost district
+        // until the next district signal (Windows 52, Theater Square).
+        if release_slot
+            && d.completed
+            && !d.pillaged
+            && self.rules().district(d.kind).specialty
+            && let Some(c) = self.state.cities.get(d.city)
+        {
+            let threshold = 1 + c
+                .districts
+                .iter()
+                .filter_map(|&id| self.state.districts.get(id))
+                .filter(|d| d.completed && !d.pillaged && self.rules().district(d.kind).specialty)
+                .count() as u8;
+            self.retain_city_specialty_requirements(c.owner, d.city, threshold);
+        }
         preserve(self, Edit::District(d.plot));
         self.district_site_changed(d.city, d.plot);
     }
