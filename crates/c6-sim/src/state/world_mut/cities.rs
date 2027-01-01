@@ -3,19 +3,14 @@ use crate::state::entities::{CityIdentity, FreeCity, LoyaltyTrend, Retaliation};
 use c6_core::{BitMask128, BitMask192, BuildingKind, DistrictKind, ReligionId};
 
 impl WorldMut<'_> {
-    pub(crate) fn update_working_area_appeal(&mut self, id: CityId) {
+    pub(crate) fn update_appeal(&mut self, center: PlotId, radius: u32) {
         let b = &mut self.state.board;
         if b.recorded_appeal.is_empty() {
             return;
         }
-        let Some(city) = self.state.cities.get(id) else {
-            return;
-        };
-        // TryAssignAllWorkers updates the neighbors of every plot in
-        // the working radius, even across a city or player boundary.
         let mut plots = Vec::new();
         b.recorded_appeal.retain(|&(p, _)| {
-            if b.geometry.distance(city.plot, p) > 4 {
+            if b.geometry.distance(center, p) > radius {
                 return true;
             }
             plots.push(p);
@@ -677,10 +672,16 @@ impl WorldMut<'_> {
         pillaged: bool,
     ) {
         if let Some(city) = self.state.cities.get_mut(id) {
+            if city.pillaged_buildings.contains(kind.index()) == pillaged {
+                return;
+            }
             if pillaged {
                 city.pillaged_buildings.insert(kind.index());
             } else {
                 city.pillaged_buildings.remove(kind.index());
+            }
+            if let Some(plot) = city.building_plot(kind) {
+                self.update_appeal(plot, 1);
             }
         }
         self.building_changed(id, kind);

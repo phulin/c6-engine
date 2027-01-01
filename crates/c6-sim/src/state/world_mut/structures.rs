@@ -436,9 +436,10 @@ impl WorldMut<'_> {
             // SetBuildingPercentComplete overwrites any pre-purchase balance.
             city.suspended
                 .retain(|o| o.item != crate::state::ProductionItem::Building(kind));
-            city.pillaged_buildings.insert(kind.index());
             self.runtime.changes.supply.insert(city.owner.index());
-            self.building_changed(city_id, kind);
+            // SetPillaged updates the building's plot and its neighbors,
+            // even across a city border (Windows 55, 1826249).
+            self.set_city_building_pillaged(city_id, kind, true);
             self.pillage_incident(center);
         }
     }
@@ -553,10 +554,15 @@ impl WorldMut<'_> {
                 city.building_eras.push((kind, era));
             }
         }
+        let repaired = city.pillaged_buildings.contains(kind.index());
+        let plot = city.building_plot(kind);
         city.buildings.insert(kind.index());
         clear_repair(city, kind);
         self.runtime.changes.supply.insert(city.owner.index());
         self.building_changed(city_id, kind);
+        if repaired && let Some(plot) = plot {
+            self.update_appeal(plot, 1);
+        }
     }
 
     pub fn insert_district(&mut self, mut district: District) -> DistrictId {
