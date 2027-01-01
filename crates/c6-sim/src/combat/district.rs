@@ -278,7 +278,7 @@ pub(super) fn simulate(
     let mut defense = site.against(state, u.owner);
     if melee
         && state.board().crosses_river(u.plot, plan.target_plot)
-        && !modifiers::has_ability(state, u, c6_rules::RuleFlag::IgnoresRiverPenalty)
+        && !modifiers::ignores_rivers(state, u)
     {
         defense += 5 * 256;
     }

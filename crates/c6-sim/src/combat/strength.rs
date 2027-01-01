@@ -766,9 +766,7 @@ pub(super) fn observed_strength_q8(
         total += fortification(turns);
         if method == AttackMode::Melee
             && state.board().crosses_river(attacker_plot, defender_plot)
-            && !opp_unit.is_some_and(|u| {
-                modifiers::has_ability(state, u, c6_rules::RuleFlag::IgnoresRiverPenalty)
-            })
+            && !opp_unit.is_some_and(|u| modifiers::ignores_rivers(state, u))
         {
             total += 5;
         }

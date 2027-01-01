@@ -515,8 +515,7 @@ impl Member {
                 || r.ocean_tech.is_some_and(|t| p.has_tech(t)),
             exemptions: Exemptions(
                 u8::from(ability(RuleFlag::ScaleCliffs)) * Exemptions::CLIFFS
-                    | u8::from(zeal || f.ignores_rivers || ability(RuleFlag::IgnoresRiverPenalty))
-                        * Exemptions::RIVERS
+                    | u8::from(modifiers::ignores_rivers(s, u)) * Exemptions::RIVERS
                     | u8::from(f.ignores_hills || ability(RuleFlag::IgnoreHills))
                         * Exemptions::HILLS
                     | u8::from(f.ignores_woods || ability(RuleFlag::IgnoreWoods))

@@ -49,6 +49,16 @@ pub fn has_ability(state: &GameState, u: &crate::state::Unit, flag: c6_rules::Ru
     Evaluation::for_projected_unit(state, u, u.plot).has_flag(flag)
 }
 
+/// MovementModifiers::CanIgnoreRivers also governs melee defense.
+#[inline]
+pub(crate) fn ignores_rivers(state: &GameState, u: &crate::state::Unit) -> bool {
+    let def = state.rules().unit(u.kind);
+    def.flags.ignores_rivers
+        || has_ability(state, u, c6_rules::RuleFlag::IgnoresRiverPenalty)
+        || (def.religious_strength > 0
+            && has_ability(state, u, c6_rules::RuleFlag::MissionaryTerrain))
+}
+
 impl Evaluation<'_> {
     pub(crate) fn experience_q8(&self) -> i32 {
         if let Some(table) = self.table(TargetKind::Unit) {

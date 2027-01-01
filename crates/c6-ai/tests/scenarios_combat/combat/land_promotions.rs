@@ -288,6 +288,21 @@ fn square_and_double_envelopment_scale_only_enabled_melee_adjacency() {
         assert_eq!(scores(w), [x, y + 4]);
     });
 }
+// Windows 54, 1688809. River defense reads the attacker's movement exemption.
+#[test]
+fn helicopter_melee_ignores_the_river_without_an_amphibious_promotion() {
+    for (kind, bonus) in [(UnitKind::Helicopter, 0), (UnitKind::Warrior, 5)] {
+        scenario(&[PlayerKind::Major; 2], |w| {
+            let attacker = spawn(w, A, kind, 4);
+            let defender = spawn(w, B, UnitKind::Warrior, 5);
+            let defense = |w: &WorldMut<'_>| strength(w, defender, attacker, false, AttackMode::Melee);
+            let flat = defense(w);
+            w.set_river(plot(4), c6_core::Direction::East);
+            assert_eq!(defense(w), flat + bonus);
+        });
+    }
+}
+
 #[test]
 fn amphibious_ignores_shore_and_river_surcharges_and_their_combat_penalties() {
     let r = stock_rules();
