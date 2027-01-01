@@ -1043,7 +1043,8 @@ impl WorldMut<'_> {
         } else {
             Vec::new()
         };
-        self.state.city_tables(id);
+        self.state
+            .city_effects_changed(&[id], c6_rules::modifier::CityChange::Religion);
         self.state.owned_yields(&[id]);
         self.state.refresh_city_trade(id);
         faiths
@@ -1055,16 +1056,18 @@ impl WorldMut<'_> {
         districts: Vec<DistrictId>,
         buildings: c6_core::BitMask128,
     ) {
-        if let Some(c) = self.state.cities.get_mut(id) {
-            c.districts = districts;
-            c.buildings = buildings;
-        }
-        self.replacement_structures(id);
+        let Some(c) = self.state.cities.get_mut(id) else {
+            return;
+        };
+        c.districts = districts;
+        c.buildings = buildings;
+        let districts = c.districts.clone();
+        self.replacement_structures(id, &districts, buildings);
     }
 
     pub fn reset_city_after_transfer(&mut self, id: CityId, loyalty: i16) {
         if let Some(c) = self.state.cities.get_mut(id) {
-            c.loyalty = loyalty;
+            let old = std::mem::replace(&mut c.loyalty, loyalty);
             c.identity.transfer = None;
             c.incoming_trade_bonuses = 0;
             c.military_loyalty = 0;
@@ -1097,8 +1100,8 @@ impl WorldMut<'_> {
             c.overflow_fraction = 0;
             c.production_overflow = 0;
             c.production_salvage = 0;
+            self.state.loyalty_modifiers(id, old, loyalty);
         }
-        self.state.city_tables(id);
         self.state.owned_yields(&[id]);
         self.state.refresh_city_trade(id);
     }
@@ -1116,7 +1119,7 @@ impl WorldMut<'_> {
         } else {
             (Vec::new(), c6_core::BitMask128::EMPTY)
         };
-        self.replacement_structures(id);
+        self.replacement_structures(id, &result.0, result.1);
         result
     }
 

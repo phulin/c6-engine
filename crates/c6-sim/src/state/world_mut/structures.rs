@@ -120,13 +120,43 @@ impl WorldMut<'_> {
         self.land_use_changed(plot, true);
     }
 
-    pub(super) fn replacement_structures(&mut self, city: CityId) {
-        if let Some(c) = self.state.cities.get(city) {
-            let owner = c.owner;
-            self.state.touch_city(city);
-            self.city_membership_changed(owner);
+    pub(super) fn replacement_structures(
+        &mut self,
+        city: CityId,
+        districts: &[DistrictId],
+        buildings: c6_core::BitMask128,
+    ) {
+        let Some(c) = self.state.cities.get(city) else {
+            return;
+        };
+        let owner = c.owner;
+        self.state.touch_city(city);
+        for &id in districts {
+            if let Some(d) = self.state.districts.get(id) {
+                self.state
+                    .city_effects_changed(&[city], CityChange::District(d.kind));
+            }
+        }
+        for i in buildings.iter_ones() {
+            self.state.city_effects_changed(
+                &[city],
+                CityChange::Building(self.state.rules().buildings[i].kind),
+            );
+        }
+        self.city_membership_changed(owner, buildings, &[]);
+    }
+
+    fn inherited_plots_changed(&mut self, id: CityId, wonders: &[WonderKind]) {
+        if wonders.is_empty() {
+            self.state.owned_yields(&[id]);
+            self.state.refresh_city_trade(id);
+        } else {
+            self.state.touch_city(id);
+            let owner = self.state.cities.get(id).unwrap().owner;
+            self.city_membership_changed(owner, c6_core::BitMask128::EMPTY, wonders);
         }
     }
+
     pub fn create_relic(
         &mut self,
         slot: crate::state::works::Slot,
@@ -831,19 +861,18 @@ impl WorldMut<'_> {
             self.state.refresh_crossings(site.plot);
             self.map_changed(site.plot, true);
         }
-        if sites.iter().any(|p| p.wonder.is_some()) {
-            self.replacement_structures(id);
-        } else {
-            self.state.city_tables(id);
-            self.state.owned_yields(&[id]);
-            self.state.refresh_city_trade(id);
-        }
+        let wonders: Vec<_> = sites
+            .iter()
+            .filter(|p| p.wonder.is_some())
+            .map(|p| p.wonder)
+            .collect();
+        self.inherited_plots_changed(id, &wonders);
         sites
     }
 
     pub(crate) fn restore_inherited_plots(&mut self, id: CityId, sites: Vec<InheritedPlot>) {
         let owner = self.state.cities.get(id).unwrap().owner;
-        let wonders = sites.iter().any(|p| p.wonder.is_some());
+        let mut wonders = Vec::new();
         for InheritedPlot {
             plot: p,
             district,
@@ -869,6 +898,7 @@ impl WorldMut<'_> {
             b.district[i] = district;
             b.wonder[i] = wonder;
             if let Some(kind) = b.wonder(p) {
+                wonders.push(kind);
                 self.state.wonders_built[kind.index()] = WonderStatus::Standing(id);
             }
             b.improvement[i] = improvement;
@@ -884,13 +914,7 @@ impl WorldMut<'_> {
             self.state.refresh_crossings(p);
             self.map_changed(p, true);
         }
-        if wonders {
-            self.replacement_structures(id);
-        } else {
-            self.state.city_tables(id);
-            self.state.owned_yields(&[id]);
-            self.state.refresh_city_trade(id);
-        }
+        self.inherited_plots_changed(id, &wonders);
         self.runtime.changes.supply.insert(owner.index());
     }
 

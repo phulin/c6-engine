@@ -677,7 +677,6 @@ impl<'a> WorldMut<'a> {
         }
         self.expel_city_spies(city_id);
         self.cancel_city_trade(city_id);
-        self.city_membership_changed(owner);
     }
 
     pub fn transfer_city(&mut self, city_id: CityId, new_owner: PlayerId) {
@@ -778,6 +777,11 @@ impl<'a> WorldMut<'a> {
             .get_mut(new_owner)
             .unwrap()
             .attach_city_sites(city);
+        let buildings = city.buildings;
+        let wonders: Vec<_> = territory
+            .iter()
+            .filter_map(|&plot| self.board().wonder(plot))
+            .collect();
         self.transfer_reactor(city_id);
         self.cancel_tribe_targets(city_id);
         self.destroy_city_air_bases(city_id);
@@ -803,6 +807,7 @@ impl<'a> WorldMut<'a> {
             self.map_changed(p, true);
         }
         self.detach_city(city_id, old_owner, true);
+        self.city_membership_changed(old_owner, buildings, &wonders);
         self.check_occupation_claim(old_owner, new_owner);
         self.register_city_regions(new_owner, plot);
         if let Some(new_p) = self.state.players.get_mut(new_owner) {
@@ -815,7 +820,9 @@ impl<'a> WorldMut<'a> {
                 }
             }
         }
-        self.city_membership_changed(new_owner);
+        // This city alone changes leader, government, policies and local grants.
+        self.state.city_tables(city_id);
+        self.city_membership_changed(new_owner, buildings, &wonders);
         self.attached_resources(territory);
         self.state.refresh_crossings(plot);
     }
@@ -845,6 +852,7 @@ impl<'a> WorldMut<'a> {
         self.state.board.sea_centers.remove(city.plot.index());
         self.remove_reactors(|r| r.city == city_id);
         self.state.parks.retain(|p| p.city != city_id);
+        let mut wonders = Vec::new();
         for &p in &city.territory {
             if self.state.board.city_owner[p.index()] == city_id {
                 self.plot_ownership_changed(
@@ -860,6 +868,7 @@ impl<'a> WorldMut<'a> {
                 self.state.border_changed(p, Some(city_id));
                 let wonder = self.state.board.wonder[p.index()];
                 if wonder.is_some() {
+                    wonders.push(wonder);
                     self.state.board.clear_wonder_damage(wonder);
                     self.state.wonders_built[wonder.index()] = WonderStatus::Destroyed;
                     self.state.board.wonder[p.index()] = WonderKind::NONE;
@@ -878,6 +887,7 @@ impl<'a> WorldMut<'a> {
             self.remove_district(did);
         }
         self.detach_city(city_id, city.owner, false);
+        self.city_membership_changed(city.owner, city.buildings, &wonders);
         self.clear_holy_city(city_id);
         // The previous majority belongs to the destroyed city. A new
         // settlement inherits the holy coordinates alone.
@@ -1260,13 +1270,42 @@ impl<'a> WorldMut<'a> {
             .diplomacy_changed(&mut self.state.derived, host, visitor);
     }
 
-    fn city_membership_changed(&mut self, id: PlayerId) {
+    fn city_membership_changed(
+        &mut self,
+        id: PlayerId,
+        buildings: c6_core::BitMask128,
+        wonders: &[WonderKind],
+    ) {
+        use c6_rules::modifier::CityChange;
         self.state.envoy_thresholds(id);
         self.state.regional_reach(id);
-        self.empire_tables(id);
-        if let Some(p) = self.state.players.get(id) {
-            self.state.owned_yields(&p.cities.clone());
+        let Some(p) = self.state.players.get(id) else {
+            return;
+        };
+        let cities = p.cities.clone();
+        // Mvemba can gain or lose a founder's effects with the majority of his cities.
+        let majority = p.leader == Some(c6_rules::Leader::Mvemba) && p.religion.is_none();
+        self.state.player_tables(id);
+        let rules = self.state.rules();
+        let buildings = buildings.iter_ones().filter_map(|i| {
+            let b = &rules.buildings[i];
+            (!b.empire_modifiers.is_empty()
+                || b.modifiers
+                    .iter()
+                    .any(|m| m.target == c6_rules::TargetKind::Player))
+            .then_some(CityChange::EmpireBuilding(b.kind))
+        });
+        for edit in buildings
+            .chain(wonders.iter().copied().map(CityChange::Wonder))
+            .chain(majority.then_some(CityChange::Religion))
+        {
+            self.state.unit_effects_changed(id, edit);
+            self.state.city_effects_changed(&cities, edit);
         }
+        if majority {
+            self.include_movement_classes(id);
+        }
+        self.state.owned_yields(&cities);
         self.state.player_trade(id);
         if self
             .state

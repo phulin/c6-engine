@@ -817,4 +817,32 @@ fn city_changes_match_fresh_tables_through_policy_and_source_removal() {
     });
     assert!(Evaluation::for_city(w.state(), second).has_flag(RuleFlag::HolySiteBomb));
     check(w.state(), second);
+
+    // The new owner gets empire grants even while placement temporarily
+    // removes and reattaches the captured city's buildings.
+    let recipient = w.add_player(String::new(), PlayerKind::Major, GovernmentKind::Chiefdom);
+    let third = crate::lifecycle::apply_found_city(
+        &mut w,
+        recipient,
+        UnitId::NONE,
+        PlotId::new(13),
+        String::new(),
+    );
+    w.add_city_building(site, BuildingKind::GovTall);
+    w.complete_wonder(c6_core::WonderKind::GreatLighthouse, site, PlotId::new(77));
+    w.transfer_city(site, recipient);
+    let check_all = |s: &GameState| {
+        for id in [site, second, third] {
+            check(s, id);
+        }
+    };
+    check_all(w.state());
+    let plots = w.detach_inherited_plots(site);
+    let center = w.board().district(PlotId::new(78));
+    let (districts, buildings) = w.set_city_replacement_center(site, center);
+    check_all(w.state());
+    w.restore_city_replacement_territory(site, districts, buildings);
+    w.restore_inherited_plots(site, plots);
+    w.reset_city_after_transfer(site, 25);
+    check_all(w.state());
 }
