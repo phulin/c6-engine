@@ -42,6 +42,24 @@ fn one_off_weights_and_empty_fire_site_do_not_draw_a_location() {
 }
 
 #[test]
+fn forest_fire_clears_unowned_tribal_sites() {
+    let mut s = board();
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
+    let camp = PlotId::new(27);
+    let village = PlotId::new(28);
+    w.set_feature(camp, Feature::Woods);
+    w.set_feature(village, Feature::Woods);
+    w.place_camp(camp, 1);
+    w.place_village(village);
+    for p in [camp, village] {
+        initiate(&mut w, Source::ForestFire, p, false);
+    }
+    assert!(!w.state().board().has_camp(camp));
+    assert!(!w.state().board().has_goody(village));
+}
+
+#[test]
 fn rainforest_fire_spreads_by_ring_then_regrows_once_even_at_maximum_warming() {
     let mut s = board();
     let mut context = crate::SimRuntime::setup();

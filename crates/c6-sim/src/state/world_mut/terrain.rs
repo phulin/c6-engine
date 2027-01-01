@@ -119,17 +119,27 @@ impl WorldMut<'_> {
         let old = self.state.board.feature(plot);
         // Terrain::Builder removes improvements listed for the outgoing
         // feature before placing its successor, including wildfire stages.
-        if old != feature
-            && old != Feature::None
-            && let Some(k) = self.state.board.improvement(plot)
-            && self
-                .rules()
-                .improvement(k)
-                .valid_features
-                .iter()
-                .any(|&(f, _)| f == old)
-        {
-            self.remove_improvement(plot);
+        if old != feature && old != Feature::None {
+            let b = &self.state.board;
+            let common = matches!(old, Feature::Woods | Feature::Rainforest | Feature::Marsh);
+            if b.has_camp(plot)
+                && (common || matches!(old, Feature::Floodplains | Feature::VolcanicSoil))
+            {
+                self.remove_camp(plot);
+            } else if b.has_goody(plot)
+                && (common || old == Feature::Floodplains && !b.has_meteor(plot))
+            {
+                self.take_goody(plot);
+            } else if let Some(k) = b.improvement(plot)
+                && self
+                    .rules()
+                    .improvement(k)
+                    .valid_features
+                    .iter()
+                    .any(|&(f, _)| f == old)
+            {
+                self.remove_improvement(plot);
+            }
         }
         let source = self.state.board.supplies_fresh_water(plot);
         self.state.board.feature[plot.index()] = feature;
