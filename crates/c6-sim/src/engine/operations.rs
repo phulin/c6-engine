@@ -223,6 +223,18 @@ impl WorldMut<'_> {
             if self.unit(id).has_pending_operation() {
                 crate::movement::orders::clear(self, id, false);
             }
+            // CanStart rejects a waiting unit. Like any failed request
+            // after spending movement, it can retry on the next activation.
+            let u = self.unit(id);
+            if u.movement < crate::movement::individual_movement(self.state(), u) {
+                self.set_unit_orders(
+                    id,
+                    UnitOrders {
+                        activity: u.orders.activity,
+                        ..UnitOrders::pending(kind)
+                    },
+                );
+            }
             return Ok(false);
         }
         // Upgrade copies ACTIVITY_OPERATION without its queue. Activate
@@ -329,4 +341,19 @@ fn a_failed_start_after_spending_movement_gets_only_one_retry() {
     w.set_turn(w.state().turn() + 1);
     w.resume_pending(actor, id, kind);
     assert_eq!(w.unit(id).orders, UnitOrders::IDLE);
+}
+
+#[test]
+fn a_held_unit_that_spent_its_moves_keeps_a_failed_fortification() {
+    let mut sim = crate::Simulator::new_stock(crate::MatchConfig::default()).unwrap();
+    let actor = sim.state().active_player();
+    let id = sim.state().players().get(actor).unwrap().units[0];
+    sim.world_mut().set_unit_orders(id, UnitOrders::SKIP);
+    sim.world_mut()
+        .set_unit_movement(id, c6_core::MovementPoints::ZERO);
+    let order = Command::Movement(M::FortifyUnit { unit: id });
+    assert!(!sim.submit_operation(actor, order).unwrap());
+    let orders = sim.state().units().get(id).unwrap().orders;
+    assert_eq!(orders.kind(), Some(Op::Fortify));
+    assert_eq!(orders.activity, UnitOrders::SKIP.activity);
 }
