@@ -8,20 +8,20 @@ pub fn prepare_swap(
     first: UnitId,
     to: PlotId,
 ) -> Result<[StepPlan; 2], MoveError> {
-    match prepare_swap_order(state, actor, first, to, false)?.1 {
-        [Some(outward), Some(back)] => Ok([outward, back]),
-        [None, _] => Err(MoveError::InsufficientMovement),
-        [Some(_), None] => Err(MoveError::BlockedByFriendlyStack),
-    }
+    let second = swap_partner(state, actor, first, to)?;
+    let a = state.units().get(first).unwrap();
+    let b = state.units().get(second).unwrap();
+    let outward = first_step(state, a, to, search::MovementPolicy::SWAP)?;
+    let back = first_step(state, b, a.plot, search::MovementPolicy::SWAP)?;
+    Ok([outward, back])
 }
 
-pub(crate) fn prepare_swap_order(
+pub(crate) fn swap_partner(
     state: &crate::state::GameState,
     actor: PlayerId,
     first: UnitId,
     to: PlotId,
-    avoid_danger: bool,
-) -> Result<(UnitId, [Option<StepPlan>; 2]), MoveError> {
+) -> Result<UnitId, MoveError> {
     let a = state.units().get(first).ok_or(MoveError::UnknownUnit)?;
     if a.owner != actor {
         return Err(MoveError::NotOwned);
@@ -44,22 +44,15 @@ pub(crate) fn prepare_swap_order(
         if b.owner == actor
             && b.hp > 0
             && state.rules().unit(a.kind).stack_bit() == state.rules().unit(b.kind).stack_bit()
-            && let Ok(steps) = exchange(state, a, b, avoid_danger)
+            && can_exchange(state, a, b).is_ok()
         {
-            return Ok((id, steps));
+            return Ok(id);
         }
     }
     Err(MoveError::InvalidSwap)
 }
 
-fn exchange(
-    state: &crate::state::GameState,
-    a: &Unit,
-    b: &Unit,
-    avoid_danger: bool,
-) -> Result<[Option<StepPlan>; 2], MoveError> {
-    let (state, rules) = (state, state.rules());
-    let (first, second, actor) = (a.id, b.id, a.owner);
+fn can_exchange(state: &crate::state::GameState, a: &Unit, b: &Unit) -> Result<(), MoveError> {
     // GetSwapUnit tests both named units before consulting either
     // formation. A mobility escort cannot supply this individual balance.
     if a.movement.is_zero() || b.movement.is_zero() || a.moved_into_zoc || b.moved_into_zoc {
@@ -84,64 +77,63 @@ fn exchange(
             return Err(MoveError::InsufficientMovement);
         }
     }
-    // Only the first MoveTo ignores stacking. A third occupant can
-    // prevent the return after the outward step has already happened.
-    let blocked_return = state.units_at(a.plot).any(|id| {
-        !state.escort_group(first).members().any(|m| m == id)
-            && state.units().get(id).is_some_and(|u| {
-                u.owner == actor
-                    && state.escort_group(second).members().any(|m| {
-                        rules.unit(state.units().get(m).unwrap().kind).stack_bit()
-                            == rules.unit(u.kind).stack_bit()
-                    })
-            })
-    });
-    // SwapUnits invokes MoveTo once per formation. Even adjacent
-    // destinations can have a cheaper first step via a district and
-    // a road (Windows 54, 1679329). Flag 4 permits the occupied goal.
-    let mut paths = SpatialQueries::new(state, actor);
-    let mut step = |unit: &Unit, goal| {
-        let mut cursor = Cursor::new(state, *unit)?;
-        let next = paths
+    // TestMoveTo accepts a route starting next turn. Only Start checks
+    // the live movement budget and the caller's danger restrictions.
+    let mut paths = SpatialQueries::new(state, a.owner);
+    for (unit, goal) in [(a, b.plot), (b, a.plot)] {
+        if paths
             .ordered(unit.id, goal, search::MovementPolicy::SWAP)
-            .and_then(|p| p.first())
-            .ok_or(MoveError::InvalidSwap)?;
-        if !next.tunnel {
-            cursor.select(state, next.plot)?;
+            .is_none()
+        {
+            return Err(MoveError::InvalidSwap);
         }
-        prepare_from(state, &cursor, next.plot, true, next.tunnel)
-    };
-    // GetSwapUnit can find a legal path that starts next turn. Start
-    // clears both queues but cannot move the partner into the issuer's
-    // still-occupied plot (Standard seed 46, event 56785).
-    let outward = match step(a, b.plot) {
-        Ok(step) => Some(step),
-        Err(MoveError::InsufficientMovement) => None,
-        Err(e) => return Err(e),
-    };
-    let back = match step(b, a.plot) {
-        Ok(step) => Some(step),
-        // Standard 45, 141572. The settler has moves but its escort
-        // has finished. The return path can start next turn, so the
-        // builder enters their plot and neither partner moves back.
-        Err(MoveError::NoMovement) if b.escort.is_some() => {
-            evaluate_step(state, second, b.plot, a.plot, b.embarked, true)?;
-            None
+    }
+    Ok(())
+}
+
+fn first_step(
+    state: &GameState,
+    unit: &Unit,
+    goal: PlotId,
+    policy: search::MovementPolicy<'_>,
+) -> Result<StepPlan, MoveError> {
+    let mut cursor = Cursor::new(state, *unit)?;
+    let mut paths = SpatialQueries::new(state, unit.owner);
+    let next = paths
+        .ordered(unit.id, goal, policy)
+        .and_then(|p| p.first())
+        .ok_or(MoveError::InvalidSwap)?;
+    if !next.tunnel {
+        cursor.select(state, next.plot)?;
+    }
+    prepare_from(state, &cursor, next.plot, true, next.tunnel)
+}
+
+/// SwapUnits::Start calls MoveTo once per formation. The return route
+/// sees the first placement and may start with a detour (Windows 52, T443).
+pub(crate) fn start_swap(w: &mut WorldMut<'_>, first: UnitId, second: UnitId, avoid_danger: bool) {
+    use search::MovementPolicy;
+    let from = w.unit(first).plot;
+    let to = w.unit(second).plot;
+    for (unit, goal) in [(first, to), (second, from)] {
+        for member in w.state().escort_group(unit).members() {
+            orders::clear(w, member, true);
         }
-        Err(e) => return Err(e),
-    };
-    // GetSwapUnit tests with flag 4 alone. Start then applies the
-    // requested danger restriction independently to each half.
-    let safe = |p: PlotId| {
-        !avoid_danger
-            || state
+        let state = w.state();
+        let mut policy = if avoid_danger {
+            let projected = MovementPolicy::projected(false, true, true);
+            state
                 .initial_danger
-                .as_ref()
-                .is_none_or(|levels| levels[p.index()] == 0)
-    };
-    let outward = outward.filter(|step| safe(step.to));
-    Ok([
-        outward,
-        back.filter(|step| outward.is_some() && !blocked_return && safe(step.to)),
-    ])
+                .as_deref()
+                .map_or(projected, |d| projected.avoiding(d))
+        } else {
+            MovementPolicy::MOVE
+        };
+        if unit == first {
+            policy = policy.ignoring_stacking();
+        }
+        if let Ok(step) = first_step(state, w.unit(unit), goal, policy) {
+            apply_step(w, step);
+        }
+    }
 }

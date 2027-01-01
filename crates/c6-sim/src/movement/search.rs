@@ -373,13 +373,13 @@ impl<'a> MovementPolicy<'a> {
         route: RoutePolicy::MOVE,
         danger: Danger::Ignore,
     };
-    pub(super) const SWAP: Self = Self {
-        route: RoutePolicy {
-            ignore_stacking: true,
-            ..RoutePolicy::MOVE
-        },
-        ..Self::MOVE
-    };
+    pub(super) const SWAP: Self = Self::MOVE.ignoring_stacking();
+
+    pub(super) const fn ignoring_stacking(mut self) -> Self {
+        self.route.ignore_stacking = true;
+        self
+    }
+
     pub const SAFE: Self = Self {
         danger: Danger::Capture,
         ..Self::MOVE

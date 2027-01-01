@@ -234,18 +234,9 @@ impl Dispatch<'_> {
                 to,
                 avoid_danger,
             } => {
-                let (second, steps) =
-                    movement::prepare_swap_order(s, actor, first, to, avoid_danger)?;
+                let second = movement::swap_partner(s, actor, first, to)?;
                 if let Some(w) = &mut self.world() {
-                    for (unit, step) in [first, second].into_iter().zip(steps) {
-                        // SwapUnits::Start wakes and clears both formations,
-                        // including ships that detach during the exchange.
-                        for member in w.state().escort_group(unit).members() {
-                            movement::orders::clear(w, member, true);
-                        }
-                        let Some(step) = step else { continue };
-                        movement::apply_step(w, step);
-                    }
+                    movement::start_swap(w, first, second, avoid_danger);
                 }
                 return Ok(());
             }
