@@ -678,22 +678,23 @@ pub(super) fn finish_funded(
     None
 }
 
-// Restoring the quarter reapplies its one-time adjacent-center modifier.
+// Completing or restoring the district attaches its influence modifier.
 fn district_envoy(
     world: &mut WorldMut<'_>,
     owner: PlayerId,
     kind: c6_core::DistrictKind,
     plot: PlotId,
 ) {
-    if world.rules().district(kind).role == c6_rules::DistrictRole::DiplomaticQuarter
-        && world
-            .state()
-            .board()
-            .geometry()
-            .neighbors_raw(plot)
-            .into_iter()
-            .filter_map(PlotId::into_option)
-            .any(|adjacent| world.state().city_at_plot(adjacent).is_some())
+    if kind == c6_core::DistrictKind::Acropolis
+        || world.rules().district(kind).role == c6_rules::DistrictRole::DiplomaticQuarter
+            && world
+                .state()
+                .board()
+                .geometry()
+                .neighbors_raw(plot)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+                .any(|adjacent| world.state().city_at_plot(adjacent).is_some())
     {
         world.increase_envoys(owner, 1);
     }
