@@ -123,7 +123,7 @@ pub(super) fn visit(w: &mut WorldMut<'_>, guest: PlayerId, host: PlayerId, polic
         };
         let s = w.state();
         let u = s.units().get(id).unwrap();
-        if s.board().owner(u.plot) == Some(host) {
+        if u.plot.is_some() && s.board().owner(u.plot) == Some(host) {
             check(w, id, cause);
         }
     }
