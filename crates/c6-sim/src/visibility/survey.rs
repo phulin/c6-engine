@@ -43,48 +43,27 @@ pub(super) fn learn(
     let Some(p) = w.players().get(observer) else {
         return;
     };
-    let already_visible = p.visible.contains(i);
-    let discovered_before = p.discovered.contains(i);
-    let remembered = p.remembered[i];
-    let Some(resources) = w.state().resource_visibility(observer) else {
-        return;
-    };
-    if already_visible || (!visible && discovered_before) {
+    if p.visible.contains(i) || (!visible && p.discovered.contains(i)) {
         return;
     }
     let plot = PlotId::from_index(i);
-    let discovery = discoveries.as_mut().and_then(|found| {
-        found.observe(
-            |j| {
-                w.players()
-                    .get(observer)
-                    .is_some_and(|p| p.discovered.contains(j))
-            },
-            w.board(),
-            i,
-            visible,
-            None,
-        )
-    });
-    let mut memory = snapshot(
-        w.rules(),
-        w.board(),
-        w.state().districts(),
-        Some(resources),
-        plot,
-    );
-    if !shared || discovered_before {
-        memory.resource = remembered.resource;
+    let old = p.plot_knowledge(plot);
+    let discovery = discoveries
+        .as_mut()
+        .and_then(|found| found.observe(|j| p.discovered.contains(j), w.board(), i, visible, None));
+    let mut memory = snapshot(w.state(), Some(p), plot);
+    if !shared || old.discovered {
+        memory.resource = old.memory.resource;
     }
     if !visible {
-        memory.route = remembered.route;
-        memory.pillaged_route = remembered.pillaged_route;
+        memory.route = old.memory.route;
+        memory.pillaged_route = old.memory.pillaged_route;
     }
-    let mut known = p.plot_knowledge(plot);
+    let mut known = old;
     known.surveyed_without_resources |= !shared;
     known.discovered = true;
     known.memory = memory;
-    w.set_plot_knowledge(observer, plot, known);
+    w.set_plot_knowledge(observer, plot, old, known);
     contacts::view_plot(w, observer, plot, None, visible);
     if let Some(found) = discovery {
         found.apply(w, observer);

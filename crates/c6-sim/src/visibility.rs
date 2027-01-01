@@ -115,14 +115,7 @@ pub fn snapshot_plot_for_player(
     player_id: PlayerId,
     plot: PlotId,
 ) -> RememberedPlot {
-    let rules = state.rules();
-    snapshot(
-        rules,
-        state.board(),
-        state.districts(),
-        state.resource_visibility(player_id),
-        plot,
-    )
+    snapshot(state, state.players().get(player_id), plot)
 }
 
 mod survey;
@@ -199,13 +192,12 @@ impl PlotKnowledge {
     #[inline]
     pub(crate) fn refresh(&mut self, state: &GameState, p: &Player, plot: PlotId) {
         let rules = state.rules();
-        let resources = state.resource_visibility(p.id).expect("live observer");
         let b = state.board();
-        let mut memory = snapshot(rules, b, state.districts(), Some(resources), plot);
+        let mut memory = snapshot(state, Some(p), plot);
         if p.kind == crate::state::PlayerKind::CityState
             && self.visible
             && let Some(kind) = b.resource(plot)
-            && !resources.sees_without_patron(rules.resource(kind))
+            && !p.sees_resource(rules.resource(kind))
         {
             // UpdateSuzerain and the patron's research do not dispatch
             // UpdateRevealedAt for the donor. Keep its explicit layer until
@@ -249,18 +241,15 @@ pub(crate) fn live_resource_report(
 }
 
 #[inline]
-fn snapshot(
-    rules: &CompiledRules,
-    b: &Board,
-    districts: &c6_core::EntityStore<c6_core::DistrictId, crate::state::District>,
-    p: Option<crate::state::entities::ResourceVisibility>,
-    plot: PlotId,
-) -> RememberedPlot {
+fn snapshot(state: &GameState, p: Option<&Player>, plot: PlotId) -> RememberedPlot {
+    let rules = state.rules();
+    let b = state.board();
+    let districts = state.districts();
     let mut resource = b.resource(plot).unwrap_or(c6_core::ResourceKind::NONE);
     if resource.is_some()
         && (rules.resource(resource).reveal_tech.is_some()
             || rules.resource(resource).reveal_civic.is_some())
-        && !p.is_some_and(|pl| pl.sees_resource(rules.resource(resource)))
+        && !p.is_some_and(|pl| state.sees_resource(pl, rules.resource(resource)))
     {
         resource = c6_core::ResourceKind::NONE;
     }
@@ -711,9 +700,10 @@ pub(crate) fn refresh_memory(world: &mut WorldMut<'_>, observers: BitMask64, plo
                 break;
             };
             if p.visible.contains(plot.index()) {
-                let mut known = p.plot_knowledge(plot);
+                let old = p.plot_knowledge(plot);
+                let mut known = old;
                 known.refresh(world.state(), p, plot);
-                world.set_plot_knowledge(player, plot, known);
+                world.set_plot_knowledge(player, plot, old, known);
             }
         }
         world.reconcile_post_reports(player, false);

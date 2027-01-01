@@ -138,26 +138,25 @@ impl WorldMut<'_> {
         );
         self.state.board.camp_regions = labels;
         self.state.board.camp_eligible = camp_eligible;
+        self.state.index_surveys();
     }
 
     /// Collect known regions once at activation. A later discovery
     /// cannot redirect another unit's tertiary search in that activation.
     pub fn collect_exploration_regions(&mut self, owner: PlayerId) {
-        let board = &self.state.board;
-        let labels = board.camp_regions();
-        if labels.is_empty() {
-            return;
-        }
-        let Some(player) = self.state.players.get(owner) else {
+        let Some(regions) = self.state.exploration.get_mut(owner.index()) else {
             return;
         };
-        let known = &mut self.state.exploration[owner.index()].known;
-        known.grow(board.camp_eligible.len() + 1);
+        let counts = &self.state.derived.surveyed()[owner.index()];
+        if counts.is_empty() {
+            return;
+        }
+        let known = &mut regions.known;
+        known.grow(counts.len());
         known.clear();
-        for i in player.discovered.iter_ones() {
-            let id = labels[i];
-            if id != 0 {
-                known.insert(usize::from(id));
+        for (region, &count) in counts.iter().enumerate().skip(1) {
+            if count > 0 {
+                known.insert(region);
             }
         }
     }

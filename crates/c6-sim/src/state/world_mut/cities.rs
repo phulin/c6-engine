@@ -1450,7 +1450,7 @@ impl WorldMut<'_> {
         if previous.kind != kind {
             self.state
                 .city_effects_changed(&[city], c6_rules::modifier::CityChange::District(kind));
-            self.state.trade_tile_changed(plot, None);
+            self.state.trade_tile_changed(plot);
         }
         self.district_site_changed(city, plot, previous.kind);
     }

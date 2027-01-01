@@ -5,24 +5,25 @@ use visibility::PlotKnowledge;
 impl WorldMut<'_> {
     pub(crate) fn observe_plot(&mut self, player: PlayerId, plot: PlotId, reveal_resources: bool) {
         let p = self.players().get(player).unwrap();
-        let mut known = p.plot_knowledge(plot);
+        let old = p.plot_knowledge(plot);
+        let mut known = old;
         known.surveyed_without_resources &= !reveal_resources;
         // City-state reports depend on visibility before this sight gain.
         known.refresh(self.state, p, plot);
         known.visible = true;
         known.discovered = true;
-        self.set_plot_knowledge(player, plot, known);
+        self.set_plot_knowledge(player, plot, old, known);
     }
 
     pub(crate) fn set_plot_knowledge(
         &mut self,
         player: PlayerId,
         plot: PlotId,
+        old: PlotKnowledge,
         new: PlotKnowledge,
     ) {
         let i = plot.index();
         let p = self.state.players.get_mut(player).unwrap();
-        let old = p.plot_knowledge(plot);
         if old.memory.district_city != new.memory.district_city
             || old.memory.owner() != new.memory.owner()
         {
@@ -48,7 +49,7 @@ impl WorldMut<'_> {
         }
         if old.discovered != new.discovered {
             self.state.update_map_tile(plot);
-            self.state.trade_tile_changed(plot, Some(player));
+            self.state.discovery_changed(plot, player, new.discovered);
         } else if old.visible != new.visible {
             self.state.touch_plot(plot);
         }
@@ -63,11 +64,12 @@ impl WorldMut<'_> {
 
     pub fn remember_plot(&mut self, player: PlayerId, plot: PlotId, memory: RememberedPlot) {
         if let Some(p) = self.players().get(player) {
-            let mut known = p.plot_knowledge(plot);
+            let old = p.plot_knowledge(plot);
+            let mut known = old;
             known.discovered = true;
             known.surveyed_without_resources = false;
             known.memory = memory;
-            self.set_plot_knowledge(player, plot, known);
+            self.set_plot_knowledge(player, plot, old, known);
         }
     }
 
@@ -116,7 +118,7 @@ impl WorldMut<'_> {
         if let Some(p) = self.players().get(player) {
             let old = p.plot_knowledge(plot);
             if old.discovered != discovered {
-                self.set_plot_knowledge(player, plot, PlotKnowledge { discovered, ..old });
+                self.set_plot_knowledge(player, plot, old, PlotKnowledge { discovered, ..old });
             }
         }
     }
@@ -133,6 +135,7 @@ impl WorldMut<'_> {
                 self.set_plot_knowledge(
                     player,
                     plot,
+                    old,
                     PlotKnowledge {
                         surveyed_without_resources,
                         ..old
@@ -146,7 +149,7 @@ impl WorldMut<'_> {
         if let Some(p) = self.players().get(player) {
             let old = p.plot_knowledge(plot);
             if old.memory != memory {
-                self.set_plot_knowledge(player, plot, PlotKnowledge { memory, ..old });
+                self.set_plot_knowledge(player, plot, old, PlotKnowledge { memory, ..old });
             }
         }
     }

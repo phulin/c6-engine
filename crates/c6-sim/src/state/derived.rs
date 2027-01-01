@@ -12,6 +12,12 @@ pub(super) struct Cache {
     values: Arc<Derived>,
 }
 
+impl Cache {
+    pub(super) fn surveyed(&self) -> &[Vec<u32>] {
+        &self.values.surveyed
+    }
+}
+
 // Storage and initialization history are never part of simulation identity.
 impl PartialEq for Cache {
     fn eq(&self, _: &Self) -> bool {
@@ -48,6 +54,7 @@ pub(crate) struct Derived {
     economy: u64,
     blocks: Vec<u64>,
     pub(crate) tile_tick: Vec<u64>,
+    surveyed: Vec<Vec<u32>>,
     pub(crate) player_tick: Vec<u64>,
     pub(crate) city_tick: Vec<u64>,
     units: Arc<UnitIndex>,
@@ -153,6 +160,7 @@ impl GameState {
             indexes.trade.register(id, route);
         }
         self.derived.values = Arc::new(indexes);
+        self.index_surveys();
         if self.players().slot_count() != 0 {
             self.init_cities();
             self.init_supplies();
@@ -1069,6 +1077,33 @@ impl GameState {
         }
     }
 
+    // Region labels are replaced together during map generation. Later
+    // discovery edits affect only one observer and one counter.
+    pub(super) fn index_surveys(&mut self) {
+        let counts = self
+            .players
+            .iter()
+            .map(|(_, p)| self.survey_counts(p))
+            .collect();
+        self.derived_mut().surveyed = counts;
+    }
+
+    fn survey_counts(&self, player: &super::Player) -> Vec<u32> {
+        if self.board.camp_regions.is_empty() {
+            return Vec::new();
+        }
+        let mut counts = vec![0; self.board.camp_eligible.len() + 1];
+        for i in player.discovered.iter_ones() {
+            counts[usize::from(self.board.camp_regions[i])] += 1;
+        }
+        counts
+    }
+
+    pub(super) fn add_survey(&mut self, player: &super::Player) {
+        let counts = self.survey_counts(player);
+        self.derived_mut().surveyed.push(counts);
+    }
+
     pub(super) fn trade_price_changed(&mut self, p: PlotId) {
         // Centers and canal crossings have a fixed cost regardless of roads.
         if self.city_at_plot(p).is_none() && !crate::movement::infrastructure::dual_domain(self, p)
@@ -1080,21 +1115,32 @@ impl GameState {
         }
     }
 
-    pub(super) fn trade_tile_changed(&mut self, p: PlotId, viewer: Option<PlayerId>) {
-        if viewer.is_some_and(|id| {
-            self.players
-                .get(id)
-                .is_some_and(|p| p.kind != super::PlayerKind::Major)
-        }) {
-            return;
-        }
+    pub(super) fn discovery_changed(&mut self, p: PlotId, viewer: PlayerId, discovered: bool) {
         let d = Arc::make_mut(&mut self.derived.values);
-        d.floods.tile(&self.board, p, viewer);
-        if viewer.is_none() {
-            let tile = economy::trade::Tile::at(self, p);
-            Arc::make_mut(&mut self.derived_mut().trade_tiles)[p.index()] = tile;
+        if let Some(&region) = self.board.camp_regions.get(p.index()) {
+            let count = &mut d.surveyed[viewer.index()][usize::from(region)];
+            if discovered {
+                *count += 1;
+            } else {
+                *count -= 1;
+            }
+        }
+        if self
+            .players
+            .get(viewer)
+            .is_some_and(|p| p.kind == super::PlayerKind::Major)
+        {
+            d.floods.tile(&self.board, p, Some(viewer));
         }
     }
+
+    pub(super) fn trade_tile_changed(&mut self, p: PlotId) {
+        let tile = economy::trade::Tile::at(self, p);
+        let d = Arc::make_mut(&mut self.derived.values);
+        d.floods.tile(&self.board, p, None);
+        Arc::make_mut(&mut d.trade_tiles)[p.index()] = tile;
+    }
+
     pub(super) fn resource_knowledge_changed(
         &mut self,
         viewer: PlayerId,
@@ -1433,6 +1479,7 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
                     .collect::<Vec<_>>(),
             )
         };
+        assert_eq!(s.derived().surveyed, fresh.derived().surveyed);
         assert_eq!(s.derived().trade_tiles, fresh.derived().trade_tiles);
         assert_eq!(s.derived().city_plots, fresh.derived().city_plots);
         assert_eq!(snapshot(s), snapshot(&fresh));

@@ -115,7 +115,7 @@ impl WorldMut<'_> {
         self.state.refresh_crossings(plot);
         let def = self.rules().district(kind);
         if def.free_embark || def.role == c6_rules::DistrictRole::Canal {
-            self.state.trade_tile_changed(plot, None);
+            self.state.trade_tile_changed(plot);
         }
         self.land_use_changed(plot, true);
     }
@@ -318,7 +318,7 @@ impl WorldMut<'_> {
         for kind in kinds.into_iter().flatten().filter(|k| k.is_some()) {
             let def = self.state.rules().improvement(kind);
             if def.tunnel {
-                self.state.trade_tile_changed(plot, None);
+                self.state.trade_tile_changed(plot);
             }
             renewable |= def.renewable_power > 0;
             drought |= def.prevents_drought;
@@ -1085,7 +1085,7 @@ impl WorldMut<'_> {
         }
         self.state.refresh_crossings(plot);
         if self.rules().wonder(kind).bridge {
-            self.state.trade_tile_changed(plot, None);
+            self.state.trade_tile_changed(plot);
         }
         self.land_use_changed(plot, true);
     }

@@ -210,7 +210,7 @@ impl<'a> WorldMut<'a> {
     // Trade reads terrain, hazards, roads, portals, city domains and
     // refueling districts. Other edits update ordinary movement only.
     fn map_changed(&mut self, plot: PlotId, routes: bool) {
-        self.state.trade_tile_changed(plot, None);
+        self.state.trade_tile_changed(plot);
         self.land_use_changed(plot, routes);
     }
 
@@ -390,6 +390,7 @@ impl<'a> WorldMut<'a> {
             player.team = c6_core::TeamId::new(id.raw());
             self.state.starting_majors = self.state.starting_majors.saturating_add(1);
         }
+        self.state.add_survey(&player);
         let inserted = self.state.players.insert(player);
         self.state.exploration.push(Default::default());
         debug_assert_eq!(id, inserted);
@@ -580,7 +581,7 @@ impl<'a> WorldMut<'a> {
         self.state.border_changed(plot, former);
         // Trade ignores borders, but annexation clears a submerged tile's old domain.
         if submerged {
-            self.state.trade_tile_changed(plot, None);
+            self.state.trade_tile_changed(plot);
         }
         if self
             .board()

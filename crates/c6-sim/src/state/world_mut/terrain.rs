@@ -162,7 +162,7 @@ impl WorldMut<'_> {
         if (old == Feature::Ice) != (feature == Feature::Ice)
             || (b.feature_danger(plot, old) > 0) != (b.feature_danger(plot, feature) > 0)
         {
-            self.state.trade_tile_changed(plot, None);
+            self.state.trade_tile_changed(plot);
         } else if old.movement_surcharge() != feature.movement_surcharge()
             && b.landmark(plot).is_none()
             && !b.terrain(plot).is_water()
