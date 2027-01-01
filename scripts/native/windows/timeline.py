@@ -106,6 +106,10 @@ def transitions(rows):
                 # The player operation has already requested all of those effects.
                 row["kind"] = "effect"
                 row["parent_action"] = operation["event_index"]
+            elif row["name"] == "recruit_person":
+                # Recruitment can trigger a foreign Great Library boost
+                # and its research decision inside the same activation.
+                row["kind"] = "effect"
             elif row["name"] in ("delegation", "embassy"):
                 # SetHasDelegationAt and SetHasEmbassyAt write the relationship
                 # after the host answers. They also run on removal.
