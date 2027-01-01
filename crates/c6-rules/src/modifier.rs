@@ -289,7 +289,6 @@ channels! {
     SupportPercent: Percent,
     AdjacentAntiCavalry: Flat,
     GeneralPointsOnKill: Flat,
-    TrainedSciencePercent: Percent,
     ImprovedRouteLevel: Flat,
     FeatureAppeal: Flat,
     FreePowerPercent: Percent,

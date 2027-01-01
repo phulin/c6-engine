@@ -163,7 +163,7 @@ fn basilikoi_separates_training_from_completion_science_and_grants_a_free_promot
         (infantry, false, false, 2500, 25),
         (cavalry, false, false, 2500, 25),
         (cavalry, true, false, 0, 25),
-        (cavalry, false, true, 0, 0),
+        (cavalry, false, true, 2500, 0),
         (UnitKind::Builder, false, false, 0, 0),
         (UnitKind::Scout, false, false, 750, 0),
     ] {

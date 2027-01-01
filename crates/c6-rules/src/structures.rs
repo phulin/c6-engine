@@ -657,9 +657,6 @@ pub(crate) fn install(r: &mut Ruleset) {
             });
         }
     }
-    r.buildings[BuildingKind::BasilikoiPaides.index()].modifiers.push(ModifierDef {
-        target:TargetKind::City,channel:Channel::TrainedSciencePercent,predicate:Predicate::Always,op:ModifierOp::AddPercent(25)
-    });
     links(&mut r.buildings[BuildingKind::BasilikoiPaides.index()], &[], &[BuildingKind::Stable]);
     for key in [BuildingKind::Barracks, BuildingKind::BasilikoiPaides, BuildingKind::Stable, BuildingKind::Ordu, BuildingKind::Armory, BuildingKind::MilitaryAcademy] {
         r.buildings[key.index()].modifiers.push(ModifierDef {

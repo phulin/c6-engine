@@ -515,14 +515,15 @@ fn trained_yields(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::UnitKind) {
     if def.formation == c6_rules::FormationClass::Civilian {
         return;
     }
-    let owner = w.state().cities().get(city).unwrap().owner;
-    let percent =
-        |channel| Evaluation::for_city(w.state(), city).sum_i32(TargetKind::City, channel);
-    let science = percent(Channel::TrainedSciencePercent);
-    let culture = percent(Channel::TrainedCulturePercent);
+    let c = w.state().cities().get(city).unwrap();
+    let owner = c.owner;
+    let culture = Evaluation::for_city(w.state(), city)
+        .sum_i32(TargetKind::City, Channel::TrainedCulturePercent);
     let cost = w.state().game_speed().adjust(def.cost);
-    if science > 0 {
-        crate::progression::instant_science(w, owner, cost * science);
+    // BASILIKOI_PAIDES_SCIENCE_TRAINED_UNIT is a permanent grant.
+    // Pillaging stops training XP but leaves the science award (52, T362).
+    if c.has_building(c6_core::BuildingKind::BasilikoiPaides) {
+        crate::progression::instant_science(w, owner, cost * 25);
     }
     if culture > 0 {
         // ScaleByPercentage truncates to Q8 after speed adjusts the integer base cost.
