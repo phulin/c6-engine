@@ -925,7 +925,15 @@ pub(super) fn run<const SINGLE: bool>(
     {
         return false;
     }
-    let remaining = cursor.movement;
+    // MoveTo tests the first node for combat before applying the ZoC
+    // lock. Price the entire attack search with the formation balance,
+    // or a detour starting next turn can underbid a legal adjacent hit.
+    let remaining = if cursor.moved_into_zoc && projection.is_some_and(|p| p.can_attack()) {
+        super::escorts::balance_in(state, *u, NavView::Actual)
+            .map_or(cursor.movement, |group| group.movement)
+    } else {
+        cursor.movement
+    };
     let fresh = !cursor.has_moved && remaining == cursor.movement_start;
     let mut min_edge = regions.minimum(&nav, &profile, start);
     if let Some((land, _)) = landing.as_deref() {

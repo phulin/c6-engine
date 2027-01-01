@@ -215,7 +215,7 @@ impl Query<'_> {
         edge: Edge,
     ) -> Option<(Arrival, Mp)> {
         let cross = self.crossing::<SOLO>(a, to, edge)?;
-        let mut available = cross.available();
+        let available = cross.available();
         let attack = order.can_attack()
             && self.goal == Some(to)
             && edge.dir != 6
@@ -224,16 +224,6 @@ impl Query<'_> {
                 || cross.active.lead.stack == c6_rules::UnitDef::RELIGIOUS
                     && edge.occupants.foreign_religious());
         if attack {
-            if initial && available.is_zero() {
-                // A new operation in ZoC can still test the adjacent
-                // attack node. Never unlock an ordinary departure.
-                if let Ok(group) =
-                    super::super::escorts::balance_in(order.state, *order.u, NavView::Actual)
-                    && group.moved_into_zoc
-                {
-                    available = group.movement;
-                }
-            }
             let fresh = a.unit_remaining.is_some_and(Mp::is_zero);
             if !order.valid_attack(a, to, fresh.then(|| self.lead_refill(a, a.embarked))) {
                 return None;
