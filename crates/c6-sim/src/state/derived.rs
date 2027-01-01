@@ -617,10 +617,13 @@ impl GameState {
         let b = &mut self.board;
         b.recorded_appeal
             .retain(|&(q, _)| b.geometry.distance(p, q) > 1);
+        // Plot yields, district adjacency and appeal read immediate neighbors.
+        // NearWonder is a city effect handled by wonder_changed. NearHolySite
+        // is evaluated at combat time and contributes no cached plot yields.
         let plots = self
             .board()
             .geometry()
-            .neighborhood(p, self.rules().modifiers.plot_radius)
+            .neighborhood(p, 1)
             .filter(|&q| self.board().owner(q).is_some())
             .collect();
         self.refresh_territory(plots, &[]);
