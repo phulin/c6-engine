@@ -259,6 +259,7 @@ pub fn unit(
                     destination,
                     known_only: flags & 1 != 0,
                     avoid_land_danger: flags & 8 != 0,
+                    avoid_hostile: flags & 2 != 0,
                 }
             } else {
                 M::MoveTo { unit, destination }

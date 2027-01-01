@@ -261,10 +261,11 @@ fn route(
             destination,
             known_only,
             avoid_land_danger,
+            avoid_hostile,
             ..
         } => (
             destination,
-            Policy::projected(known_only, avoid_land_danger),
+            Policy::projected(known_only, avoid_land_danger, avoid_hostile),
         ),
         _ => return,
     };

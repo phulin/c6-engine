@@ -235,12 +235,13 @@ fn attack_into_fog_checks_a_new_encampment() {
 }
 
 #[test]
-fn unknown_goal_projects_the_same_route_regardless_of_hidden_terrain() {
+fn unknown_intermediate_terrain_does_not_change_the_projected_route() {
     for terrain in [Terrain::Grassland, Terrain::Mountain] {
         let (mut sim, start) = field();
         let destination = shift(start, 4);
         let mut w = sim.world_mut();
-        w.set_terrain(destination, terrain, false);
+        // PathDestValid checks the actual goal, but not hidden intermediate tiles.
+        w.set_terrain(shift(start, 3), terrain, false);
         for offset in 0..=2 {
             w.set_route(shift(start, offset), RouteTier::Classical);
         }
@@ -406,6 +407,7 @@ fn replanning_in_transit_spends_the_last_move_to_leave_the_stack() {
             destination,
             known_only: false,
             avoid_land_danger: false,
+            avoid_hostile: false,
         });
         assert_eq!(
             leg(&mut sim, order),
@@ -816,6 +818,7 @@ fn projected_move_checks_occupants_on_the_moving_units_layer() {
             destination,
             known_only: false,
             avoid_land_danger: true,
+            avoid_hostile: false,
         });
         let steps = leg(&mut sim, order);
         assert_eq!(steps, if allowed { vec![destination] } else { vec![] });
@@ -891,6 +894,7 @@ fn known_settler_route_uses_a_guard_only_at_the_destination() {
             destination: if stop_at_guard { post } else { beyond },
             known_only: true,
             avoid_land_danger: true,
+            avoid_hostile: false,
         });
         let steps = leg(&mut sim, order);
         assert_eq!(steps, if stop_at_guard { vec![post] } else { vec![] });
@@ -914,6 +918,7 @@ fn known_civilian_order_retains_its_wait_before_woods() {
         destination,
         known_only: true,
         avoid_land_danger: true,
+        avoid_hostile: false,
     });
     assert_eq!(leg(&mut sim, order), [stop]);
     let mut snapshot = sim.snapshot();
@@ -955,6 +960,7 @@ fn closing_automation_resumes_a_civilian_route_after_a_settler_moves() {
             mode: crate::state::MoveMode::Projected {
                 known_only: true,
                 avoid_land_danger: true,
+                avoid_hostile: false,
             },
         }),
     );
@@ -1027,6 +1033,7 @@ fn rejoin_civilian_route(rough: bool) {
             mode: crate::state::MoveMode::Projected {
                 known_only: true,
                 avoid_land_danger: true,
+                avoid_hostile: false,
             },
         }),
     );
@@ -1067,6 +1074,7 @@ fn closing_automation_skips_a_costly_waypoint_for_an_earlier_arrival() {
             mode: crate::state::MoveMode::Projected {
                 known_only: true,
                 avoid_land_danger: true,
+                avoid_hostile: false,
             },
         }),
     );
@@ -1119,6 +1127,7 @@ fn continuation_replans_with_the_issued_move_mode() {
             MoveMode::Projected {
                 known_only: true,
                 avoid_land_danger: true,
+                avoid_hostile: false,
             }
         };
         let orders = UnitOrders::active(crate::state::UnitOperation::MoveTo { destination, mode });
@@ -1265,6 +1274,7 @@ fn tactical_order_rechecks_a_wait_at_the_visibility_boundary_mid_route() {
                 mode: crate::state::MoveMode::Projected {
                     known_only: true,
                     avoid_land_danger: false,
+                    avoid_hostile: false,
                 },
             }),
         );
@@ -1308,6 +1318,7 @@ fn projected_order_retries_a_newly_visible_current_stop_before_the_goal() {
                 mode: crate::state::MoveMode::Projected {
                     known_only,
                     avoid_land_danger: true,
+                    avoid_hostile: false,
                 },
             }),
         );
@@ -1352,6 +1363,9 @@ fn city_state_builder_uses_danger_before_the_archer_reveals_a_scout() {
     w.set_met(MOHENJO, CHINA);
     w.set_war(MOHENJO, CHINA, true);
     for p in [start, goal, look, shift(goal, 1), shift(goal, 2), threat] {
+        // ScoutCaptureReach uses the scout's map. China knows the road
+        // before the city-state can see the scout.
+        w.set_plot_discovered(CHINA, p, true);
         w.set_route(p, RouteTier::Classical);
     }
     let builder = spawn_unit(&mut w, MOHENJO, UnitKind::Builder, start, None);
@@ -1386,6 +1400,7 @@ fn city_state_builder_uses_danger_before_the_archer_reveals_a_scout() {
             destination: goal,
             known_only: false,
             avoid_land_danger: true,
+            avoid_hostile: false,
         }),
     )
     .unwrap();
@@ -1425,6 +1440,7 @@ fn closing_builder_can_bypass_woods_to_rejoin_the_next_waypoint() {
             mode: crate::state::MoveMode::Projected {
                 known_only: true,
                 avoid_land_danger: true,
+                avoid_hostile: false,
             },
         }),
     );

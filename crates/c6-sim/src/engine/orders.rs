@@ -177,7 +177,12 @@ impl crate::WorldMut<'_> {
             MoveMode::Projected {
                 known_only,
                 avoid_land_danger,
-            } => Some(MovementPolicy::projected(known_only, avoid_land_danger)),
+                avoid_hostile,
+            } => Some(MovementPolicy::projected(
+                known_only,
+                avoid_land_danger,
+                avoid_hostile,
+            )),
             MoveMode::Ordinary | MoveMode::Attack => None,
         };
         let player = self.state().players().get(actor).unwrap();

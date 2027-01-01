@@ -303,6 +303,7 @@ fn a_failed_move_to_the_current_plot_leaves_a_sleeping_unit_asleep() {
         destination,
         known_only: true,
         avoid_land_danger: false,
+        avoid_hostile: false,
     });
     assert!(!sim.submit_operation(actor, order).unwrap());
     assert_eq!(

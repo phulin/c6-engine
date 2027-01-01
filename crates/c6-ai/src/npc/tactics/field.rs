@@ -373,6 +373,7 @@ impl MinorSeat {
                         destination,
                         known_only: false,
                         avoid_land_danger: false,
+                        avoid_hostile: false,
                     }))
                 }
                 Wander::Move(to) if v.can_queue_move_to(unit, to) => {

@@ -388,7 +388,7 @@ impl<'a> MovementPolicy<'a> {
         }
     }
     /// Future turns may cross occupied stops and unexplored terrain.
-    pub const PROJECTED: Self = Self::projected(false, false);
+    pub const PROJECTED: Self = Self::projected(false, false, false);
     /// Only the last step may enter unexplored terrain.
     pub const WORKER: Self = Self {
         route: RoutePolicy {
@@ -399,9 +399,9 @@ impl<'a> MovementPolicy<'a> {
     };
     pub const KNOWN: Self = Self {
         danger: Danger::Ignore,
-        ..Self::projected(true, false)
+        ..Self::projected(true, false, false)
     };
-    pub const KNOWN_SAFE: Self = Self::projected(true, true);
+    pub const KNOWN_SAFE: Self = Self::projected(true, true, false);
 
     /// Reject exposed plots using the supplied per-plot danger levels.
     pub fn avoiding(self, levels: &'a [u16]) -> Self {
@@ -425,9 +425,10 @@ impl<'a> MovementPolicy<'a> {
         }
     }
 
-    pub const fn projected(known: bool, capture: bool) -> Self {
+    pub const fn projected(known: bool, capture: bool, avoid_hostile: bool) -> Self {
         Self {
             route: RoutePolicy {
+                avoid_hostile,
                 knowledge: if known {
                     Knowledge::FirstUnknown
                 } else {

@@ -223,8 +223,11 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
             && q.nav.in_control_zone(&q.profile, p, origin.embarked);
         let from = q.nav.tile(p);
         if node.parent != NONE && from.no_transit()
-            || (mode.policy.avoid_hostile || mode.policy.exploration == Exploration::AvoidHostile)
-                && q.nav.hostile(p)
+            // PathValid flag 0x2 tests the actual owner of the parent,
+            // including territory beyond the revealed frontier.
+            || mode.policy.avoid_hostile && mode.state.board().owner(p)
+                .is_some_and(|id| mode.state.is_at_war(mode.u.owner, id))
+            || mode.policy.exploration == Exploration::AvoidHostile && q.nav.hostile(p)
         {
             continue;
         }

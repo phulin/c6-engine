@@ -112,6 +112,7 @@ impl Activation {
                             destination,
                             known_only: false,
                             avoid_land_danger: false,
+                            avoid_hostile: false,
                         }
                     }));
                 }

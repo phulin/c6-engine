@@ -779,6 +779,7 @@ fn projected_enemy_goal(visible: bool, known_only: bool) {
             destination,
             known_only,
             avoid_land_danger: false,
+            avoid_hostile: false,
         }),
     )
     .unwrap();
@@ -814,6 +815,39 @@ fn exploration_can_wait_before_crossing_an_occupied_tile() {
     assert_eq!((path[2].turn, path[2].remaining), (1, Mp::from_whole(2)));
     assert!(!path[2].can_stop);
     assert_eq!(path[3].turn, 1);
+}
+
+// Both 0x1008 and 0x100a avoid danger. Only the latter rejects
+// expansion from enemy territory, even when the plot is unknown.
+#[test]
+fn projected_path_can_end_but_not_continue_in_hostile_territory() {
+    let mut state = tactical_board();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let actor = PlayerId::new(0);
+    let enemy = PlayerId::new(2);
+    let [start, border, goal, center] = [51, 52, 53, 57].map(PlotId::new);
+    let settler = spawn_unit(&mut w, enemy, UnitKind::Settler, center, None);
+    let city = crate::lifecycle::apply_found_city(&mut w, enemy, settler, center, String::new());
+    w.claim_plot_for_city(city, border);
+    w.set_war(actor, enemy, true);
+    let unit = spawn_unit(&mut w, actor, UnitKind::Scout, start, None);
+    for i in 0..108 {
+        if !(48..60).contains(&i) {
+            w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+        }
+    }
+    crate::visibility::survey_world(&mut w, actor);
+    w.set_plot_visible(actor, border, false);
+    w.set_plot_discovered(actor, border, false);
+    let mut q = SpatialQueries::new(w.state(), actor);
+    let safe = Policy::projected(false, true, true);
+    assert!(q.ordered(unit, border, safe).is_some());
+    assert!(q.ordered(unit, goal, safe).is_none());
+    assert!(
+        q.ordered(unit, goal, Policy::projected(false, true, false))
+            .is_some()
+    );
 }
 
 // A visible barbarian controls the only exit even when the order is
@@ -859,6 +893,7 @@ fn projected_builder_checks_capture_risk_without_known_only() {
                 destination,
                 known_only: false,
                 avoid_land_danger,
+                avoid_hostile: true,
             }),
         )
         .unwrap();
@@ -922,6 +957,7 @@ fn known_naval_move_can_approach_threatened_water() {
             destination,
             known_only: true,
             avoid_land_danger: false,
+            avoid_hostile: false,
         }),
     )
     .unwrap();
@@ -2371,6 +2407,7 @@ fn embarked_builder_leaves_claimed_water_without_a_landing_surcharge() {
                 destination: land,
                 known_only: false,
                 avoid_land_danger: true,
+                avoid_hostile: false,
             }),
         )
         .unwrap();
@@ -2531,6 +2568,7 @@ fn projected_missionary_cannot_target_a_foreign_missionary_in_fog() {
             destination,
             known_only: false,
             avoid_land_danger: true,
+            avoid_hostile: false,
         }),
     )
     .unwrap();

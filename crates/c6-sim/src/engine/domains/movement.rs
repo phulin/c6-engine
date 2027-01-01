@@ -114,6 +114,8 @@ pub enum MovementOrder {
         known_only: bool,
         /// 0x9009 avoids exposed land as well (Standard 59405).
         avoid_land_danger: bool,
+        /// XP2 0x2 forbids expanding a path from enemy territory.
+        avoid_hostile: bool,
         unit: UnitId,
         destination: PlotId,
     },
@@ -138,10 +140,12 @@ impl MovementOrder {
             Self::ProjectedMove {
                 known_only,
                 avoid_land_danger,
+                avoid_hostile,
                 ..
             } => MoveMode::Projected {
                 known_only,
                 avoid_land_danger,
+                avoid_hostile,
             },
             Self::AttackMove { .. } => MoveMode::Attack,
             _ => MoveMode::Ordinary,

@@ -590,6 +590,7 @@ fn minor_uses_home_instead_of_founding_another_city() {
         if let Command::Movement(MovementOrder::ProjectedMove {
             known_only: false,
             avoid_land_danger: false,
+            avoid_hostile: false,
             unit: id,
             destination,
         }) = cmd

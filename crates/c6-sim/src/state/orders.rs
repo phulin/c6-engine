@@ -30,6 +30,7 @@ pub enum MoveMode {
     Projected {
         known_only: bool,
         avoid_land_danger: bool,
+        avoid_hostile: bool,
     },
     Explore {
         ignore_future_blockers: bool,
