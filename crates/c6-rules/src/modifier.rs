@@ -809,9 +809,6 @@ impl CompiledModifiers {
                 _ => {}
             }
             use ModifierSource::*;
-            if matches!(m.source, Promotion(_) | Unit(_)) {
-                continue;
-            }
             let mut add = |edit| {
                 let rows = changed_rows.entry(edit).or_default();
                 if rows.last() != Some(&i) {
@@ -856,13 +853,18 @@ impl CompiledModifiers {
         leader: Option<crate::Leader>,
     ) -> impl Iterator<Item = &CompiledModifier> {
         let shared = self.offsets[Self::STRIDE] as usize;
+        // Promotion buckets follow the leader buckets. Their prerequisites
+        // can change while the grant remains on the same unit (Lahore).
+        let promotions = self.offsets[(crate::Leader::ALL.len() + 1) * Self::STRIDE] as usize;
         let base = leader.map_or(0, |id| (id as usize + 1) * Self::STRIDE);
         let local = self.offsets[base] as usize..self.offsets[base + Self::STRIDE] as usize;
         self.changed_rows
             .get(&edit)
             .into_iter()
             .flatten()
-            .filter_map(move |&i| (i < shared || local.contains(&i)).then(|| &self.entries[i]))
+            .filter_map(move |&i| {
+                (i < shared || i >= promotions || local.contains(&i)).then(|| &self.entries[i])
+            })
     }
 
     pub fn governance(&self, source: ModifierSource) -> impl Iterator<Item = &CompiledModifier> {

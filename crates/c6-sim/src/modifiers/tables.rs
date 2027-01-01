@@ -78,6 +78,11 @@ impl Effects {
 
             for &uid in &player.units {
                 let ctx = Evaluation::for_unit(state, uid);
+                if let ModifierSource::Promotion(kind) = row.source
+                    && !ctx.unit.unwrap().promotions.contains(kind.index())
+                {
+                    continue;
+                }
                 let enable = ctx.attached(row);
                 let effects = self.unit(uid).unwrap();
                 let table = if combat {
@@ -155,6 +160,12 @@ impl Effects {
             .modifiers
             .changed_rows(edit, owner.player.unwrap().leader)
         {
+            if matches!(
+                m.source,
+                ModifierSource::Promotion(_) | ModifierSource::Unit(_)
+            ) {
+                continue;
+            }
             let tile = match m.def.op {
                 ModifierOp::SetFlag(_) => false,
                 _ if m.def.target == target => false,
