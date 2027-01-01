@@ -678,3 +678,24 @@ fn wilhelmina_counts_inbound_routes_but_spares_a_trader_waiting_to_renew() {
     w.remove_unit(trader);
     assert_eq!(sample(&mut w), -12);
 }
+
+#[test]
+fn reyna_receives_foreign_traffic_income_as_soon_as_a_route_opens() {
+    use c6_rules::GovernorKind::Reyna;
+    let (mut s, _, port, _, trader) = crossing();
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
+    unlock(&mut w);
+    w.appoint_governor(CHINA, Reyna);
+    w.set_governor_assignment(CHINA, Reyna, port);
+    w.add_governor_site(CHINA, Reyna, port, Reyna.turns_to_establish());
+    let mut sim = checkpoint(&s);
+    let income = |sim: &Simulator| crate::economy::city_yields(sim.state(), port).gold;
+    let before = income(&sim);
+    send(&mut sim, trader, port);
+    assert!(income(&sim) > before);
+    assert_eq!(income(&sim), income(&checkpoint(sim.state())));
+    let route = sim.state().trade_routes().iter().next().unwrap().0;
+    sim.world_mut().remove_trade_route(route);
+    assert_eq!(income(&sim), before);
+}

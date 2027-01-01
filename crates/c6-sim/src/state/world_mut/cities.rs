@@ -1078,13 +1078,22 @@ impl WorldMut<'_> {
     }
 
     pub fn adjust_city_foreign_route_traffic(&mut self, id: CityId, adding: bool) {
-        self.update_city(id, |c| {
-            c.foreign_routes_passing_through = if adding {
-                c.foreign_routes_passing_through + 1
-            } else {
-                c.foreign_routes_passing_through.saturating_sub(1)
-            };
-        });
+        let Some(city) = self.state.cities.get_mut(id) else {
+            return;
+        };
+        city.foreign_routes_passing_through = if adding {
+            city.foreign_routes_passing_through + 1
+        } else {
+            city.foreign_routes_passing_through.saturating_sub(1)
+        };
+        // Reyna pays the host directly, including intermediate cities.
+        let owner = self.state.players.get(city.owner).unwrap();
+        let reyna = c6_rules::GovernorKind::Reyna;
+        if owner.governor_assignments[reyna as usize] == id && owner.is_established(reyna) {
+            self.state.local_income(id);
+        } else {
+            self.state.touch_city(id);
+        }
     }
     pub fn keep_city_accession(&mut self, id: CityId) {
         self.update_city(id, |c| {
