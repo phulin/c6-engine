@@ -572,6 +572,14 @@ impl Member {
     pub fn embarked_at(&self, tile: TileNav) -> bool {
         self.domain == Domain::Land && !tile.land()
     }
+    // Disembarking returns before charging either the regular cost or
+    // the exit cost when the source already allows the starting domain.
+    #[inline]
+    pub(in crate::movement) fn prices_shore(&self, edge: Edge) -> bool {
+        edge.from.water() != edge.to.water()
+            && !(self.started_embarked && edge.from.claimed_water)
+    }
+
     #[inline(always)]
     pub fn step(&self, edge: Edge, embarked: bool, pass: bool) -> Result<TerrainStep, MoveError> {
         let next_embarked = self.entry(edge, embarked, pass)?;
@@ -602,16 +610,12 @@ impl Member {
             // Neither charges between two water plots at a bridge.
             // On embarkation XP2 gates both flags on source completion.
             if transition
-                && from.water() != to.water()
+                && self.prices_shore(edge)
                 && !self.exemptions.has(Exemptions::SHORES)
                 && !if from.water() {
-                    // XP2 Disembarking skips water whose city attributes
-                    // already allow the formation's starting domain (sea).
-                    self.started_embarked && from.claimed_water
-                        || to
-                            .district_shores()
-                            .or_else(|| from.district_shores())
-                            .unwrap_or(false)
+                    to.district_shores()
+                        .or_else(|| from.district_shores())
+                        .unwrap_or(false)
                 } else {
                     from.district_shores().is_some_and(|free| {
                         to.unfinished_shores

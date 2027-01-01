@@ -44,7 +44,7 @@ impl Crossing<'_> {
         let (a, to, edge, step) = (self.from, self.to, self.edge, self.step);
         let remaining = if lock || exhaust { Mp::ZERO } else { mp - cost };
         let exit_cost = if mp >= cost
-            && edge.from.water() != edge.to.water()
+            && self.active.lead.prices_shore(edge)
             && q.water::<SOLO>(a.plot, a.embarked) != q.water::<SOLO>(to, step.next_embarked)
         {
             mp - q.profile.path_base(edge.to.water())
