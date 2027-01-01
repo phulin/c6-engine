@@ -42,12 +42,29 @@ pub(super) fn is_input(row: &Value) -> bool {
 
 // Promises issued inside another operation are tagged as effects but
 // still require controller input. Keep preceding observations for comparison.
-fn observation(row: &Value) -> bool {
-    !is_input(row)
-        && matches!(
-            row["kind"].as_str(),
-            Some("effect" | "grant" | "selection" | "unlock" | "work_created" | "draw")
-        )
+fn observation(row: &Value, previous: Option<&Value>) -> bool {
+    match row["kind"].as_str() {
+        Some("effect" | "grant" | "selection" | "unlock" | "work_created" | "draw") => {
+            !is_input(row)
+        }
+        Some("phase") => {
+            row["owner"] == 63 && matches!(row["name"].as_str(), Some("controller" | "closed"))
+        }
+        Some("clear") => row["phase"] == "opening",
+        // Capture or suzerainty can trigger diplomacy before a controller choice.
+        Some("action") => {
+            trader_recall(row)
+                || automatic_peace(row)
+                || row["name"] == "declare_war"
+                    && matches!(
+                        row["arg"].as_i64().map(|n| n as i32),
+                        Some(1348783716 | -82274681 | 32824901)
+                    )
+        }
+        Some("result") => previous
+            .is_some_and(|start| trader_recall(start) && row["action"] == start["event_index"]),
+        _ => false,
+    }
 }
 
 pub(super) fn trader_recall(row: &Value) -> bool {
@@ -63,6 +80,17 @@ pub(super) fn automatic_peace(row: &Value) -> bool {
         && (row["parent_action"].is_number()
             || row["owner"].as_u64().is_some_and(|id| id >= 6)
             || row["phase"] == "world")
+}
+
+impl Tape {
+    fn skip_observations(&mut self) {
+        while let Some(Ok(row)) = self.source.next_if(|item| {
+            item.as_ref()
+                .is_ok_and(|row| observation(row, self.observations.back()))
+        }) {
+            self.observations.push_back(row);
+        }
+    }
 }
 
 impl Recorded {
@@ -134,49 +162,15 @@ impl Recorded {
         if let Some(e) = &t.error {
             return Err(e.clone().into());
         }
-        loop {
-            let row = t.source.next().ok_or("missing controller input")??;
-            match row["kind"].as_str() {
-                // Automatic tribe mechanics run in the native controller's turn hook.
-                Some("phase") if row["name"] == "controller" && row["owner"] == 63 => (),
-                _ if observation(&row) => (),
-                Some("clear") if row["phase"] == "opening" => (),
-                // A capture or suzerainty change may trigger diplomacy
-                // before the enclosing command asks for its next choice.
-                Some("action") if trader_recall(&row) || automatic_peace(&row) => (),
-                Some("result")
-                    if t.observations.back().is_some_and(|start| {
-                        trader_recall(start) && row["action"] == start["event_index"]
-                    }) =>
-                {
-                    ()
-                }
-
-                Some("action")
-                    if row["name"] == "declare_war"
-                        && matches!(
-                            row["arg"].as_i64().map(|n| n as i32),
-                            Some(1348783716 | -82274681 | 32824901)
-                        ) =>
-                {
-                    ()
-                }
-                _ => return Ok(row),
-            }
-            t.observations.push_back(row);
-        }
+        t.skip_observations();
+        Ok(t.source.next().ok_or("missing controller input")??)
     }
 
     fn respond(&self, actor: PlayerId, signal: Signal, actions: &mut Actions<'_>) -> Result<()> {
         if signal == Signal::ReviewPromises {
             loop {
                 let mut t = self.0.lock().unwrap();
-                while let Some(Ok(row)) = t
-                    .source
-                    .next_if(|item| item.as_ref().is_ok_and(observation))
-                {
-                    t.observations.push_back(row);
-                }
+                t.skip_observations();
                 let request = t.source.next_if(|item| {
                     item.as_ref().is_ok_and(|row| {
                         row["name"] == "request_promise"
