@@ -170,6 +170,23 @@ fn major_accident_cannot_shorten_existing_fallout() {
 }
 
 #[test]
+fn converting_a_pillaged_reactor_preserves_its_building_credit() {
+    let kind = BuildingKind::NuclearPowerPlant;
+    let (mut sim, city) = prepared(|w, city| {
+        reactor(w, city, 28);
+        w.pillage_building(city, kind);
+        city
+    });
+    let order = project(Some(BuildingKind::OilPowerPlant));
+    set(&mut sim, city, order);
+    assert_eq!(credit(&mut sim, city, 30000), Some(order));
+    let s = sim.state();
+    let c = s.cities().get(city).unwrap();
+    assert!(!c.has_building(kind));
+    assert_eq!(economy::building_progress_q8(s, c, kind), 360 * 256);
+}
+
+#[test]
 fn conversion_consumes_on_completion_and_rebuilding_starts_a_new_reactor() {
     let (mut sim, city) = prepared(|w, city| {
         reactor(w, city, 28);

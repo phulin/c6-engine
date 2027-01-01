@@ -4,7 +4,7 @@ use crate::state::ProductionOrder;
 
 impl WorldMut<'_> {
     // Replacing or removing items can orphan construction requests.
-    fn queue_items_changed(&mut self, id: CityId) {
+    pub(super) fn queue_items_changed(&mut self, id: CityId) {
         self.prune_construction_requests(id);
         self.state.queue_changed(id);
     }

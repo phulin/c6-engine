@@ -444,6 +444,46 @@ impl WorldMut<'_> {
     }
 
     pub fn remove_city_building(&mut self, id: CityId, kind: BuildingKind) {
+        use crate::state::{
+            ProductionItem::{Building, RepairBuilding},
+            ProductionOrder,
+        };
+        // RemoveBuilding clears the pillage flag, but the build queue
+        // keeps the same production account (including repair credit).
+        if let Some(city) = self.state.cities.get(id)
+            && city.pillaged_buildings.contains(kind.index())
+        {
+            let item = Building(kind);
+            let cost = crate::economy::city_production_cost_hundredths(self.state, city, item);
+            let credit = cost
+                - crate::economy::city_production_cost_hundredths(
+                    self.state,
+                    city,
+                    RepairBuilding(kind),
+                );
+            let city = self.state.cities.get_mut(id).unwrap();
+            if let Some(order) = city
+                .queue
+                .iter_mut()
+                .chain(&mut city.suspended)
+                .find(|o| o.item == RepairBuilding(kind))
+            {
+                order.item = item;
+                order.progress += credit;
+                order.cost = cost;
+                self.queue_items_changed(id);
+            } else if credit > 0 {
+                self.suspend_city_order(
+                    id,
+                    ProductionOrder {
+                        item,
+                        cost,
+                        progress: credit,
+                        fraction: 0,
+                    },
+                );
+            }
+        }
         if let Some(city) = self
             .state
             .cities
