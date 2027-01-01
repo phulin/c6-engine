@@ -105,6 +105,7 @@ fn main() {
     }
     writeln!(file, "];\nstatic LAYOUTS: [Layout; TargetKind::COUNT] = [").unwrap();
     for t in &layouts {
+        assert!(t.rows.len() <= u64::BITS as usize);
         writeln!(file,"Layout {{ scalar: {:?}, income: {:?}, rows: {:?}, amounts: {}, yields: {}, boundaries: {} }},",
             slots(&t.scalars), slots(&t.yields), slots(&t.rows),t.scalars.len(),t.yields.len(),t.rows.len()+1).unwrap();
     }

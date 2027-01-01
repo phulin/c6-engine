@@ -124,11 +124,11 @@ pub(crate) fn coastal_wonders<'a>(
 
 /// Sum scalar modifiers for `(target, channel)`.
 impl Evaluation<'_> {
-    #[inline]
+    #[inline(always)]
     pub fn sum_i32(&self, target: TargetKind, channel: Channel) -> i32 {
         if let Some(table) = self.table(target) {
-            let base = table.scalar(channel);
-            if !table.has_rows(channel) {
+            let base = table.scalar(target, channel);
+            if !table.has_rows(target, channel) {
                 return base;
             }
             return self.conditional_sum(table, channel, base);
@@ -140,6 +140,7 @@ impl Evaluation<'_> {
         self.scalar_rows(channel, base, table.live(self, channel), |_, _| {})
     }
 
+    #[inline(never)]
     pub(crate) fn scalar_contributions(
         &self,
         target: TargetKind,
@@ -213,13 +214,13 @@ impl Evaluation<'_> {
     }
 
     /// Sum flat `AddYields(y)` modifiers for `(target, channel)`.
-    #[inline]
+    #[inline(always)]
     pub fn sum_yields(&self, target: TargetKind, channel: Channel) -> Yields {
         let table = self.table(target);
         if let Some(t) = table
-            && !t.has_rows(channel)
+            && !t.has_rows(target, channel)
         {
-            return t.base_yields(channel);
+            return t.base_yields(target, channel);
         }
         self.conditional_yields(table, target, channel)
     }
@@ -232,7 +233,8 @@ impl Evaluation<'_> {
         channel: Channel,
     ) -> Yields {
         if let Some(t) = table {
-            return t.base_yields(channel) + self.sum_entries(t.live(self, channel), channel, None);
+            return t.base_yields(target, channel)
+                + self.sum_entries(t.live(self, channel), channel, None);
         }
         self.sum_entries(self.matching(target, channel), channel, None)
     }
@@ -244,7 +246,7 @@ impl Evaluation<'_> {
         let t = self
             .table(TargetKind::City)
             .expect("city modifiers installed");
-        let fixed = t.base_yields(channel);
+        let fixed = t.base_yields(TargetKind::City, channel);
         let rows = || t.rows(channel);
         let powered = |m: &&CompiledModifier| m.def.predicate == Predicate::CityPowered;
         let ordinary = rows().filter(|m| !powered(m) && self.requirements(m));

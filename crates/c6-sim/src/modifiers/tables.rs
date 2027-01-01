@@ -326,6 +326,8 @@ pub(super) struct Table {
     pub flag_checks: Vec<(RuleFlag, &'static CompiledModifier)>,
     // Offsets into the installed rows by channel. Each row comes from
     // the fixed catalog, which fits in u16 even before filtering.
+    // Only channels with contextual rows need to touch the offset array.
+    occupied: u64,
     offsets: Box<[u16]>,
     conditional: Vec<&'static CompiledModifier>,
 }
@@ -376,6 +378,7 @@ impl Table {
             flags: [0; RuleFlag::COUNT],
             experience_q8: 0,
             flag_checks: Vec::new(),
+            occupied: 0,
             offsets: vec![0; layout.boundaries].into(),
             conditional: Vec::new(),
         };
@@ -491,26 +494,24 @@ impl Table {
         &mut self.scalars[self.layout.scalar[ch as usize] as usize]
     }
 
-    #[inline]
-    pub(super) fn scalar(&self, ch: Channel) -> i32 {
-        self.scalars
-            .get(self.layout.scalar[ch as usize] as usize)
-            .copied()
-            .unwrap_or(0)
+    // Read the layout by the caller's target. Nearly all queries supply
+    // constants, so both the slot and the conditional mask fold at compile time.
+    #[inline(always)]
+    pub(super) fn scalar(&self, target: TargetKind, ch: Channel) -> i32 {
+        let i = LAYOUTS[target as usize].scalar[ch as usize];
+        self.scalars.get(i as usize).copied().unwrap_or(0)
     }
 
-    #[inline]
-    pub(super) fn base_yields(&self, channel: Channel) -> Yields {
-        self.yields
-            .get(self.layout.income[channel as usize] as usize)
-            .copied()
-            .unwrap_or(Yields::ZERO)
+    #[inline(always)]
+    pub(super) fn base_yields(&self, target: TargetKind, channel: Channel) -> Yields {
+        let i = LAYOUTS[target as usize].income[channel as usize];
+        self.yields.get(i as usize).copied().unwrap_or(Yields::ZERO)
     }
 
-    #[inline]
-    pub(super) fn has_rows(&self, channel: Channel) -> bool {
-        let i = self.layout.rows[channel as usize] as usize;
-        i != u8::MAX as usize && self.offsets[i] != self.offsets[i + 1]
+    #[inline(always)]
+    pub(super) fn has_rows(&self, target: TargetKind, channel: Channel) -> bool {
+        let i = LAYOUTS[target as usize].rows[channel as usize];
+        i != u8::MAX && self.occupied & (1u64 << i) != 0
     }
 
     fn change_row(&mut self, index: usize, m: &'static CompiledModifier, add: bool) {
@@ -529,13 +530,18 @@ impl Table {
             };
             let i = self.conditional[start..end].partition_point(|row| order(row) <= order(m));
             self.conditional.insert(start + i, m);
+            self.occupied |= 1 << index;
             for offset in &mut self.offsets[index + 1..] {
                 *offset += 1;
             }
         } else if start != end {
             let old = self.conditional.len();
             self.conditional.retain(|row| !std::ptr::eq(*row, m));
-            let removed = (old - self.conditional.len()) as u16;
+            let removed = old - self.conditional.len();
+            if removed == end - start {
+                self.occupied &= !(1 << index);
+            }
+            let removed = removed as u16;
             for offset in &mut self.offsets[index + 1..] {
                 *offset -= removed;
             }
@@ -615,7 +621,7 @@ impl<'a> Evaluation<'a> {
             TargetKind::Player
         })
     }
-    #[inline]
+    #[inline(always)]
     pub(super) fn table(&self, target: TargetKind) -> Option<&'a Table> {
         use TargetKind::*;
         let p = self.player?;
@@ -693,6 +699,7 @@ fn city_changes_match_fresh_tables_through_policy_and_source_removal() {
             assert_eq!(actual.flags, expected.flags);
             assert_eq!(actual.conditional, expected.conditional);
             assert_eq!(actual.offsets, expected.offsets);
+            assert_eq!(actual.occupied, expected.occupied);
             for row in &actual.conditional {
                 let channel = row.def.channel;
                 assert!(actual.rows(channel).any(|m| std::ptr::eq(m, *row)));
