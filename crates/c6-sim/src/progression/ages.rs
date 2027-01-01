@@ -461,7 +461,6 @@ fn record_event(
             era_score: points + bonus,
         };
         world.record_recruitment_moment(actor, item);
-        quests::award(world, actor, crate::state::EraQuest::GreatPerson);
     }
 }
 

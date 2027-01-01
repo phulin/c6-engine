@@ -748,15 +748,20 @@ fn grant(world: &mut WorldMut<'_>, actor: PlayerId, offer: Offer, method: Recrui
     for id in recipients {
         crate::movement::villages::eurekas(world, id, 1);
     }
-    super::ages::record(
-        world,
-        actor,
-        super::ages::Moment::GreatPerson {
-            person,
-            plot,
-            method,
-        },
-    );
+    // OnGreatPersonCreated records only classes available in the
+    // timeline. The dedication counts every earned Great Person.
+    if class != Class::Comandante {
+        super::ages::record(
+            world,
+            actor,
+            super::ages::Moment::GreatPerson {
+                person,
+                plot,
+                method,
+            },
+        );
+    }
+    super::ages::quests::award(world, actor, crate::state::EraQuest::GreatPerson);
     let bonus =
         Evaluation::for_player(world.state(), actor).sum_i32(TargetKind::Player, Channel::GpFavor);
     if bonus > 0 {
