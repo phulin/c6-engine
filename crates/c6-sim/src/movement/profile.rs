@@ -723,7 +723,7 @@ impl Allowance {
 
     pub fn placement(s: &GameState, u: &Unit, from: PlotId, embarked: bool) -> Mp {
         // SetLocation precedes SetEmbarked. Territory and clear terrain
-        // already use the arrival plot, but vegetation abilities still
+        // already use the arrival plot, but vegetation and nearby units still
         // describe the origin until the placement finishes.
         let mut ctx = modifiers::Evaluation::for_projected_unit(s, u, u.plot);
         let owner = s.board().owner(u.plot);
@@ -741,10 +741,11 @@ impl Allowance {
             c6_rules::TargetKind::Unit,
             c6_rules::Channel::MovementAllowance,
         );
-        Self::with_bonuses(s, u, [bonus; MovementSite::COUNT]).live(
+        Self::with_bonuses(s, u, [bonus; MovementSite::COUNT]).live_with_auras(
             s,
             u,
             u.plot,
+            from,
             embarked,
             super::NavView::Actual,
         )
@@ -796,6 +797,18 @@ impl Allowance {
         embarked: bool,
         view: super::NavView,
     ) -> Mp {
+        self.live_with_auras(state, u, plot, plot, embarked, view)
+    }
+
+    fn live_with_auras(
+        &self,
+        state: &GameState,
+        u: &Unit,
+        plot: PlotId,
+        aura_origin: PlotId,
+        embarked: bool,
+        view: super::NavView,
+    ) -> Mp {
         let known = view
             .observer()
             .and_then(|id| state.players().get(id))
@@ -819,12 +832,17 @@ impl Allowance {
         let (commander, comandante) = crate::progression::great_people::military::commanded_from(
             state,
             u,
-            plot,
+            aura_origin,
             view.observer(),
             crate::progression::great_people::military::Bonus::Movement,
         );
         let commander = commander
-            || crate::progression::religion::guru::guided_in(state, u, plot, view.observer());
+            || crate::progression::religion::guru::guided_in(
+                state,
+                u,
+                aura_origin,
+                view.observer(),
+            );
         self.at(
             site as usize,
             embarked,
@@ -832,7 +850,7 @@ impl Allowance {
             state.congress().emergency_movement(u.owner, owner)
                 + i32::from(commander)
                 + i32::from(comandante)
-                + i32::from(super::search::supplied(state, u, plot, view)),
+                + i32::from(super::search::supplied(state, u, aura_origin, view)),
             u.embarked,
         )
     }
