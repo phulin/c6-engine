@@ -265,6 +265,7 @@ pub(super) struct Occupants {
     neutral: u16,
     hostile: u16,
     pub capturable: bool,
+    pub parked_combat_air: bool,
     pub embarked_layers: u16,
     pub controllers: u8,
 }
@@ -283,6 +284,7 @@ impl Occupants {
         } else if def.domain == Domain::Air && !intercepting {
             // Stationed aircraft permit an overrun. An intercepting
             // fighter blocks hostile entry on the primary layer.
+            self.parked_combat_air |= def.is_combat();
         } else if def.on_primary_layer() && !def.is_combat() {
             self.capturable = true;
         } else {

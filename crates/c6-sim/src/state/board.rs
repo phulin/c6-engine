@@ -175,9 +175,9 @@ pub struct Board {
     /// Extra free-power attachment from annexing a damaged improvement.
     /// A repair adds the ordinary attachment without retracting this one.
     pub(in crate::state) annexed_power: Vec<PlotId>,
-    /// Inland centers granted sea access by a completed canal. The
-    /// grant survives subsequent damage or destruction of the crossing.
-    pub(in crate::state) canal_centers: Vec<PlotId>,
+    /// CityPlots sets the center's domains when it acquires the plot.
+    /// A canal can grant sea access later. Flooding a neighbor cannot.
+    pub(in crate::state) sea_centers: BitSet,
     pub(in crate::state) wonder_sites: Vec<WonderSite>,
     /// Blasts erase the initial repair credit. A transfer restores it.
     pub(in crate::state) damaged_wonders: Vec<WonderDamage>,
@@ -249,7 +249,7 @@ impl Board {
             outside_improvements: Vec::new(),
             improvement_pillaged: BitSet::new(n),
             annexed_power: Vec::new(),
-            canal_centers: Vec::new(),
+            sea_centers: BitSet::new(n),
             wonder_sites: Vec::new(),
             damaged_wonders: Vec::new(),
             wonder: vec![WonderKind::NONE; n],
@@ -627,13 +627,21 @@ impl Board {
 
     #[inline]
     pub fn center_sea_access(&self, center: PlotId) -> bool {
-        self.canal_centers.contains(&center)
-            || self
-                .geometry
-                .neighbors_raw(center)
-                .into_iter()
-                .filter_map(PlotId::into_option)
-                .any(|n| self.terrain(n).is_water())
+        self.sea_centers.contains(center.index())
+    }
+
+    pub(super) fn set_center_domains(&mut self, center: PlotId) {
+        let coastal = self
+            .geometry
+            .neighbors_raw(center)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+            .any(|n| self.terrain(n).is_water());
+        if coastal {
+            self.sea_centers.insert(center.index());
+        } else {
+            self.sea_centers.remove(center.index());
+        }
     }
 
     #[inline]

@@ -172,7 +172,7 @@ impl WorldMut<'_> {
         {
             if self.state.city_at_plot(plot).is_some() && !self.state.board.center_sea_access(plot)
             {
-                self.state.board.canal_centers.push(plot);
+                self.state.board.sea_centers.insert(plot.index());
                 self.map_changed(plot, true);
             }
         }

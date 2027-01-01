@@ -2867,3 +2867,48 @@ fn an_apostle_can_attack_the_other_end_of_a_tunnel() {
     w.set_improvement(mountain, c6_core::ImprovementKind::MountainTunnel);
     assert!(attack(w.state()).is_ok());
 }
+
+// Windows 55, 1993267. The new coast was not present at founding.
+#[test]
+fn submerging_a_neighbor_does_not_open_the_city_to_ships() {
+    let mut state = tactical_board();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let owner = PlayerId::new(0);
+    let [city, coast] = [51, 52].map(PlotId::new);
+    let settler = spawn_unit(&mut w, owner, UnitKind::Settler, city, None);
+    crate::lifecycle::apply_found_city(&mut w, owner, settler, city, String::new());
+    w.set_lowland(coast, crate::state::climate::Lowland::OneMeter);
+    w.submerge_lowland(coast);
+    w.set_terrain(coast, Terrain::Coast, false);
+    assert!(w.board().is_coastal_land(city));
+    assert!(!w.board().center_sea_access(city));
+}
+
+// Windows 52, 1936707. A parked bomber can be overrun, but the
+// helicopter's threat does not extend beyond its tile.
+#[test]
+fn a_parked_bomber_stops_enemy_movement_influence() {
+    let mut state = tactical_board();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    for i in 0..108 {
+        if !(51..=53).contains(&i) {
+            w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+        }
+    }
+    let actor = PlayerId::new(0);
+    spawn_unit(&mut w, actor, UnitKind::JetBomber, PlotId::new(52), None);
+    spawn_unit(
+        &mut w,
+        PlayerId::new(1),
+        UnitKind::Helicopter,
+        PlotId::new(53),
+        None,
+    );
+    crate::visibility::survey_world(&mut w, actor);
+    crate::visibility::refresh_all(&mut w);
+    let mut q = SpatialQueries::new(w.state(), actor);
+    assert!(q.observed_influence()[52] > 0);
+    assert_eq!(q.observed_influence()[51], 0);
+}

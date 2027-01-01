@@ -685,7 +685,11 @@ impl<'a> Nav<'a> {
     }
 
     pub(super) fn defended(&self, mask: u16, p: PlotId) -> bool {
-        self.layer.occupants[p.index()].defender(mask)
+        // BreadthFirstPathValid tests IsCombat on the visible occupants.
+        // Even an aircraft that can be overrun ends expansion (52, 1936707).
+        let occupants = self.layer.occupants[p.index()];
+        occupants.defender(mask)
+            || occupants.parked_combat_air && mask & c6_rules::UnitDef::PRIMARY != 0
     }
     pub(super) fn occupied(&self, mask: u16, p: PlotId) -> bool {
         self.layer.occupants[p.index()].conflict(mask)

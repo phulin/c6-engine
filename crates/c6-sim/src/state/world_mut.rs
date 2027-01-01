@@ -346,6 +346,7 @@ impl<'a> WorldMut<'a> {
         let plot = city.plot;
         let territory = city.territory.clone();
         let inserted = self.state.cities.insert(city);
+        self.state.board.set_center_domains(plot);
         self.state.link_city(id);
         debug_assert_eq!(id, inserted);
         for p in territory {
@@ -622,7 +623,7 @@ impl<'a> WorldMut<'a> {
                 damage.credited = true;
             }
         }
-        self.state.board.canal_centers.retain(|&p| p != plot);
+        self.state.board.set_center_domains(plot);
         // DestroyAll releases the last district first. Restoration creates
         // the center first and takes the most recently vacated local slot.
         let city = self.state.cities.get(city_id).unwrap();
@@ -699,7 +700,7 @@ impl<'a> WorldMut<'a> {
         // Recalling traders during detachment can already query loyalty.
         self.state.unlink_city(city_id);
         self.state.diplomacy.forget_war_city(city_id);
-        self.state.board.canal_centers.retain(|&p| p != city.plot);
+        self.state.board.sea_centers.remove(city.plot.index());
         self.remove_reactors(|r| r.city == city_id);
         self.state.parks.retain(|p| p.city != city_id);
         for &p in &city.territory {
