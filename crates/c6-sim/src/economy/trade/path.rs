@@ -105,7 +105,9 @@ impl Map<'_> {
         });
         let domain = if dual_domain(self.state, p) {
             Domain::Both
-        } else if t.is_water() {
+        // Trade::Movement checks the city's valid domains for crossings
+        // and refueling. PathCost still prices the physical coast below.
+        } else if t.is_water() && !b.submerged_land_domain.contains(p.index()) {
             if !self.water {
                 return None;
             }
