@@ -39,6 +39,7 @@ struct Run {
     controller: Arc<Recorded>,
     pending: Option<(u64, Subject)>,
     delayed_moves: BTreeSet<UnitId>,
+    upgraded_moves: BTreeSet<UnitId>,
 }
 
 impl Run {
@@ -160,6 +161,7 @@ impl Run {
         if actor == seat(63) {
             self.finish_raids(actor)?;
         }
+        self.upgraded_moves.clear();
         if !self.delayed_moves.is_empty() {
             return Err("uncleared move on a delayed casualty".into());
         }
@@ -1069,7 +1071,9 @@ impl Run {
                     .units
                     .get(&(actor, number(a, "unit")?))
                     .ok_or("unknown cancellation")?;
-                if name == "cancel_move" && self.delayed_moves.remove(&unit) {
+                if name == "cancel_move"
+                    && (self.delayed_moves.remove(&unit) || self.upgraded_moves.remove(&unit))
+                {
                     return Ok(());
                 }
                 if a["phase"] == "opening" {
@@ -1395,6 +1399,20 @@ impl Run {
                         .map_err(|e| format!("{e:?}"))?;
                     Some((i64::from(number(a, "handler")?), started))
                 } else {
+                    // The controller may clear the old roster slot before cleanup.
+                    // The successor never inherits this move.
+                    if a["type_key"] == "UNITCOMMAND_UPGRADE"
+                        && before["front"] == 19
+                        && before["queue"] == 1
+                        && self.sim.state().units().get(id).is_some_and(|u| {
+                            matches!(
+                                u.orders.kind(),
+                                Some(c6_sim::state::UnitOperation::MoveTo { .. })
+                            )
+                        })
+                    {
+                        self.upgraded_moves.insert(id);
+                    }
                     self.issue(actor, order)?;
                     None
                 };
@@ -1552,6 +1570,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
         works: HashMap::new(),
         pending: None,
         delayed_moves: BTreeSet::new(),
+        upgraded_moves: BTreeSet::new(),
         schedule: Default::default(),
         spies: HashMap::new(),
         controller: Recorded::new(rows),
