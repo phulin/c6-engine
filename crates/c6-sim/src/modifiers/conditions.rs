@@ -1,7 +1,7 @@
 use super::*;
 impl Evaluation<'_> {
     pub fn matches(&self, pred: &Predicate) -> bool {
-        self.evaluate(pred).unwrap_or(false)
+        matches!(pred, Predicate::Always) || self.evaluate(pred).unwrap_or(false)
     }
 
     fn evaluate(&self, pred: &Predicate) -> Option<bool> {

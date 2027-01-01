@@ -119,12 +119,11 @@ pub(crate) fn coastal_wonders<'a>(
 impl Evaluation<'_> {
     pub fn sum_i32(&self, target: TargetKind, channel: Channel) -> i32 {
         if let Some(table) = self.table(target) {
-            return self.scalar_rows(
-                channel,
-                table.scalars[channel as usize],
-                table.live(self, channel),
-                |_, _| {},
-            );
+            let base = table.scalars[channel as usize];
+            if !table.has_rows(channel) {
+                return base;
+            }
+            return self.scalar_rows(channel, base, table.live(self, channel), |_, _| {});
         }
         self.scalar_contributions(target, channel, |_, _| {})
     }
@@ -246,6 +245,9 @@ impl Evaluation<'_> {
                 .iter()
                 .find(|e| e.0 == channel)
                 .map_or(Yields::ZERO, |e| e.1);
+            if !table.has_rows(channel) {
+                return base;
+            }
             return base + self.sum_entries(table.live(self, channel), channel, None);
         }
         self.sum_entries(self.matching(target, channel), channel, None)

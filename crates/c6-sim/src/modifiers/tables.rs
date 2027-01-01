@@ -157,6 +157,7 @@ pub(super) struct Table {
     pub flags: [u8; RuleFlag::COUNT],
     pub experience_q8: i32,
     pub flag_checks: Vec<(RuleFlag, &'static CompiledModifier)>,
+    live_channels: [u64; Channel::COUNT.div_ceil(64)],
     conditional: Vec<&'static CompiledModifier>,
 }
 
@@ -230,6 +231,7 @@ impl Table {
             flags: [0; RuleFlag::COUNT],
             experience_q8: 0,
             flag_checks: Vec::new(),
+            live_channels: [0; Channel::COUNT.div_ceil(64)],
             conditional: Vec::new(),
         };
         let leader = ctx.player.and_then(|p| p.leader);
@@ -254,6 +256,27 @@ impl Table {
 
     fn add(&mut self, ctx: &Evaluation, m: &'static CompiledModifier) {
         let channel = m.def.channel;
+        // Production orders change, but a major can never qualify for the
+        // minor-only production rules, whatever it queues.
+        if m.def.target == TargetKind::City
+            && let Some(player) = ctx.player
+        {
+            match &m.def.predicate {
+                Predicate::All(parts)
+                    if player.kind != PlayerKind::CityState
+                        && parts.iter().any(|p| {
+                            matches!(
+                                p,
+                                Predicate::CityStatePlayer | Predicate::CityStateOfCategory(_)
+                            )
+                        }) =>
+                {
+                    return;
+                }
+                Predicate::MajorHandicap { .. } if player.kind != PlayerKind::Major => return,
+                _ => {}
+            }
+        }
         if channel == Channel::ExperiencePercent {
             if ctx.requirements(m) {
                 let amount = ctx.scalar_rows(channel, 0, std::iter::once(m), |_, _| {});
@@ -297,7 +320,14 @@ impl Table {
         }
     }
 
+    pub(super) fn has_rows(&self, channel: Channel) -> bool {
+        let i = channel as usize;
+        self.live_channels[i / 64] & (1 << (i % 64)) != 0
+    }
+
     fn insert_row(&mut self, m: &'static CompiledModifier) {
+        let index = m.def.channel as usize;
+        self.live_channels[index / 64] |= 1 << (index % 64);
         let i = self
             .conditional
             .partition_point(|row| row.def.channel as u8 <= m.def.channel as u8);
