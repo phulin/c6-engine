@@ -20,6 +20,7 @@ pub const CITY_WORK_RADIUS: u32 = 3;
 #[derive(Default, Clone, PartialEq)]
 pub(crate) struct TileDerived {
     pub(crate) adjacent_terrain: u8,
+    pub(crate) tourism_site: bool,
     pub(crate) appeal: i32,
     pub(super) adjacency: Yields,
     jobs: super::citizens::Jobs,
@@ -50,8 +51,8 @@ impl TileDerived {
         let (mut jobs, natural) = tile(s, p, b.owner(p));
         // A plot may produce yields even when it offers no worker slot.
         let y = jobs.yields;
-        if b.improvement(p)
-            .is_some_and(|k| s.rules().improvement(k).unworkable)
+        let improvement = b.improvement(p).map(|k| s.rules().improvement(k));
+        if improvement.is_some_and(|def| def.unworkable)
             || [y.food, y.production, y.gold, y.science, y.culture, y.faith]
                 .into_iter()
                 .all(|v| v <= 0)
@@ -66,6 +67,13 @@ impl TileDerived {
             });
         Self {
             adjacent_terrain: s.tile(p).adjacent_terrain,
+            tourism_site: improvement.is_some_and(|d| {
+                d.appeal_tourism
+                    || d.unconditional_culture_tourism
+                    || d.food_tourism_tech.is_some()
+                    || d.culture_tourism_tech.is_some()
+                    || d.faith_tourism_tech.is_some()
+            }),
             appeal: s.tile(p).appeal,
             jobs,
             adjacency,

@@ -103,6 +103,7 @@ pub(crate) struct Derived {
     pub(crate) floods: crate::economy::trade::Floods,
     pub(crate) frontiers: Vec<Vec<economy::borders::Candidate>>,
     city_plots: Vec<Arc<[PlotId]>>,
+    tourism_sites: Vec<BitMask64>,
     war_targets: Vec<WarTarget>,
     pub(crate) neighbors: Vec<Vec<(CityId, u32)>>,
     pub(crate) supply: Vec<Arc<supply::Inventory>>,
@@ -393,6 +394,11 @@ impl GameState {
             && let Some(id) = self.board.city_owner(p)
         {
             self.job_changed(id, p);
+        }
+        if self.tile(p).tourism_site != tile.tourism_site
+            && let Some(city) = self.board.city_owner(p)
+        {
+            self.tourism_site(city, p, tile.tourism_site);
         }
         Arc::make_mut(&mut self.derived_mut().tiles)[p.index()] = tile;
     }
@@ -691,6 +697,7 @@ impl GameState {
         let d = self.derived_mut();
         d.floods.remove_origin(id);
         d.city_plots[id.index()] = Arc::default();
+        d.tourism_sites[id.index()] = BitMask64::EMPTY;
         d.frontiers[id.index()].clear();
         d.parts[id.index()] = None;
         d.assignments[id.index()] = None;
@@ -708,6 +715,30 @@ impl GameState {
     // lifetime. Ownership and working rights are checked by each caller.
     pub(crate) fn city_plots(&self, id: CityId) -> impl Iterator<Item = PlotId> + '_ {
         self.derived().city_plots[id.index()].iter().copied()
+    }
+
+    // Keep the working-ring order for RecordTourism ties. Technology,
+    // appeal, pillage and local percentages are read at settlement.
+    pub(crate) fn tourism_sites(&self, id: CityId) -> impl Iterator<Item = PlotId> + '_ {
+        let d = self.derived();
+        d.tourism_sites[id.index()]
+            .iter_ones()
+            .map(move |i| d.city_plots[id.index()][i])
+    }
+
+    fn tourism_site(&mut self, id: CityId, p: PlotId, add: bool) {
+        let Some(i) = self.derived().city_plots[id.index()]
+            .iter()
+            .position(|&q| q == p)
+        else {
+            return;
+        };
+        let sites = &mut self.derived_mut().tourism_sites[id.index()];
+        if add {
+            sites.insert(i);
+        } else {
+            sites.remove(i);
+        }
     }
 
     pub(super) fn link_city(&mut self, id: CityId) {
@@ -736,6 +767,7 @@ impl GameState {
         }
         d.advance();
         d.city_tick.resize(count, 0);
+        d.tourism_sites.resize(count, BitMask64::EMPTY);
         d.parts.resize(count, None);
         d.assignments.resize(count, None);
         d.war_targets.resize_with(count, WarTarget::default);
@@ -776,6 +808,14 @@ impl GameState {
     pub(super) fn border_changed(&mut self, plot: PlotId, former: Option<CityId>) {
         self.border_plot(plot);
         let owner = self.board.city_owner(plot);
+        if owner != former && self.tile(plot).tourism_site {
+            if let Some(old) = former {
+                self.tourism_site(old, plot, false);
+            }
+            if let Some(new) = owner {
+                self.tourism_site(new, plot, true);
+            }
+        }
         if owner != former && self.tile(plot).jobs().is_some() {
             for id in former.into_iter().chain(owner) {
                 self.job_changed(id, plot);
@@ -1746,6 +1786,11 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
         assert_eq!(s.derived().surveyed, fresh.derived().surveyed);
         assert_eq!(s.derived().trade_tiles, fresh.derived().trade_tiles);
         assert_eq!(s.derived().city_plots, fresh.derived().city_plots);
+        assert_eq!(s.derived().tourism_sites, fresh.derived().tourism_sites);
+        assert_eq!(
+            s.derived().effects.pressure_governors,
+            fresh.derived().effects.pressure_governors
+        );
         assert_eq!(snapshot(s), snapshot(&fresh));
         for (id, p) in s.players().iter() {
             for bonus in [false, true] {
@@ -1785,10 +1830,17 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
     let hills = w.board().is_hills(plot);
     w.set_terrain(plot, Terrain::Mountain, false);
     check(w.state());
+    w.build_improvement(plot, ImprovementKind::SkiResort, Some(actor));
+    assert!(w.state().tourism_sites(city).any(|p| p == plot));
+    check(w.state());
+    w.remove_improvement(plot);
+    assert!(!w.state().tourism_sites(city).any(|p| p == plot));
     w.set_terrain(plot, terrain, hills);
     check(w.state());
     w.set_resource(plot, ResourceKind::Diamonds);
     w.build_improvement(plot, ImprovementKind::Mine, Some(actor));
+    // Mines can convert culture to tourism once the player learns Flight.
+    assert!(w.state().tourism_sites(city).any(|p| p == plot));
     check(w.state());
     w.set_city_worked_plots(city, vec![plot]);
     check(w.state());

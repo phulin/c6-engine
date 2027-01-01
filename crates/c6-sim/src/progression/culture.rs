@@ -133,7 +133,14 @@ fn output(s: &GameState, player: &Player, record: bool) -> Output {
         regular += secular_works;
         let religious = holy + relics;
         if !works.is_empty() {
-            for venue in super::works::venues(s, city) {
+            // A directly placed building can be missing from the venue
+            // list. Only enumerate fallback buildings for such a work.
+            let count = if works.iter().all(|(v, _)| city.venues.contains(v)) {
+                city.venues.len()
+            } else {
+                usize::MAX
+            };
+            for venue in super::works::venues(s, city).take(count) {
                 let value = works
                     .iter()
                     .filter(|(v, _)| *v == venue)
@@ -246,11 +253,7 @@ fn tile_tourism(
     let per_feature = local(Channel::TourismPerFeature).max(0);
     let mut amount = 0;
     let mut multiplier = None;
-    let plots = || {
-        s.city_plots(city.id)
-            .filter(|&p| b.city_owner(p) == Some(city.id))
-    };
-    for plot in plots() {
+    for plot in s.tourism_sites(city.id) {
         let Some(kind) = b.improvement(plot) else {
             continue;
         };
@@ -261,7 +264,10 @@ fn tile_tourism(
         amount += value;
     }
     if per_feature > 0 {
-        for plot in plots().filter(|&p| b.has_feature(p)) {
+        for plot in s
+            .city_plots(city.id)
+            .filter(|&p| b.city_owner(p) == Some(city.id) && b.has_feature(p))
+        {
             records.add(plot, per_feature);
             amount += per_feature;
         }
