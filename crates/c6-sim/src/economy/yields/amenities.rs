@@ -108,28 +108,23 @@ pub(in crate::economy) fn amenities_before_token(
             .filter(|&k| rules.resource(k).class == c6_rules::ResourceClass::Luxury)
             .count() as i32;
     }
-    for d in city
-        .districts
-        .iter()
-        .filter_map(|&id| state.districts().get(id))
-    {
-        if d.completed
-            && !d.pillaged
-            && rules.district(d.kind).role == c6_rules::DistrictRole::Aqueduct
-            && b.geometry()
-                .neighbors_raw(d.plot)
-                .into_iter()
-                .filter_map(PlotId::into_option)
-                .any(|q| b.feature(q) == c6_rules::Feature::GeothermalFissure)
-        {
-            result.districts += 1;
-        }
+    let local = &parts(state, city).amenities;
+    result.districts = local.districts;
+    result.buildings = local.buildings;
+    if local.powered != 0 && crate::economy::power::fully_powered(state, city) {
+        result.buildings += local.powered;
     }
-    if city
-        .territory
-        .iter()
-        .any(|&p| b.landmark(p).is_some_and(|s| s.thermal_pools))
-    {
+    result.improvements = local.improvements;
+    if local.second.is_some_and(|civic| {
+        state
+            .players()
+            .get(city.owner)
+            .is_some_and(|p| p.has_civic(civic))
+    }) {
+        result.improvements += 1;
+    }
+    result.wonders = local.wonders + i32::from(city.wonder_amenities);
+    if local.thermal_pools {
         // The second requirement is a plot test on the city subject.
         let entertainment = b
             .geometry()
@@ -139,53 +134,6 @@ pub(in crate::economy) fn amenities_before_token(
             .filter_map(|p| state.districts().get(b.district(p)?))
             .any(|d| d.completed && !d.pillaged && rules.district(d.kind).entertainment_complex);
         result.natural_wonders += 1 + i32::from(entertainment);
-    }
-    let mut capped_amenities = 0;
-    for &plot in &city.territory {
-        if let Some(k) = b.improvement(plot)
-            && !b.is_improvement_pillaged(plot)
-        {
-            let def = rules.improvement(k);
-            result.improvements += def.amenities;
-            if def.water_amenity
-                && (b.has_any_river(plot)
-                    || b.geometry()
-                        .neighbors_raw(plot)
-                        .into_iter()
-                        .filter_map(PlotId::into_option)
-                        .any(|q| {
-                            b.terrain(q) == c6_rules::Terrain::Coast
-                                || b.feature(q) == c6_rules::Feature::Lake
-                        }))
-            {
-                result.improvements += 1;
-            }
-            if let Some(civic) = def.amenity_limit_civic {
-                let limit = 1 + i32::from(
-                    state
-                        .players()
-                        .get(city.owner)
-                        .is_some_and(|p| p.has_civic(civic)),
-                );
-                capped_amenities = (capped_amenities + 1).min(limit);
-            }
-        }
-        if let Some(kind) = state.board().operating_wonder(plot) {
-            result.wonders += rules.wonder(kind).amenities;
-        }
-    }
-    result.improvements += capped_amenities;
-    result.wonders += i32::from(city.wonder_amenities);
-    for bi in city.buildings.iter_ones() {
-        if !city.pillaged_buildings.contains(bi) {
-            let def = &rules.buildings[bi];
-            if def.regional.is_none() {
-                result.buildings += def.amenities;
-                if def.powered_amenities != 0 && crate::economy::power::fully_powered(state, city) {
-                    result.buildings += def.powered_amenities;
-                }
-            }
-        }
     }
     result.regional = crate::economy::regional::amenities(state, city);
     let mut ctx = Evaluation::for_city(state, city_id);
@@ -216,4 +164,53 @@ pub(in crate::economy) fn amenities_before_token(
         }
     });
     result
+}
+
+/// Collected during the existing city yield scans. Power and the civic
+/// unlocking a second capped amenity can change independently.
+#[derive(Clone, Default)]
+pub(super) struct LocalAmenities {
+    pub buildings: i32,
+    pub powered: i32,
+    pub wonders: i32,
+    pub districts: i32,
+    improvements: i32,
+    capped: bool,
+    second: Option<c6_core::CivicKind>,
+    thermal_pools: bool,
+}
+
+impl LocalAmenities {
+    pub(super) fn add_plot(&mut self, state: &GameState, plot: PlotId) {
+        let b = state.board();
+        let rules = state.rules();
+        self.thermal_pools |= b.landmark(plot).is_some_and(|s| s.thermal_pools);
+        if let Some(k) = b.improvement(plot)
+            && !b.is_improvement_pillaged(plot)
+        {
+            let def = rules.improvement(k);
+            self.improvements += def.amenities;
+            if def.water_amenity
+                && (b.has_any_river(plot)
+                    || b.geometry()
+                        .neighbors_raw(plot)
+                        .into_iter()
+                        .filter_map(PlotId::into_option)
+                        .any(|q| {
+                            b.terrain(q) == c6_rules::Terrain::Coast
+                                || b.feature(q) == c6_rules::Feature::Lake
+                        }))
+            {
+                self.improvements += 1;
+            }
+            if let Some(civic) = def.amenity_limit_civic {
+                if self.capped {
+                    self.second = Some(civic);
+                } else {
+                    self.capped = true;
+                    self.improvements += 1;
+                }
+            }
+        }
+    }
 }

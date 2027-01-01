@@ -609,6 +609,7 @@ fn opening_for_item(
 
 #[derive(Clone)]
 pub(crate) struct CityParts {
+    amenities: amenities::LocalAmenities,
     fixed: Yields,
     pub(crate) worked: Yields,
     pub(crate) plant_copy: i32,
@@ -633,9 +634,12 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
     let city_id = city.id;
     let output = |p| plot_yields(state, p, Some(city.owner));
     let mut y = output(city.plot);
+    let mut amenities = amenities::LocalAmenities::default();
 
     for &plot in &city.territory {
+        amenities.add_plot(state, plot);
         if let Some(kind) = state.board().operating_wonder(plot) {
+            amenities.wonders += rules.wonder(kind).amenities;
             y += rules.wonder(kind).yields;
         }
     }
@@ -643,7 +647,10 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
     for bi in city.buildings.iter_ones() {
         if !city.pillaged_buildings.contains(bi) {
             if rules.buildings[bi].regional.is_none() {
-                y += buildings::intrinsic(state, city, &rules.buildings[bi]);
+                let b = &rules.buildings[bi];
+                amenities.buildings += b.amenities;
+                amenities.powered += b.powered_amenities;
+                y += buildings::intrinsic(state, city, b);
             }
         }
     }
@@ -680,6 +687,19 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
             }
             if d.pillaged {
                 continue;
+            }
+            if role == Aqueduct
+                && state
+                    .board()
+                    .geometry()
+                    .neighbors_raw(d.plot)
+                    .into_iter()
+                    .any(|p| {
+                        p.is_some()
+                            && state.board().feature(p) == c6_rules::Feature::GeothermalFissure
+                    })
+            {
+                amenities.districts += 1;
             }
             specialties += i32::from(rules.district(d.kind).specialty);
             // Buildings::GetYieldChange copies the full operating district
@@ -719,6 +739,7 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
     }
 
     CityParts {
+        amenities,
         fixed: y,
         worked: worked(state, city, &city.worked_plots),
         plant_copy,
