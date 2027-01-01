@@ -178,6 +178,9 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
                 plot: plot(5),
             },
         );
+        // PathValid checks embarkation on the physical coast even though
+        // the bridge keeps the Warrior in its land domain.
+        w.grant_tech(A, TechKind::Shipbuilding);
         let bridge = r.wonders.iter().find(|d| d.bridge).unwrap().kind;
         w.claim_plot_for_city(city, plot(10));
         w.complete_wonder(bridge, city, plot(10));
