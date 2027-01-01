@@ -277,6 +277,8 @@ pub(super) fn itemized(channel: Channel) -> bool {
     matches!(
         channel,
         Amenities
+            | TourismFlat
+            | GreatPersonFlat
             | CityPower
             | UnitProductionPercent
             | CityUnitProductionPercent
@@ -551,9 +553,12 @@ impl Table {
     }
 
     pub fn rows(&self, channel: Channel) -> impl Iterator<Item = &'static CompiledModifier> + '_ {
-        let start = self
-            .conditional
-            .partition_point(|m| (m.def.channel as u8) < channel as u8);
+        let start = if self.has_rows(channel) {
+            self.conditional
+                .partition_point(|m| (m.def.channel as u8) < channel as u8)
+        } else {
+            self.conditional.len()
+        };
         self.conditional[start..]
             .iter()
             .copied()
@@ -570,16 +575,20 @@ impl Table {
 }
 
 impl<'a> Evaluation<'a> {
+    // A proposed unit changes requirements, never the city's attachments.
+    pub(super) fn city_table(&self) -> Option<&'a Table> {
+        Self {
+            target: None,
+            ..*self
+        }
+        .table(TargetKind::City)
+    }
+
     pub(crate) fn city_sources(
         &self,
         channel: Channel,
     ) -> impl Iterator<Item = &'static CompiledModifier> + '_ {
-        // A proposed unit changes requirements, never the city's attachments.
-        let table = Self {
-            target: None,
-            ..*self
-        }
-        .table(TargetKind::City);
+        let table = self.city_table();
         table
             .into_iter()
             .flat_map(move |t| t.live(self, channel))

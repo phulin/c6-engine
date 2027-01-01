@@ -510,7 +510,12 @@ mod tests {
                 if ctx.city.is_some() {
                     let mut order = ctx;
                     order.target = Some(nth(&all.units, step).kind);
-                    for channel in [Channel::UnitProductionPercent, Channel::Amenities] {
+                    for channel in [
+                        Channel::UnitProductionPercent,
+                        Channel::Amenities,
+                        Channel::TourismFlat,
+                        Channel::GreatPersonFlat,
+                    ] {
                         assert_eq!(
                             order.city_sources(channel).collect::<Vec<_>>(),
                             order

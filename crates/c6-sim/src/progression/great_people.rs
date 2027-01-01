@@ -163,10 +163,7 @@ fn recurring_points(s: &GameState, actor: PlayerId) -> Option<[i32; Class::COUNT
         }
         let mut local = [0; Class::COUNT];
         let mut ctx = crate::modifiers::Evaluation::for_city(s, cid);
-        for m in ctx.matching(
-            c6_rules::TargetKind::City,
-            c6_rules::Channel::GreatPersonFlat,
-        ) {
+        for m in ctx.city_sources(Channel::GreatPersonFlat) {
             if let c6_rules::ModifierOp::GreatPersonPoints(class, n) = m.def.op {
                 // Wonders are building rows. Bologna and city-conditioned
                 // policies use AdjustGreatPersonPoints on the player.

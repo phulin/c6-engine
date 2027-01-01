@@ -50,16 +50,18 @@ impl Evaluation<'_> {
         } else {
             0
         };
-        rounding
-            + self
-                .city_sources(channel)
-                .map(|m| match m.def.op {
-                    ModifierOp::PerTechCompletion(k, pct) => {
-                        self.tech_completions(k) * (pct * 256).div_euclid(100)
-                    }
-                    ModifierOp::AddPercent(pct) => (pct * 256).div_euclid(100),
-                    _ => 0,
-                })
-                .sum::<i32>()
+        let bonus = |m: &CompiledModifier| match m.def.op {
+            ModifierOp::PerTechCompletion(k, pct) => {
+                self.tech_completions(k) * (pct * 256).div_euclid(100)
+            }
+            ModifierOp::AddPercent(pct) => (pct * 256).div_euclid(100),
+            _ => 0,
+        };
+        let percent = if let Some(table) = self.city_table() {
+            table.live(self, channel).map(bonus).sum::<i32>()
+        } else {
+            self.matching(TargetKind::City, channel).map(bonus).sum()
+        };
+        rounding + percent
     }
 }

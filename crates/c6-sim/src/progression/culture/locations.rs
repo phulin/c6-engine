@@ -75,7 +75,7 @@ pub(super) fn districts(
             changes.push((plot, value));
         }
     };
-    for m in ctx.matching(TargetKind::City, Channel::TourismFlat) {
+    for m in ctx.city_sources(Channel::TourismFlat) {
         let value = match m.def.op {
             ModifierOp::Add(n) => n,
             ModifierOp::PerCoastalWonder(n) => {
