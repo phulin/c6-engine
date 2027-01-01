@@ -702,7 +702,7 @@ pub(crate) fn populate(def: &mut LeaderDef) {
             ),
             // Gitarja grants the ability to CLASS_RELIGIOUS_ALL, but
             // its modifier targets COLLECTION_PLAYER_UNITS.
-            ModifierDef::flag(crate::RuleFlag::IgnoreShores, HasReligiousUnit),
+            ModifierDef::flag(crate::RuleFlag::IgnoreShores, ReligiousShoreGrant),
             ModifierDef::flag(
                 crate::RuleFlag::FaithUnit,
                 Any(vec![

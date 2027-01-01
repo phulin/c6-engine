@@ -493,7 +493,7 @@ impl WorldMut<'_> {
         g.deferred_charges = value;
     }
 
-    fn grants(&mut self, id: UnitId) -> Option<&mut UnitGrants> {
+    pub(super) fn grants(&mut self, id: UnitId) -> Option<&mut UnitGrants> {
         self.state.units.get(id)?;
         let table = &mut self.state.unit_grants;
         if table.len() <= id.index() {

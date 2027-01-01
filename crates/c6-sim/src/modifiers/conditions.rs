@@ -632,12 +632,7 @@ impl Evaluation<'_> {
                     self.observer.map(|p| p.id),
                 )
             }),
-            HasReligiousUnit => player.is_some_and(|p| {
-                p.units
-                    .iter()
-                    .filter_map(|&id| state.units().get(id))
-                    .any(|u| u.hp > 0 && rules.unit(u.kind).religious_strength > 0)
-            }),
+            ReligiousShoreGrant => unit.is_some_and(|u| state.unit_grants(u.id).religious_shores),
             ReligiousUnit => unit.is_some_and(|u| rules.unit(u.kind).religious_strength > 0),
             Levied => self
                 .unit

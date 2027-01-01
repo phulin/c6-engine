@@ -56,6 +56,7 @@ impl WorldMut<'_> {
             p.attach_unit(id);
             self.state.had_units.insert(owner.index());
         }
+        self.religious_shores(&unit, true);
         self.state.unit_tables(id);
         id
     }
@@ -153,6 +154,7 @@ impl WorldMut<'_> {
             self.discard_teleports(id);
             self.detach_levy(id);
             self.forget_capture(id);
+            self.religious_shores(&prior, false);
             self.clear_unit_grants(id, old_owner);
             let returning = self
                 .state
@@ -181,6 +183,8 @@ impl WorldMut<'_> {
             // Transfer keeps the slot alive. Remove it from the old stack
             // before sight callbacks can query the intermediate position.
             self.state.unlink_unit(id, plot);
+            let transferred = *self.unit(id);
+            self.religious_shores(&transferred, true);
             self.state.unit_tables(id);
             self.unit_removed(prior);
             self.state.placements.arrive(id);
@@ -225,6 +229,7 @@ impl WorldMut<'_> {
                 self.state.unit_grants(id).ignore_resource_maintenance,
             )
         });
+        self.religious_shores(&unit, false);
         self.clear_unit_grants(id, unit.owner);
         self.state.active_commanders().remove(unit.owner, id);
         self.release_archaeologist(id);
