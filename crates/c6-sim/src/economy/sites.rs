@@ -31,12 +31,7 @@ pub(super) fn unlocked(
 ) -> Result<(), &'static str> {
     let leader = rules.leader(player.leader);
     let def = rules.district(kind);
-    if leader.is_some_and(|l| l.district(kind) != kind) {
-        return Err("replaced by civilization unique");
-    }
-    if def.unique && !player.unique_districts.contains(kind.index()) {
-        return Err("unique district unavailable");
-    }
+    player.check_district_access(rules, def)?;
     if def.role == c6_rules::DistrictRole::Center {
         return Err("cannot construct city center");
     }

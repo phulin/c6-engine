@@ -52,9 +52,7 @@ pub(super) fn candidates(s: &GameState, p: &Player, minor: PlayerId) -> [Vec<Que
     }
     for d in r.available_districts() {
         if !d.specialty
-            || (d.unique && !p.unique_districts.contains(d.kind.index()))
-            || r.leader(p.leader)
-                .is_some_and(|l| l.district(d.kind) != d.kind)
+            || p.check_district_access(r, d).is_err()
             || prereq(r, d.prereq_tech, d.prereq_civic).is_none_or(|era| era > p.era)
         {
             continue;

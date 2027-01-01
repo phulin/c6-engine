@@ -680,6 +680,27 @@ impl Player {
             || unit.obsolete_civic.is_some_and(|c| self.has_civic(c))
     }
 
+    /// Permanent district eligibility, independent of unlocks and placement.
+    pub fn check_district_access(
+        &self,
+        rules: &c6_rules::CompiledRules,
+        d: &c6_rules::DistrictDef,
+    ) -> Result<(), &'static str> {
+        if self.leader == Some(c6_rules::Leader::Mvemba) && d.kind == DistrictKind::HolySite {
+            return Err("leader cannot build Holy Sites");
+        }
+        if rules
+            .leader(self.leader)
+            .is_some_and(|l| l.district(d.kind) != d.kind)
+        {
+            return Err("replaced by civilization unique");
+        }
+        if d.unique && !self.unique_districts.contains(d.kind.index()) {
+            return Err("unique district unavailable");
+        }
+        Ok(())
+    }
+
     #[inline]
     pub fn has_tech(&self, tech: TechKind) -> bool {
         self.techs.contains(tech.index())

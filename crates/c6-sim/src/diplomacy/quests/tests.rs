@@ -157,6 +157,17 @@ fn quest_draws_and_retention_follow_collection_order_and_survive_reload() {
 // Windows Standard 46, 16914. Rome drew the fourth of four district
 // targets and earned an envoy on completing the Government Plaza at 98245.
 #[test]
+fn mvemba_cannot_receive_a_holy_site_quest() {
+    let mut s = setup(46);
+    let mut runtime = crate::SimRuntime::setup();
+    s.world_mut(&mut runtime)
+        .set_leader(A, Some(c6_rules::Leader::Mvemba));
+    let options = selection::candidates(&s, s.players().get(A).unwrap(), M);
+    assert!(!options[4].contains(&Quest::ZoneDistrict(DistrictKind::HolySite)));
+    assert!(options[4].contains(&Quest::ZoneDistrict(DistrictKind::Campus)));
+}
+
+#[test]
 fn ancient_district_quests_use_the_installed_district_pool() {
     for vietnam_kublai_khan in [false, true] {
         let s = setup_with_content(

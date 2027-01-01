@@ -390,13 +390,7 @@ impl<'a> PlayerView<'a> {
         else {
             return false;
         };
-        if d.cost <= 0
-            || d.unique && !self.player.unique_districts.contains(kind.index())
-            || self
-                .rules()
-                .leader(self.player.leader)
-                .is_some_and(|leader| leader.district(kind) != kind)
-        {
+        if d.cost <= 0 || self.player.check_district_access(self.rules(), d).is_err() {
             return false;
         }
         ((c.territory.contains(&plot) && self.is_visible(plot))
