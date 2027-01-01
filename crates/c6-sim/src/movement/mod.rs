@@ -354,6 +354,9 @@ fn group_step(
             return Err(MoveError::Impassable);
         }
         6
+    } else if from == to && !arrival {
+        // A cached one-node route pays the tile without crossing an edge.
+        7
     } else {
         b.geometry()
             .direction_between(from, to)
@@ -425,6 +428,9 @@ fn prepare_directed_step(
     let unit = state.units().get(unit_id).ok_or(MoveError::UnknownUnit)?;
     if unit.owner != actor {
         return Err(MoveError::NotOwned);
+    }
+    if unit.plot == to {
+        return Err(MoveError::NotAdjacent);
     }
     let mut cursor = Cursor::new(state, *unit)?;
     cursor.select(state, to)?;

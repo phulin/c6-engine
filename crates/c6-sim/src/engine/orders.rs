@@ -17,6 +17,7 @@ struct Route {
     steps: Vec<Waypoint>,
     fallback: Option<PlotId>,
     retry: bool,
+    resumed: bool,
 }
 enum Transition {
     Replan,
@@ -252,7 +253,7 @@ impl crate::WorldMut<'_> {
         } else {
             MovementPolicy::MOVE
         };
-        self.follow_route(actor, unit, destination, order);
+        self.follow_route(actor, unit, destination, order, resumed);
     }
 
     fn attack_mode(&self, u: &Unit) -> AttackMode {
@@ -304,7 +305,7 @@ impl crate::WorldMut<'_> {
                 return;
             };
             forbidden.push(from);
-            self.follow_route(actor, unit, target, MovementPolicy::EXPLORE);
+            self.follow_route(actor, unit, target, MovementPolicy::EXPLORE, false);
             if self
                 .state()
                 .units()
@@ -337,15 +338,12 @@ impl crate::WorldMut<'_> {
             query = movement::SpatialQueries::new(state, actor);
             // PathValid reads the player's influence map even on replans.
             // Revealing a hostile or moving again does not refresh it.
-            let initial = state
-                .initial_danger
-                .as_deref()
-                .filter(|_| {
-                    state.active_player() == actor
-                        && (order.avoids_capture()
-                            || order.danger == Danger::Embarked
-                                && state.rules().unit(cursor.kind).domain == c6_rules::Domain::Land)
-                });
+            let initial = state.initial_danger.as_deref().filter(|_| {
+                state.active_player() == actor
+                    && (order.avoids_capture()
+                        || order.danger == Danger::Embarked
+                            && state.rules().unit(cursor.kind).domain == c6_rules::Domain::Land)
+            });
             let order = initial.map_or(order, |levels| {
                 if order.danger == Danger::Embarked {
                     order.avoiding_water(levels)
@@ -366,6 +364,7 @@ impl crate::WorldMut<'_> {
         unit: UnitId,
         destination: PlotId,
         order: MovementPolicy<'static>,
+        resumed: bool,
     ) {
         let mut route = Route {
             actor,
@@ -375,6 +374,7 @@ impl crate::WorldMut<'_> {
             steps: self.take_waypoints(unit),
             fallback: None,
             retry: false,
+            resumed,
         };
         let mut end = self.with_route_buffers(|sim, buffers| {
             loop {
@@ -525,7 +525,6 @@ impl crate::WorldMut<'_> {
             actor,
             destination,
             order,
-            fallback,
             retry,
             ..
         } = *route;
@@ -549,9 +548,19 @@ impl crate::WorldMut<'_> {
             .last()
             .is_some_and(|p| p.unseen && p.turn > self.state().turn())
         {
-            // GetTurnDest(1) is our current tile. A path to ourselves
-            // fails, so retry the original goal.
+            // GetTurnDest(1) returns the origin. On the issuing turn or
+            // with attack permission, MoveTo::Update already tested the
+            // path, so Movement::MoveTo retries the original goal. A
+            // continuing move uses the single node directly (53, 956621).
             steps.clear();
+            if route.resumed && !order.route.attacking() {
+                steps.push(Waypoint {
+                    plot: self.state().formation_plot(cursor),
+                    turn: self.state().turn(),
+                    tunnel: false,
+                    unseen: false,
+                });
+            }
         } else if steps
             .last()
             .is_some_and(|p| p.unseen && p.turn <= self.state().turn())
@@ -561,32 +570,9 @@ impl crate::WorldMut<'_> {
                 .find(|p| p.turn <= self.state().turn())
                 .unwrap()
                 .plot;
-            let stop_visible = visible.contains(stop.index());
             steps.clear();
             if stop != destination {
                 self.route_to(cursor, stop, order, steps);
-                // A newly visible stop gets the first attempt (Standard
-                // 19624). If a lake blocks it, retry the original goal
-                // on known terrain (Standard 13035).
-                // In transit the search would allow a wait on the
-                // stack. Replan below with live occupancy instead.
-                if steps.is_empty()
-                    && order.route.tactical()
-                    && order.danger == Danger::Ignore
-                    && stop_visible
-                    && fallback.is_none()
-                {
-                    let mut query = movement::SpatialQueries::new(self.state(), actor);
-                    if let Some(path) = query.ordered(cursor.id, destination, MovementPolicy::KNOWN)
-                    {
-                        cache_route(
-                            steps,
-                            path,
-                            self.state().turn(),
-                            &self.state().players().get(actor).unwrap().visible,
-                        );
-                    }
-                }
             }
         }
         if steps.is_empty() {

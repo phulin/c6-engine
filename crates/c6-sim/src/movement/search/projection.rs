@@ -112,7 +112,7 @@ impl Projection<'_> {
         // IsValidLocation with ALLOW_ATTACK still rejects a ranged-
         // dominant member at a defensible site and embarked duels.
         if !(q.planning()
-            || self.policy.ignore_future
+            || self.policy.ignore_future && q.goal != Some(to)
             || self.can_attack() && q.goal == Some(to) && edge.dir != 6)
             || !profile.moving_members().any(|m| m.projects_attack)
             || profile.moving_members().any(|m| {

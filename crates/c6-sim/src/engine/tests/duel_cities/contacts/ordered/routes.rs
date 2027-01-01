@@ -1466,3 +1466,45 @@ fn closing_builder_can_bypass_woods_to_rejoin_the_next_waypoint() {
     assert!(u.movement.is_zero());
     assert!(u.has_pending_operation());
 }
+
+// Windows 53, 956621. The first unseen step is tomorrow. Continuing a
+// move from a prior turn uses the one-node path to today's stop directly.
+#[test]
+fn continuing_at_a_fog_boundary_pays_the_current_hill_again() {
+    let (mut sim, hill) = field();
+    let next = shift(hill, 1);
+    let destination = shift(hill, 3);
+    let turn = sim.state.turn();
+    let mut w = sim.world_mut();
+    w.set_terrain(hill, Terrain::Grassland, true);
+    let id = spawn_unit(&mut w, MOHENJO, UnitKind::GreatScientist, hill, None);
+    w.set_unit_orders(
+        id,
+        UnitOrders::active(crate::state::UnitOperation::MoveTo {
+            destination,
+            mode: crate::state::MoveMode::Projected {
+                known_only: false,
+                avoid_land_danger: true,
+                avoid_hostile: false,
+            },
+        }),
+    );
+    w.set_unit_has_moved(id, true);
+    w.set_unit_movement(id, MovementPoints::from_q8(512));
+    sim.runtime.changes = Default::default();
+    sim.world_mut().set_waypoints(
+        id,
+        [destination, shift(hill, 2), next]
+            .map(|plot| crate::state::game::Waypoint {
+                plot,
+                turn: turn + 1,
+                tunnel: false,
+                unseen: plot == next || plot == destination,
+            })
+            .to_vec(),
+    );
+    sim.world_mut().advance_unit_move_to(MOHENJO, id, true);
+    let u = sim.state.units().get(id).unwrap();
+    assert_eq!((u.plot, u.movement), (hill, MovementPoints::ZERO));
+    assert!(u.has_pending_operation());
+}
