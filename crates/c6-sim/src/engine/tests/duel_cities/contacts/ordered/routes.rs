@@ -528,6 +528,16 @@ fn escorted_transit_reveals_a_concealed_blocker_at_the_first_stop_with_or_withou
             .unwrap()
             .kind;
         w.grant_unit_promotion(blocker, camo.index());
+        // The computer checks the actual destination even in fog (Windows
+        // 54, 1695320). A manual order can start toward a concealed enemy.
+        w.set_human_difficulty(ROME, None);
+        assert!(!visible(&sim, blocker));
+        assert!(
+            SpatialQueries::new(&sim.state, ROME)
+                .ordered(unit, destination, Policy::MOVE)
+                .is_none()
+        );
+        human(&mut sim.world_mut(), ROME);
         assert!(!visible(&sim, blocker));
         let mut q = SpatialQueries::new(&sim.state, ROME);
         let path = q.ordered(unit, destination, Policy::MOVE).unwrap();
