@@ -57,11 +57,13 @@ pub(crate) fn defenses(
 }
 
 /// Placement clamps each member before MoveTo debits the formation.
-/// A larger destination allowance never restores already spent points.
-pub(super) fn change_domain(w: &mut WorldMut<'_>, id: UnitId, embarked: bool) {
+/// The new base applies before the origin's modifiers are removed.
+/// A Vietnamese merchant leaving owned jungle keeps its +2 for this
+/// clamp even though its sea allowance then falls to two (54, 620514).
+pub(super) fn change_domain(w: &mut WorldMut<'_>, id: UnitId, from: PlotId, embarked: bool) {
     let u = w.state().units().get(id).unwrap();
     if u.embarked != embarked {
-        let cap = super::allowance(w.state(), u, u.plot, embarked);
+        let cap = super::allowance(w.state(), u, from, embarked);
         w.set_unit_embarked(id, embarked);
         w.set_unit_movement(id, w.unit(id).movement.min(cap));
     }
@@ -78,11 +80,12 @@ pub(crate) fn relocate_prefix(w: &mut WorldMut<'_>, id: UnitId, to: PlotId, pref
     let group = s.escort_group(id);
     let water = s.board().terrain(to).is_water() && !infrastructure::bridge(s, to);
     let turns = fortification(s, to);
+    let from = w.unit(id).plot;
     w.place_formation_prefix(id, to, count);
     for member in group.members().take(count) {
         let u = w.state().units().get(member).unwrap();
         let embarked = water && r.unit(u.kind).domain == Domain::Land;
-        change_domain(w, member, embarked);
+        change_domain(w, member, from, embarked);
         if prefix.is_none() {
             w.set_unit_orders(member, UnitOrders::IDLE);
         }

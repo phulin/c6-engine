@@ -69,7 +69,6 @@ impl Crossing<'_> {
                     let pool = if a.embarked != step.next_embarked {
                         pool.min(q.lead_refill(
                             Arrival {
-                                plot: to,
                                 embarked: step.next_embarked,
                                 ..a
                             },
