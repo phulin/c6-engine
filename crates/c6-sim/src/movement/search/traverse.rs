@@ -250,6 +250,7 @@ impl Query<'_> {
         to: PlotId,
         edge: Edge,
         limit: Mp,
+        slowed: bool,
     ) -> Option<(Arrival, Mp)> {
         let cross = self.crossing::<SOLO>(a, to, edge)?;
         let available = cross.available();
@@ -273,7 +274,6 @@ impl Query<'_> {
         let water = self.profile.lead.started_embarked;
         let frontier =
             !order.revealed.contains(a.plot.index()) && !order.revealed.contains(to.index());
-        let slowed = self.nav.in_control_zone(&self.profile, to, water);
         let lock = !frontier
             && slowed
             && !self.planning()

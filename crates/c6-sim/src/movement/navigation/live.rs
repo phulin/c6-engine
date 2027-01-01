@@ -36,6 +36,11 @@ pub(crate) struct LiveMap {
     minimum: u32,
     version: u64,
     topology: u64,
+    control_version: u64,
+    site_count: u64,
+    // Last 64 owner and defense changes. A layer farther behind
+    // discards its cached flags. Site control is projected separately.
+    recent_sites: Vec<PlotId>,
 }
 
 fn is_source(s: Site) -> bool {
@@ -121,6 +126,9 @@ impl LiveMap {
             minimum: 0,
             version: stamp(),
             topology: stamp(),
+            control_version: stamp(),
+            site_count: 0,
+            recent_sites: Vec::new(),
         };
         map.sources = plots.filter(|&p| is_source(map.site(p))).collect();
         map.rescan_minimum();
@@ -167,6 +175,28 @@ impl LiveMap {
             }
         }
         self.version = stamp();
+        if was.owner != site.owner
+            || was.fortified != site.fortified
+            || was.defensible != site.defensible
+        {
+            let i = self.site_count as usize % 64;
+            if self.recent_sites.len() < 64 {
+                self.recent_sites.push(p);
+            } else {
+                self.recent_sites[i] = p;
+            }
+            self.site_count += 1;
+        }
+        // Control comes from hostile sites and units. Roads and changes
+        // to ordinary terrain prices leave those projections intact.
+        if was.tile != site.tile
+            || was.adjacent != site.adjacent
+            || (site.tile || site.adjacent) && was.owner != site.owner
+            || old.city() != tile.city()
+            || (0..6).any(|dir| old.river(dir) != tile.river(dir))
+        {
+            self.control_version = self.version;
+        }
         if raised {
             self.rescan_minimum();
         }
@@ -278,6 +308,15 @@ impl LiveMap {
     pub fn version(&self) -> u64 {
         self.version
     }
+    pub(super) fn site_count(&self) -> u64 {
+        self.site_count
+    }
+    pub(super) fn site_edits(&self, since: u64) -> impl Iterator<Item = PlotId> + '_ {
+        (since..self.site_count).map(|n| self.recent_sites[n as usize % 64])
+    }
+    pub(super) fn control_version(&self) -> u64 {
+        self.control_version
+    }
     /// Identifies passability and portals alone.
     pub fn topology(&self) -> u64 {
         self.topology
@@ -340,6 +379,7 @@ mod tests {
             }),
             (52, true, |w, p| w.set_improvement_pillaged(p, true)),
         ];
+        let control = s.derived().map.control_version();
         for (i, (plot, reshapes, edit)) in edits.into_iter().enumerate() {
             let (version, topology) = {
                 let map = s.derived().map.as_ref();
@@ -350,6 +390,7 @@ mod tests {
             let map = s.derived().map.as_ref();
             map.verify(&s).unwrap();
             assert_ne!(map.version(), version, "edit {i}");
+            assert_eq!(map.control_version(), control, "edit {i}");
             assert_eq!(map.topology() != topology, reshapes, "edit {i}");
         }
         let settler = {
@@ -361,6 +402,7 @@ mod tests {
 
         s.derived().map.as_ref().verify(&s).unwrap();
         assert!(s.derived().map.as_ref().tile(p(30)).city());
+        assert_ne!(s.derived().map.control_version(), control);
         assert!(s.cities().get(settler).is_some());
     }
 

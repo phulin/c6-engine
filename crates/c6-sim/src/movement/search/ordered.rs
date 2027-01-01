@@ -44,6 +44,9 @@ struct Links {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Queue {
     nodes: Vec<Node>,
+    // Consecutive children often have the same price. Pops and
+    // decreases can move groups, so validate the index on every hit.
+    last_group: usize,
     links: Vec<Links>,
     // Distinct totals, most expensive first. Military influence reuses
     // this vector separately as a flat open list of its own labels.
@@ -102,7 +105,16 @@ impl Queue {
         let total = node.total;
         self.nodes.push(node);
         self.links.push(Links { prev: id, next: id });
-        let i = self.open.partition_point(|&(t, _)| t > total);
+        let i = if self
+            .open
+            .get(self.last_group)
+            .is_some_and(|&(t, _)| t == total)
+        {
+            self.last_group
+        } else {
+            self.open.partition_point(|&(t, _)| t > total)
+        };
+        self.last_group = i;
         let fresh = i == self.open.len() || self.open[i].0 != total;
         if fresh {
             self.open.insert(i, (total, id));
@@ -351,6 +363,9 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
     let queue = &mut s.ordered;
     queue.clear();
     let planning = PLANNING;
+    let slowed = q
+        .nav
+        .control_zones(&q.profile, q.profile.lead.started_embarked);
     s.visits.clear();
     if planning {
         s.visits.push(Visit {
@@ -610,9 +625,7 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                 && !hidden_defender
                 && from.water() == tile.water()
                 && departure.embarked == q.profile.lead.embarked_at(tile)
-                && !q
-                    .nav
-                    .in_control_zone(&q.profile, to, q.profile.lead.started_embarked)
+                && !slowed(to)
             {
                 if q.profile
                     .lead
@@ -654,9 +667,7 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                 && dir < 6
                 && !flags.explored()
                 && flags.empty()
-                && !q
-                    .nav
-                    .in_control_zone(&q.profile, to, q.profile.lead.started_embarked)
+                && !slowed(to)
             {
                 // Keep the wait scan as for a full evaluation. An unseen
                 // water stop still consumes the balance after the step.
@@ -731,9 +742,15 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                     }
                 }
                 retry_wait = true;
-                let Some(step) =
-                    q.ordered_step::<SOLO>(mode, departure, node.parent == NONE, to, edge, limit)
-                else {
+                let Some(step) = q.ordered_step::<SOLO>(
+                    mode,
+                    departure,
+                    node.parent == NONE,
+                    to,
+                    edge,
+                    limit,
+                    slowed(to),
+                ) else {
                     continue;
                 };
                 step

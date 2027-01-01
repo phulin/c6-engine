@@ -44,7 +44,6 @@ impl NavView {
 pub(crate) struct Navigation {
     layers: Vec<Layer>,
     affected: BitSet,
-    frontier: BitSet,
     empty: Layer,
     /// By the player whose exploration masks the map.
     regions: Vec<Regions>,
@@ -132,7 +131,11 @@ struct Layer {
     key: Option<(PlayerId, Option<PlayerId>)>,
     branch: u64,
     tick: u64,
-    map_version: u64,
+    control_version: u64,
+    site_count: u64,
+    // Sight at the last refresh and plots to clear at the next rebuild.
+    last_visible: BitSet,
+    projected: BitSet,
     plots: Vec<PlotNav>,
     discovered: BitSet,
     // A religious source controls units of another faith even at peace.
@@ -457,14 +460,9 @@ impl Navigation {
         let layer = &mut self.layers[i];
         let d = s.derived();
         if layer.branch != d.branch() || layer.tick != d.tick {
-            layer.refresh(
-                s,
-                actor,
-                view.observer(),
-                &mut self.affected,
-                &mut self.frontier,
-            )?;
-            layer.map_version = d.map.version();
+            layer.refresh(s, actor, view.observer(), &mut self.affected)?;
+            layer.site_count = d.map.site_count();
+            layer.control_version = d.map.control_version();
             layer.branch = d.branch();
             layer.tick = d.tick;
         }
@@ -507,15 +505,17 @@ impl Layer {
         actor: PlayerId,
         observer: Option<PlayerId>,
         affected: &mut BitSet,
-        frontier: &mut BitSet,
     ) -> Option<()> {
         let r = s.rules();
         let map = s.derived().map.as_ref();
         let d = s.derived();
-        let full = self.branch != d.branch()
-            || self.tick < d.diplomacy
-            || d.player_tick[actor.index()] > self.tick;
-        if full {
+        // A long gap can cover most of a turn. For these global
+        // updates projecting sparse sources costs less than visiting
+        // every plot changed by another player's moves.
+        let mut sparse = false;
+        let mut full = self.branch != d.branch();
+        if full || self.tick < d.diplomacy || d.player_tick[actor.index()] > self.tick {
+            let access = (self.war, self.open);
             self.open = BitMask64::EMPTY;
             self.friendly = BitMask64::EMPTY;
             self.war = BitMask64::EMPTY;
@@ -536,6 +536,21 @@ impl Layer {
                     self.open.insert(id.index());
                 }
             }
+            // The general player and diplomacy revisions also advance
+            // on edits unrelated to this mover. Friendly territory is
+            // read from the mask directly. Only war and closed borders
+            // affect the cached records. A different observer would
+            // require separate discovery and sight histories.
+            full |= access != (self.war, self.open);
+            if !full && (d.tick - self.tick > 128 || self.control_version != map.control_version())
+            {
+                sparse = observer == Some(actor)
+                    && map
+                        .site_count()
+                        .checked_sub(self.site_count)
+                        .is_some_and(|n| n <= 64);
+                full = !sparse;
+            }
         }
         let len = map.plot_count();
         let g = s.board().geometry();
@@ -545,6 +560,10 @@ impl Layer {
         // depend on the moving player.
         let project = |layer: &mut Self, u: &crate::state::Unit| {
             let i = u.plot.index();
+            layer.projected.insert(i);
+            if sparse {
+                *layer.plots[i].flags.get_mut() = 0;
+            }
             let def = r.unit(u.kind);
             let enemy = layer.war.contains(u.owner.index());
             layer.plots[i].occupants.add(
@@ -578,7 +597,7 @@ impl Layer {
             };
             if !religious {
                 layer.plots[i].occupants.controllers |= domain;
-                if !full {
+                if !full && !sparse {
                     return;
                 }
             }
@@ -588,32 +607,55 @@ impl Layer {
                     if religious {
                         layer.religious_zoc.push((n, u.plot, u.religion));
                     } else {
+                        layer.projected.insert(n.index());
                         layer.plots[n.index()].control |= domain;
                     }
                 }
             }
         };
-        if !full {
+        if !full && !sparse {
             let mut dirty = d.changed_plots(self.tick).peekable();
             if dirty.peek().is_none() {
                 return Some(());
             }
+
             self.religious_zoc
                 .retain(|&(_, source, _)| d.tile_tick[source.index()] <= self.tick);
-            frontier.grow(len);
-            frontier.clear();
-            affected.grow(len);
-            affected.clear();
-            let terrain_changed = self.map_version != map.version();
+            let mut has_control_changes = false;
+            let terrain_changed = self.control_version != map.control_version();
+            // Sight and discovery edits both stamp their plot. Update only
+            // those bits and invalidate exploration scores in the first ring.
             for p in dirty {
-                let plot = &mut self.plots[p.index()];
-                let previous = std::mem::take(&mut plot.occupants);
+                let i = p.index();
+                let revealed = mover.discovered.contains(i);
+                if self.discovered.contains(i) != revealed {
+                    if revealed {
+                        self.discovered.insert(i);
+                    } else {
+                        self.discovered.remove(i);
+                    }
+                    for n in g.neighbors_raw(p) {
+                        if n.is_some() {
+                            *self.plots[n.index()].unseen_neighbors.get_mut() = 0;
+                        }
+                    }
+                }
+                let visible = mover.visible.contains(i);
+                if self.last_visible.contains(i) != visible {
+                    if visible {
+                        self.last_visible.insert(i);
+                    } else {
+                        self.last_visible.remove(i);
+                    }
+                }
+                let plot = &mut self.plots[i];
                 *plot.flags.get_mut() = 0;
-                for u in s.units_at(p).filter_map(|id| s.units().get(id)) {
-                    if player.is_none_or(|pl| {
-                        pl.visible.contains(p.index()) && crate::visibility::sees_unit(s, pl, u)
-                    }) {
-                        project(self, u);
+                let previous = std::mem::take(&mut plot.occupants);
+                if s.has_any_unit(p) {
+                    for u in s.units_at(p).filter_map(|id| s.units().get(id)) {
+                        if player.is_none_or(|pl| crate::visibility::sees_unit(s, pl, u)) {
+                            project(self, u);
+                        }
                     }
                 }
                 // Friendly traffic and newly visible empty plots change
@@ -623,6 +665,11 @@ impl Layer {
                 {
                     continue;
                 }
+                if !has_control_changes {
+                    affected.grow(len);
+                    affected.clear();
+                    has_control_changes = true;
+                }
                 affected.insert(p.index());
                 for n in g.neighbors_raw(p) {
                     if n.is_some() {
@@ -630,17 +677,8 @@ impl Layer {
                     }
                 }
             }
-            // Occupancy and sight changes alone leave exploration scores
-            // intact. A discovery changes only its neighbors' counts.
-            self.discovered.replace_diff(&mover.discovered, |i| {
-                for n in g.neighbors_raw(PlotId::from_index(i)) {
-                    if n.is_some() {
-                        frontier.insert(n.index());
-                    }
-                }
-            });
-            for i in frontier.iter_ones() {
-                *self.plots[i].unseen_neighbors.get_mut() = 0;
+            if !has_control_changes {
+                return Some(());
             }
             // All controllers are current. Rebuild each overlapping zone once,
             // including any coverage left behind when a source moves away.
@@ -661,15 +699,46 @@ impl Layer {
                         control |= self.plots[n.index()].occupants.controllers;
                     }
                 }
+                if control != 0 {
+                    self.projected.insert(i);
+                }
                 self.plots[i].control = control;
             }
             return Some(());
         }
-        // On a full build project directly from the sparse set of sources.
+        // Project from current sources even when no tile change was
+        // recorded. Detection can change the set of projected units.
+        // A self-observed layer can retain unrelated lazy flags and
+        // exploration scores if all site edits are still available.
         self.religious_zoc.clear();
-        self.plots.clear();
-        self.plots.resize_with(len, PlotNav::default);
-        self.discovered.clone_from(&mover.discovered);
+        if sparse {
+            for i in self.projected.iter_ones() {
+                let plot = &mut self.plots[i];
+                plot.occupants = Occupants::default();
+                plot.control = 0;
+                *plot.flags.get_mut() = 0;
+            }
+            for p in map.site_edits(self.site_count) {
+                *self.plots[p.index()].flags.get_mut() = 0;
+            }
+            self.last_visible
+                .replace_diff(&mover.visible, |i| *self.plots[i].flags.get_mut() = 0);
+            self.discovered.replace_diff(&mover.discovered, |i| {
+                *self.plots[i].flags.get_mut() = 0;
+                for p in g.neighbors_raw(PlotId::from_index(i)) {
+                    if p.is_some() {
+                        *self.plots[p.index()].unseen_neighbors.get_mut() = 0;
+                    }
+                }
+            });
+        } else {
+            self.projected.grow(len);
+            self.last_visible.clone_from(&mover.visible);
+            self.plots.clear();
+            self.plots.resize_with(len, PlotNav::default);
+            self.discovered.clone_from(&mover.discovered);
+        }
+        self.projected.clear();
         if let Some(id) = observer {
             let player = s.players().get(id)?;
             for u in s
@@ -694,11 +763,13 @@ impl Layer {
                 continue;
             }
             if site.tile {
+                self.projected.insert(p.index());
                 self.plots[p.index()].control |= SITE;
             }
             if site.adjacent {
                 for n in g.neighbors_raw(p) {
                     if n.is_some() {
+                        self.projected.insert(n.index());
                         self.plots[n.index()].control |= SITE;
                     }
                 }
@@ -1033,23 +1104,40 @@ impl<'a> Nav<'a> {
         to: PlotId,
         embarked: bool,
     ) -> bool {
-        let i = to.index();
+        profile.zoc && self.control_zones(profile, embarked)(to)
+    }
+
+    // Ordered moves use the starting domain throughout the route.
+    // Resolve the whole formation once, even for mixed escorts.
+    #[inline]
+    pub(super) fn control_zones(
+        &self,
+        profile: &UnitMoveProfile,
+        embarked: bool,
+    ) -> impl Fn(PlotId) -> bool {
         let layer = self.layer;
         let sea = embarked
             || profile.lead.domain == Domain::Sea
             || profile.partners().any(|m| m.domain == Domain::Sea);
-        profile.zoc
-            && if profile.lead.stack & c6_rules::UnitDef::PRIMARY == 0 {
-                layer.plots[i].control & SITE != 0
-                    || (!sea
-                        && profile.lead.stack == c6_rules::UnitDef::RELIGIOUS
-                        && layer
-                            .religious_zoc
-                            .iter()
-                            .any(|&(p, _, faith)| p == to && faith != profile.lead.religion))
-            } else {
-                layer.plots[i].control & (SITE | if sea { SEA } else { LAND }) != 0
-            }
+        let primary = profile.lead.stack & c6_rules::UnitDef::PRIMARY != 0;
+        let mask = if !profile.zoc {
+            0
+        } else if primary {
+            SITE | if sea { SEA } else { LAND }
+        } else {
+            SITE
+        };
+        let religious =
+            profile.zoc && !primary && !sea && profile.lead.stack == c6_rules::UnitDef::RELIGIOUS;
+        let religion = profile.lead.religion;
+        move |to| {
+            layer.plots[to.index()].control & mask != 0
+                || religious
+                    && layer
+                        .religious_zoc
+                        .iter()
+                        .any(|&(p, _, faith)| p == to && faith != religion)
+        }
     }
 }
 
@@ -1116,11 +1204,12 @@ mod tests {
         let mut add = || w.add_player(String::new(), PlayerKind::Major, GovernmentKind::Chiefdom);
         let actor = add();
         let other = add();
+        let third = add();
         let p = PlotId::new;
         let friend = spawn_unit(&mut w, actor, UnitKind::Warrior, p(23), None);
         let enemy = spawn_unit(&mut w, other, UnitKind::Warrior, p(61), None);
         let settler = spawn_unit(&mut w, other, UnitKind::Settler, p(64), None);
-        crate::lifecycle::apply_found_city(&mut w, other, settler, p(64), String::new());
+        let city = crate::lifecycle::apply_found_city(&mut w, other, settler, p(64), String::new());
         let mut nav = Navigation::default();
         let mut check = |s: &GameState| {
             for view in [
@@ -1163,9 +1252,15 @@ mod tests {
             w.set_plot_visible(actor, plot, true);
         }
         check(w.state());
+        // Neither a mover update nor an unrelated war changes our
+        // access. Dirty plots still need their incremental updates.
+        w.set_era_score(actor, 5);
         super::super::placement::relocate(&mut w, friend, p(24));
         check(w.state());
+        w.set_war(other, third, true);
         super::super::placement::relocate(&mut w, enemy, p(62));
+        check(w.state());
+        w.set_river(p(62), c6_core::Direction::East);
         check(w.state());
         w.set_plot_visible(actor, p(62), false);
         w.set_plot_detected(actor, p(62), true);
@@ -1174,8 +1269,55 @@ mod tests {
         w.set_route(p(62), RouteTier::Railroad);
         w.set_feature(p(60), Feature::Woods);
         check(w.state());
+        // Revisit a layer after many unrelated updates. Check a hidden
+        // ownership change, renewed sight, and both ends of enemy motion.
+        w.set_plot_discovered(actor, p(8), true);
+        check(w.state());
+        w.claim_plot_for_city(city, p(8));
+        w.set_plot_visible(actor, p(62), true);
+        for score in 0..140 {
+            w.set_era_score(actor, score);
+        }
+        check(w.state());
+        super::super::placement::relocate(&mut w, enemy, p(61));
+        for score in 0..140 {
+            w.set_era_score(actor, score);
+        }
+        check(w.state());
+        // A short update can hide an empty plot, then a later sparse
+        // rebuild can restore its original sight. The intervening cached
+        // flags must still be evicted when the snapshots agree.
+        w.set_plot_visible(actor, p(60), true);
+        for score in 0..140 {
+            w.set_era_score(actor, score);
+        }
+        check(w.state());
+        w.set_plot_visible(actor, p(60), false);
+        check(w.state());
+        w.set_plot_visible(actor, p(60), true);
+        for score in 0..140 {
+            w.set_era_score(actor, score);
+        }
+        check(w.state());
+        // If the site history overflows, all records must be rebuilt.
+        for i in 9..90 {
+            if w.state().board().owner(p(i)).is_none() {
+                w.claim_plot_for_city(city, p(i));
+            }
+        }
+        for score in 0..140 {
+            w.set_era_score(actor, score);
+        }
+        check(w.state());
         w.set_war(actor, other, false);
         check(w.state());
         check(&w.state().clone());
+
+        // Units that ignore control do not need an on-map position.
+        let state = w.state();
+        let mut profile = UnitMoveProfile::new(state, state.units().get(friend).unwrap()).unwrap();
+        profile.zoc = false;
+        let current = nav.prepare(state, actor, NavView::Actual).unwrap();
+        assert!(!current.in_control_zone(&profile, PlotId::NONE, false));
     }
 }
