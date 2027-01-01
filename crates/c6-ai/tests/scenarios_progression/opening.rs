@@ -638,7 +638,8 @@ fn free_cities_open_without_orders_then_choose_before_barbarians() {
         assert_eq!(seat.computer_difficulty(), Some(Deity));
         assert!(seat.alive && seat.start_plot.is_none());
         assert!(seat.cities.is_empty() && seat.units.is_empty());
-        assert_eq!(seat.discovered.iter_ones().count(), s.board().plot_count());
+        // Windows starts Free Cities without a map. Territory is revealed on accession.
+        assert_eq!(seat.discovered.iter_ones().count(), 0);
         assert!(seat.current_tech.is_none() && seat.current_civic.is_none());
         for (id, p) in s.players().iter() {
             let major = p.kind == PlayerKind::Major;
