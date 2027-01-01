@@ -207,7 +207,13 @@ impl WorldMut<'_> {
         // Manager::Activate drops a failed request from an earlier turn,
         // even if this unit still has less than its full movement.
         if !matches!(self.advance_operation(actor, id, kind, &command), Ok(true)) {
-            self.complete_operation(id);
+            // PopFront deactivates even an unstarted MakeTradeRoute.
+            // Its handler finishes movement when the retry fails.
+            if matches!(kind, Op::EstablishTradeRoute { .. }) {
+                crate::movement::orders::clear(self, id, true);
+            } else {
+                self.complete_operation(id);
+            }
         }
     }
 

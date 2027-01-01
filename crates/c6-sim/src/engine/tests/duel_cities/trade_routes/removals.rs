@@ -319,4 +319,13 @@ fn replacing_a_cancelled_route_at_home_still_spends_the_traders_moves() {
     assert!(u.movement.is_zero());
     assert!(u.has_pending_operation());
     assert!(sim.state().trade_routes().is_empty());
+
+    // Windows 56, 859710. The route is no longer possible next turn.
+    let mut w = sim.world_mut();
+    w.set_war(ROME, CHINA, true);
+    w.begin_unit_turn(trader, c6_core::MovementPoints::from_whole(2), 1, true);
+    sim.finish_unit_orders(ROME);
+    let u = sim.state().units().get(trader).unwrap();
+    assert!(u.movement.is_zero());
+    assert!(!u.has_pending_operation());
 }
