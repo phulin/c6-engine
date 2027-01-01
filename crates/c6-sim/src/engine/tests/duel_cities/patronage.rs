@@ -64,10 +64,10 @@ fn visiting_informants_protect_the_host_once_and_only_after_establishment() {
         }
     }
     assert_eq!(defense(w.state()), base);
-    assert!(diplomacy::influence::advance(&mut w, CHINA));
+    assert!(w.advance_governors(CHINA));
     assert_eq!(defense(w.state()), base + 3);
     for _ in 0..Amani.turns_to_establish() {
-        diplomacy::influence::advance(&mut w, ROME);
+        w.advance_governors(ROME);
     }
     assert_eq!(defense(w.state()), base + 3);
     w.unassign_governor(CHINA, city);
@@ -248,7 +248,7 @@ fn inherited_war_retracts_affluence_without_erasing_the_defenders_real_envoy() {
     w.add_envoys(CHINA, MOHENJO, 1);
     w.add_envoys(ROME, MOHENJO, 3);
     w.promote_governor(CHINA, Affluence);
-    diplomacy::influence::advance(&mut w, CHINA);
+    w.advance_governors(CHINA);
     assert_eq!(w.state().suzerain(MOHENJO), None);
     assert_eq!(w.state().cities().get(home).unwrap().luxury_amenities, 2);
     w.appoint_governor(CHINA, Amani);

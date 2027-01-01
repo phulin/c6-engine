@@ -296,24 +296,6 @@ fn retract_rates(w: &mut WorldMut<'_>, owner: PlayerId, kind: CityState) {
     }
 }
 
-/// Shared by live turns and owner projections. Stockpiling precedes
-/// establishment. Affluence can still change amenities for production.
-pub(crate) fn advance(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
-    let p = w.state().players().get(actor).unwrap();
-    if !p.governors.need_tick(&p.governor_assignments) {
-        return false;
-    }
-    let posting = Influence::ambassador(w.state(), actor);
-    if w.advance_governors(actor)
-        && let Some(before) = posting
-    {
-        before.arrive(w, actor);
-        crate::economy::reconcile_resource_changes(w);
-        return true;
-    }
-    false
-}
-
 /// OnPlayerDestroyed clears real tokens in both directions. The historical
 /// maximum survives, as does a governor serving in a surviving foreign city.
 /// Messenger detaches on removal from that city. Defeat of the sender only

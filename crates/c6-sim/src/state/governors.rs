@@ -121,33 +121,27 @@ impl Player {
             self.facts.governor_assignments[g as usize] = CityId::NONE;
         }
     }
-    pub(in crate::state) fn advance_governors(&mut self) {
-        let mut seen = 0u8;
-        self.facts.governors.sites.retain_mut(|(g, city, n)| {
-            if self.facts.governor_assignments[*g as usize] == *city {
+    pub(in crate::state) fn advance_governor(&mut self, g: G) {
+        let assigned = self.facts.governor_assignments[g as usize];
+        let mut seen = false;
+        self.facts.governors.sites.retain_mut(|(who, city, n)| {
+            if *who != g {
+                return true;
+            }
+            if assigned == *city {
                 if *n < g.turns_to_establish() {
                     *n += 1;
                 }
-                seen |= 1 << (*g as usize);
+                seen = true;
             } else {
                 *n = n.saturating_sub(1);
             }
             *n > 0
         });
-        // Scenarios can seed assignments directly without appointments.
-        // Visit any such entries last, in the default roster order.
-        let roster = &self.facts.governors.appointments;
-        for g in roster
-            .iter()
-            .copied()
-            .chain(G::ALL.into_iter().filter(|g| !roster.contains(g)))
-        {
-            let city = self.facts.governor_assignments[g as usize];
-            let turns = &mut self.facts.governors.neutralized[g as usize];
-            *turns = turns.saturating_sub(1);
-            if city.is_some() && seen & (1 << (g as usize)) == 0 {
-                self.facts.governors.sites.push((g, city, 1));
-            }
+        if assigned.is_some() && !seen {
+            self.facts.governors.sites.push((g, assigned, 1));
         }
+        let turns = &mut self.facts.governors.neutralized[g as usize];
+        *turns = turns.saturating_sub(1);
     }
 }

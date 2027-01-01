@@ -97,7 +97,7 @@ fn empire(w: &mut crate::WorldMut<'_>, actor: PlayerId) -> [i32; 64] {
     economy::power::military_upkeep(w, actor);
     // Governors establish after empire income and stockpiling,
     // in time for this activation's individual city turns.
-    diplomacy::influence::advance(w, actor);
+    w.advance_governors(actor);
     // A conversion or quest may have changed patronage.
     super::align_minors(w);
     super::record_stats(w, actor);

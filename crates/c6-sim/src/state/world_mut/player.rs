@@ -267,15 +267,52 @@ impl WorldMut<'_> {
     }
 
     pub fn advance_governors(&mut self, player: PlayerId) -> bool {
-        let Some(before) = self.governor_posting(player) else {
+        use crate::diplomacy::influence::Influence;
+        use c6_rules::GovernorKind;
+
+        let Some(p) = self.state.players.get(player) else {
             return false;
         };
-        self.state
-            .players
-            .get_mut(player)
-            .unwrap()
-            .advance_governors();
-        self.finish_governor_change(player, before)
+        if !p.governors.need_tick(&p.governor_assignments) {
+            return false;
+        }
+        // Governors::DoTurn applies Amani's resources before the next
+        // governor establishes. That can change who receives a luxury.
+        let mut roster = GovernorKind::ALL;
+        roster.sort_by_key(|g| {
+            p.governors
+                .appointments
+                .iter()
+                .position(|x| x == g)
+                .unwrap_or(usize::MAX)
+        });
+        let mut changed = false;
+        for g in roster {
+            let p = self.state.players.get(player).unwrap();
+            if p.governor_assignments[g as usize].is_none()
+                && p.governors.neutralized[g as usize] == 0
+                && !p.governors.sites.iter().any(|(who, ..)| *who == g)
+            {
+                continue;
+            }
+            let prior = (g == GovernorKind::Amani)
+                .then(|| Influence::ambassador(self.state(), player))
+                .flatten();
+            let before = self.governor_posting(player).unwrap();
+            self.state
+                .players
+                .get_mut(player)
+                .unwrap()
+                .advance_governor(g);
+            if self.finish_governor_change(player, before)
+                && let Some(posting) = prior
+            {
+                posting.arrive(self, player);
+                crate::economy::reconcile_resource_changes(self);
+                changed = true;
+            }
+        }
+        changed
     }
 }
 
