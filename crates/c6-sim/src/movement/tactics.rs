@@ -56,8 +56,8 @@ impl CivilianDanger {
 /// for the current observer over the shared live map.
 #[derive(Default)]
 pub struct SpatialScratch {
-    nav: Navigation,
-    paths: PathScratch,
+    pub(crate) nav: Navigation,
+    pub(crate) paths: PathScratch,
     frontiers: Frontiers,
     origins: Vec<PlotId>,
     positions: Vec<AttackPosition>,
@@ -67,6 +67,13 @@ pub struct SpatialScratch {
     attackers: Vec<u32>,
     threats: Vec<(PlayerId, UnitId)>,
     interests: Vec<(PlotId, u32)>,
+}
+
+// A cloned simulator starts a new branch with no projected map.
+impl Clone for SpatialScratch {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
 }
 
 impl std::fmt::Debug for SpatialScratch {

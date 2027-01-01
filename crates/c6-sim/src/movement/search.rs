@@ -157,7 +157,7 @@ impl PathScratch {
     #[inline(always)]
     fn pop(&mut self, q: &Query<'_>) -> Option<u32> {
         if q.military_influence.is_some() {
-            self.ordered.open.pop()
+            self.ordered.open.pop().map(|(_, id)| id)
         } else if self.stride != 0 {
             self.dial.pop()
         } else {
@@ -195,18 +195,16 @@ impl PathScratch {
             if prior != NONE {
                 if self.labels[prior as usize].rank > rank {
                     self.labels[prior as usize] = label;
-                    if let Some(i) = open.iter().position(|&n| n == prior) {
-                        super::queue::decrease(open, i, rank, |&n| self.labels[n as usize].rank);
+                    if let Some(i) = open.iter().position(|&(_, n)| n == prior) {
+                        open[i].0 = rank;
+                        super::queue::decrease(open, i, rank, |entry| entry.0);
                     }
                 }
             } else {
                 let id = self.labels.len() as u32;
                 *slot = (self.generation, id);
-                let i = super::queue::insertion(open, (rank, rank), |&n| {
-                    let rank = self.labels[n as usize].rank;
-                    (rank, rank)
-                });
-                open.insert(i, id);
+                let i = super::queue::insertion(open, (rank, rank), |entry| (entry.0, entry.0));
+                open.insert(i, (rank, id));
                 self.labels.push(label);
             }
             return;
@@ -1379,7 +1377,7 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
     bound.is_some()
 }
 
-/// Ordinary MoveTo reuses the simulator's navigation and queue storage.
+#[cfg(test)]
 pub(crate) fn move_to<'a>(
     state: &GameState,
     rt: &'a mut SimRuntime,

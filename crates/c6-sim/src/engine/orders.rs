@@ -364,31 +364,30 @@ impl crate::WorldMut<'_> {
         let (state, runtime) = self.split();
         let actor = cursor.owner;
         let visible = &state.players().get(actor).unwrap().visible;
-        let mut query;
-        let path = if order.route.ordinary() && order.danger == Danger::Ignore {
-            movement::search::move_to(state, runtime, cursor, goal)
-        } else {
-            query = movement::SpatialQueries::new(state, actor);
-            // PathValid reads the player's influence map even on replans.
-            // Revealing a hostile or moving again does not refresh it.
-            let initial = state.initial_danger.as_deref().filter(|_| {
-                state.active_player() == actor
-                    && (order.avoids_capture()
-                        || order.danger == Danger::Embarked
-                            && state.rules().unit(cursor.kind).domain == c6_rules::Domain::Land)
-            });
-            let order = initial.map_or(order, |levels| {
-                if order.danger == Danger::Embarked {
-                    order.avoiding_water(levels)
-                } else {
-                    order.avoiding(levels)
-                }
-            });
-            query.ordered(cursor.id, goal, order)
-        };
-        if let Some(path) = path {
+        let mut query = movement::SpatialQueries::with_scratch(
+            state,
+            actor,
+            std::mem::take(&mut runtime.spatial),
+        );
+        // PathValid reads the player's influence map even on replans.
+        // Revealing a hostile or moving again does not refresh it.
+        let initial = state.initial_danger.as_deref().filter(|_| {
+            state.active_player() == actor
+                && (order.avoids_capture()
+                    || order.danger == Danger::Embarked
+                        && state.rules().unit(cursor.kind).domain == c6_rules::Domain::Land)
+        });
+        let order = initial.map_or(order, |levels| {
+            if order.danger == Danger::Embarked {
+                order.avoiding_water(levels)
+            } else {
+                order.avoiding(levels)
+            }
+        });
+        if let Some(path) = query.ordered(cursor.id, goal, order) {
             cache_route(steps, path, state.turn(), visible);
         }
+        runtime.spatial = query.into_scratch(None);
     }
 
     fn follow_route(

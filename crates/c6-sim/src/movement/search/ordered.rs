@@ -40,7 +40,9 @@ impl Node {
 pub(super) struct Queue {
     nodes: Vec<Node>,
     // Most expensive first so removal at the head is constant time.
-    pub(super) open: Vec<u32>,
+    // Keep the binary-search key beside the node index. Only tied
+    // scores need to consult the full path record.
+    pub(super) open: Vec<(u32, u32)>,
 }
 
 impl Queue {
@@ -49,9 +51,10 @@ impl Queue {
         node.open = true;
         let key = node.key();
         self.nodes.push(node);
-        let i =
-            crate::movement::queue::insertion(&self.open, key, |&j| self.nodes[j as usize].key());
-        self.open.insert(i, id);
+        let i = crate::movement::queue::insertion(&self.open, key, |&(total, j)| {
+            (total, self.nodes[j as usize].known)
+        });
+        self.open.insert(i, (node.total, id));
         id
     }
 
@@ -66,13 +69,17 @@ impl Queue {
             return;
         }
         // Decrease-key moves only past strictly larger totals.
-        let i = self.open.iter().position(|&n| n == id).unwrap();
-        crate::movement::queue::decrease(&mut self.open, i, node.total, |&n| {
-            self.nodes[n as usize].total
-        });
+        let first = self.open.partition_point(|&(total, _)| total > old.total);
+        let i = first
+            + self.open[first..]
+                .iter()
+                .position(|&(_, n)| n == id)
+                .unwrap();
+        self.open[i].0 = node.total;
+        crate::movement::queue::decrease(&mut self.open, i, node.total, |entry| entry.0);
     }
     fn pop(&mut self) -> Option<(u32, Node)> {
-        let id = self.open.pop()?;
+        let (_, id) = self.open.pop()?;
         let node = &mut self.nodes[id as usize];
         node.open = false;
         Some((id, *node))
@@ -232,36 +239,32 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
         {
             continue;
         }
-        for (dir, to) in q
-            .geom
-            .neighbors_raw(p)
-            .into_iter()
-            .enumerate()
-            // PathNodeExtraChildrenCount enumerates the live portal
-            // links even beyond the frontier (Windows 56, 1430863).
-            .chain(
-                q.nav
-                    .map
-                    .exits(p)
-                    .iter()
-                    .copied()
-                    .filter(|to| {
-                        mode.policy.knowledge != Knowledge::Observed
-                            || mode.revealed.contains(p.index())
-                                && mode.revealed.contains(to.index())
-                    })
-                    .map(|p| (6, p)),
-            )
-        {
+        let neighbors = q.geom.neighbors_raw(p);
+        let revealed = mode.revealed.contains(p.index());
+        // PathNodeExtraChildrenCount enumerates the live portal
+        // links even beyond the frontier (Windows 56, 1430863).
+        let exits = q.nav.map.exits(p);
+        for index in 0..6 + exits.len() {
+            let (dir, to) = if index < 6 {
+                (index, neighbors[index])
+            } else {
+                let to = exits[index - 6];
+                if mode.policy.knowledge == Knowledge::Observed
+                    && (!revealed || !mode.revealed.contains(to.index()))
+                {
+                    continue;
+                }
+                (6, to)
+            };
             if to.is_none() || to == origin.plot {
                 continue;
             }
             let slot = &mut s.heads[to.index() * 2];
-            // Edge scores are nonnegative. Still check blocked goals and
+            // Every edge costs at least two score units. Still check blocked goals and
             // record every legal approach for combat planning.
             let dominated = !PROBE
                 && slot.0 == s.generation
-                && queue.nodes[slot.1 as usize].known <= node.known;
+                && queue.nodes[slot.1 as usize].known <= node.known + 2 * 256;
             if dominated && !planning && q.goal != Some(to) {
                 continue;
             }
@@ -315,7 +318,7 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                 // CalculateMovementPoints prices the real board if either
                 // end is explored. Deeper steps retain the domain of the
                 // first one (Standard 17434, 30016 and 32891).
-                match (mode.revealed.contains(p.index()), known) {
+                match (revealed, known) {
                     (false, true) => {
                         // Price a return to explored terrain from the actual
                         // shore. The first unknown step may have been land

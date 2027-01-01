@@ -6,7 +6,6 @@ use c6_core::{BitMask64, BitSet, PlayerId, PlotId, UnitId};
 /// Search storage is grown lazily, outside snapshots and the single-step hot path.
 #[derive(Clone, Debug, Default)]
 pub struct SearchScratch {
-    pub(crate) paths: crate::movement::search::PathScratch,
     pub(crate) opening: Vec<(c6_core::CityId, crate::economy::OpeningYields)>,
     pub(crate) introductions: crate::visibility::contacts::Batch,
     pub(crate) spotted: Vec<UnitId>,
@@ -132,7 +131,7 @@ pub struct SimRuntime {
     pub(crate) traced_steps: Option<Vec<PlotId>>,
     pub(crate) changes: crate::state::world_mut::Changes,
     pub(crate) camp_map: Option<crate::world::barbarians::CampMap>,
-    pub(crate) nav: crate::movement::navigation::Navigation,
+    pub(crate) spatial: crate::movement::SpatialScratch,
     plot_count: usize,
     /// Ordered contributions installed at each unit’s last placement.
     pub(crate) unit_sight: crate::visibility::units::geometry::Footprints,
@@ -150,7 +149,8 @@ impl SimRuntime {
         &mut self,
         search: impl FnOnce(&mut Navigation, &mut PathScratch) -> bool,
     ) -> Option<&[Arrival]> {
-        search(&mut self.nav, &mut self.scratch.paths).then_some(&self.scratch.paths.results)
+        search(&mut self.spatial.nav, &mut self.spatial.paths)
+            .then_some(&self.spatial.paths.results)
     }
 
     /// Build a scenario without running gameplay effects. Spatial indexes belong to the state.
