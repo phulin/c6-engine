@@ -16,34 +16,7 @@ struct Score {
     all: i64,
 }
 
-fn score(state: &GameState, p: &Player, unit: &UnitDef) -> Score {
-    let rules = state.rules();
-    let mut sums = Score::default();
-    let mut counts = Score::default();
-    for report in p.espionage.armies() {
-        let known = rules.unit(report.kind);
-        if known.melee == 0
-            || known.flags.explorer
-            || p.unit_obsolete(known)
-            || !state
-                .players()
-                .get(report.owner)
-                .is_some_and(|who| who.alive)
-        {
-            continue;
-        }
-        let cost = efficiency::against(known, unit);
-        counts.all += 1;
-        sums.all += cost;
-        if state.is_at_war(p.id, report.owner) {
-            counts.enemy += 1;
-            sums.enemy += cost;
-        }
-        if p.id == report.owner {
-            counts.own += 1;
-            sums.own += cost;
-        }
-    }
+fn score(p: &Player, unit: &UnitDef, sums: Score, counts: Score) -> Score {
     let mut result = if counts.all == 0 {
         Score {
             own: ONE,
@@ -106,11 +79,50 @@ impl PartisanEquipment {
 
 pub(crate) fn partisan_equipment(state: &GameState, p: &Player) -> PartisanEquipment {
     let rules = state.rules();
+    // Every candidate sees the same army. Neutral efficiency depends
+    // only on the two definitions, so count identical opponents together.
+    let mut counts = Score::default();
+    let mut by_kind = vec![Score::default(); rules.units.len()];
+    let mut kinds = Vec::new();
+    for report in p.espionage.armies() {
+        let known = rules.unit(report.kind);
+        if known.melee == 0
+            || known.flags.explorer
+            || p.unit_obsolete(known)
+            || !state
+                .players()
+                .get(report.owner)
+                .is_some_and(|who| who.alive)
+        {
+            continue;
+        }
+        let n = &mut by_kind[report.kind.index()];
+        if n.all == 0 {
+            kinds.push(known);
+        }
+        let enemy = i64::from(state.is_at_war(p.id, report.owner));
+        let own = i64::from(p.id == report.owner);
+        for total in [n, &mut counts] {
+            total.all += 1;
+            total.enemy += enemy;
+            total.own += own;
+        }
+    }
     let mut ranked: Vec<_> = rules
         .units
         .iter()
         .filter(|u| u.rebel_role.is_some() && eligible(rules, p, u))
-        .map(|u| (u, score(state, p, u)))
+        .map(|u| {
+            let mut sums = Score::default();
+            for known in &kinds {
+                let cost = efficiency::against(known, u);
+                let n = by_kind[known.kind.index()];
+                sums.all += cost * n.all;
+                sums.enemy += cost * n.enemy;
+                sums.own += cost * n.own;
+            }
+            (u, score(p, u, sums, counts))
+        })
         .collect();
     // The rebellion passes the host as the opponent. Prefer counters to
     // its own army first, then compare wartime and overall efficiency.
