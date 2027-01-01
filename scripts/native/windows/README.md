@@ -6,7 +6,7 @@ Small Pangaea (74 × 46), Prince, hotseat, six AI majors on separate teams,
 nine city-states, free cities and barbarians. Each game starts with its
 own map, gameplay stream and native player configuration.
 
-For seeds 52–56, Windows GameCore generates the map, chooses city-states,
+For seeds 52–61, Windows GameCore generates the map, chooses city-states,
 initializes the game and plays it through victory. Each game includes the
 24 gameplay packs in `content.py`, including both expansions, the personas,
 Julius Caesar and all six Leader Pass packs. Optional modes stay off.
@@ -21,6 +21,11 @@ GameCore registers its Lua libraries on the Windows Havok runtime.
 | 54 | Norway, Vietnam, Zulu, Khmer, Portugal, Cree | Khmer | Culture | 401 | 402 |
 | 55 | France, Babylon, Indonesia, Aztec, Byzantium, Georgia | Babylon | Science | 455 | 456 |
 | 56 | America (Rough Rider), China, Nubia, Persia, Mapuche, Scotland | China | Diplomatic | 473 | 474 |
+| 57 | Rome, India, Sweden, Egypt, Sumeria, Japan | Rome | Science | 430 | 430 |
+| 58 | Russia, Greece (Gorgo), Brazil, Hungary, Canada, Spain | Canada | Diplomatic | 452 | 453 |
+| 59 | Arabia, Germany, England, Māori, Scythia, Kongo | Arabia | Diplomatic | 443 | 443 |
+| 60 | Ottomans, Mali, Phoenicia, China, France (Eleanor), Greece (Pericles) | Greece | Diplomatic | 430 | 431 |
+| 61 | England (Eleanor), France, Norway, Inca, Korea, Gran Colombia | Korea | Diplomatic | 430 | 431 |
 
 The host pins the standard database actions and file ordering. It supplies
 full content allowances. It does not run the front-end mod manager. See
@@ -43,12 +48,13 @@ and the captured `gameplay.sqlite` to resolve names.
 The SHA-256 pins are in `capture.py` and `audit.py`. Use fresh output paths
 and allow several GB per game. Keep game data, logs and saves private.
 
-Launch the five independent games concurrently.
+Launch one batch of five games concurrently. Set `first=52` for the original batch.
 
 ```bash
 tools=scripts/native/windows
-for seed in {52..56}; do
-  python3 -B "$tools/capture.py" standard --worker "$((seed-51))" \
+first=57
+for ((seed=first; seed<first+5; ++seed)); do
+  python3 -B "$tools/capture.py" standard --worker "$((seed-first+1))" \
     --seed "$seed" --routes-through 500 \
     --output "artifacts/windows-xp2/installed/seed-$seed" &
 done
