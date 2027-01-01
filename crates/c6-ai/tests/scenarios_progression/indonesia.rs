@@ -298,8 +298,12 @@ fn a_religious_unit_grants_ignore_shores_to_gitarjas_whole_army() {
         // purchased apostle also waives the surcharge for other units.
         let missionary = spawn(w, A, UnitKind::Missionary, 5);
         assert_eq!(cost(w), MovementPoints::ONE);
+        // Windows 55, T392. The second grant survives, but detaching
+        // the first writes false on each existing unit.
+        let other = spawn(w, A, UnitKind::Apostle, 4);
         w.remove_unit(missionary);
         assert_eq!(cost(w), MovementPoints::from_whole(3));
+        assert!(!w.state().unit_grants(other).religious_shores);
         (spawn(w, A, UnitKind::Apostle, 6), worker)
     });
     assert_eq!(
