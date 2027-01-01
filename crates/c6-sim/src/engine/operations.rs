@@ -323,6 +323,21 @@ impl WorldMut<'_> {
     }
 }
 
+// Windows 53, 1978638. Tactical visits a reinforcement without a plot.
+#[test]
+fn unplaced_reinforcement_cannot_start_skip_turn() {
+    let mut sim = crate::Simulator::new_stock(crate::MatchConfig::default()).unwrap();
+    let actor = sim.state().active_player();
+    let unit = sim.state().players().get(actor).unwrap().units[0];
+    let copy = *sim.state().units().get(unit).unwrap();
+    let id = sim.world_mut().spawn_unplaced(copy);
+    let skip = Command::Movement(M::SkipUnit { unit: id });
+    assert!(!sim.submit_operation(actor, skip).unwrap());
+    let after = sim.state().units().get(id).unwrap();
+    assert_eq!(after.movement, copy.movement);
+    assert_eq!(after.orders, UnitOrders::IDLE);
+}
+
 #[test]
 fn a_failed_move_to_the_current_plot_leaves_a_sleeping_unit_asleep() {
     let mut sim = crate::Simulator::new_stock(crate::MatchConfig::default()).unwrap();

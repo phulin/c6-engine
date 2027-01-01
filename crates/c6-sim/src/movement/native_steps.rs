@@ -2913,3 +2913,23 @@ fn a_parked_bomber_stops_enemy_movement_influence() {
     assert!(q.observed_influence()[52] > 0);
     assert_eq!(q.observed_influence()[51], 0);
 }
+
+// Windows 53, 1967059 and 1971574. The second Guru keeps the ability attached.
+#[test]
+fn a_stationary_apostle_retains_guidance_when_the_adjacent_guru_dies() {
+    let mut state = tactical_board();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let actor = PlayerId::new(0);
+    let apostle = spawn_unit(&mut w, actor, UnitKind::Apostle, PlotId::new(51), None);
+    let near = spawn_unit(&mut w, actor, UnitKind::Guru, PlotId::new(52), None);
+    let far = spawn_unit(&mut w, actor, UnitKind::Guru, PlotId::new(56), None);
+    for id in [near, far] {
+        w.add_unit_training(id, c6_rules::training::Training::GuruGuidance);
+    }
+    assert_eq!(max_movement(w.state(), apostle), Mp::from_whole(5));
+    w.remove_unit(near);
+    assert_eq!(max_movement(w.state(), apostle), Mp::from_whole(5));
+    w.move_unit(apostle, PlotId::new(50));
+    assert_eq!(max_movement(w.state(), apostle), Mp::from_whole(4));
+}
