@@ -128,12 +128,6 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
         )],
         "divine_spark" => vec![
             effect(
-                Player,
-                GreatPersonPointsFlat,
-                GpClass(GreatPersonClass::Prophet),
-                Add(1),
-            ),
-            effect(
                 City,
                 GreatPersonFlat,
                 building("library"),

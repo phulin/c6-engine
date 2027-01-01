@@ -19,7 +19,6 @@ pub enum Predicate {
     CityProduct(crate::works::Product),
     CommonMilitaryEnemy,
     MilitaryAllianceProduction,
-    CulturalAllianceRoute,
     SharedResearch,
     HomeContinent,
     ForeignContinentCity,

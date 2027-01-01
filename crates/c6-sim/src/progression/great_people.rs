@@ -144,6 +144,8 @@ fn recurring_points(s: &GameState, actor: PlayerId) -> Option<[i32; Class::COUNT
     // CalculatePointsPerTurn accumulates local sources in Q8. Effects
     // attached to qualifying cities can instead grant player-wide points.
     let mut gains = [0i32; Class::COUNT];
+    let ally = s.ally_at_level(actor, c6_rules::Alliance::Cultural, 2);
+    let divine_spark = p.pantheon == Some(c6_core::BeliefId::DivineSpark);
     // Player feature requirements grant once for the entire footprint.
     let mut counted = 0u64;
     for &cid in &p.cities {
@@ -162,7 +164,7 @@ fn recurring_points(s: &GameState, actor: PlayerId) -> Option<[i32; Class::COUNT
             }
         }
         let mut local = [0; Class::COUNT];
-        let mut ctx = crate::modifiers::Evaluation::for_city(s, cid);
+        let ctx = Evaluation::for_city(s, cid);
         for m in ctx.city_sources(Channel::GreatPersonFlat) {
             if let c6_rules::ModifierOp::GreatPersonPoints(class, n) = m.def.op {
                 // Wonders are building rows. Bologna and city-conditioned
@@ -206,6 +208,18 @@ fn recurring_points(s: &GameState, actor: PlayerId) -> Option<[i32; Class::COUNT
             gains[Class::Scientist as usize] += ticks * i32::from(scientists);
             gains[Class::Engineer as usize] += ticks * i32::from(engineers);
         }
+        // A level-two cultural alliance pays once per district point
+        // source, regardless of how many routes lead to that ally.
+        let allied = ally.is_some_and(|partner| {
+            s.derived().trade.at(cid).iter().any(|&id| {
+                s.trade_routes().get(id).is_some_and(|r| {
+                    r.origin == cid
+                        && s.cities()
+                            .get(r.destination)
+                            .is_some_and(|dest| dest.owner == partner)
+                })
+            })
+        });
         for &did in &c.districts {
             if let Some(d) = s.districts().get(did)
                 && d.completed
@@ -217,23 +231,17 @@ fn recurring_points(s: &GameState, actor: PlayerId) -> Option<[i32; Class::COUNT
                     local[Class::Prophet as usize] += 1;
                 }
                 for &(class, points) in &rules.district(d.kind).person_points {
-                    ctx.great_person = Some(class);
-                    let bonus = ctx.sum_i32(
-                        c6_rules::TargetKind::Player,
-                        c6_rules::Channel::GreatPersonPointsFlat,
-                    );
-                    local[class as usize] += i32::from(points) + bonus;
+                    local[class as usize] += i32::from(points)
+                        + i32::from(allied)
+                        + i32::from(divine_spark && class == Class::Prophet);
                 }
             }
         }
+        // Only the empire multiplier varies by class.
+        let pct = ctx.sum_i32(TargetKind::City, Channel::GreatPersonPointsPercent);
         for class in Class::ALL {
             let base = local[class as usize];
             if base > 0 {
-                ctx.great_person = Some(class);
-                let pct = ctx.sum_i32(
-                    c6_rules::TargetKind::City,
-                    c6_rules::Channel::GreatPersonPointsPercent,
-                );
                 gains[class as usize] += base * 256 * (100 + pct).max(0) / 100;
             }
         }

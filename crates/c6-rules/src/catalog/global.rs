@@ -105,12 +105,6 @@ pub(super) fn install(r: &mut Ruleset) {
         },
         ModifierDef {
             target: TargetKind::Player,
-            channel: Channel::GreatPersonPointsFlat,
-            predicate: Predicate::CulturalAllianceRoute,
-            op: ModifierOp::Add(1),
-        },
-        ModifierDef {
-            target: TargetKind::Player,
             channel: Channel::LocalYieldPercent,
             predicate: Predicate::SharedResearch,
             op: ModifierOp::AddYields(Yields {

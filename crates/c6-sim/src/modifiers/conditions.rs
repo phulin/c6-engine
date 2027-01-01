@@ -717,19 +717,6 @@ impl Evaluation<'_> {
             }
             CityStateRoute => state.players().get(foreign()?)?.kind == PlayerKind::CityState,
             DominantOverPlotOwner => player?.tourism.dominant_over.contains(foreign()?.index()),
-            CulturalAllianceRoute => city.map(|c| c.id).is_some_and(|city| {
-                state
-                    .ally_at_level(owner, c6_rules::Alliance::Cultural, 2)
-                    .is_some_and(|ally| {
-                        state.trade_routes().iter().any(|(_, route)| {
-                            route.origin == city
-                                && state
-                                    .cities()
-                                    .get(route.destination)
-                                    .is_some_and(|dest| dest.owner == ally)
-                        })
-                    })
-            }),
             TradingPostInTarget => self.foreign_player.is_some_and(|p| {
                 p.cities.iter().any(|&id| {
                     state

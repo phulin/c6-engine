@@ -171,7 +171,6 @@ channels! {
     EnemyHealing: Flat,
     NeutralHealing: Flat,
     NavalKillGoldPercent: Percent,
-    GreatPersonPointsFlat: Flat,
     EnvoyPressure: Flat,
     ConversionEnvoys: Flat,
     RelicPercent: Percent,

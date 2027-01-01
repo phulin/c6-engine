@@ -253,13 +253,26 @@ fn alliance_cultural_points_require_an_outgoing_route_and_poundmaker_shares_sigh
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         let (a, b) = pair(w, Alliance::Cultural, 320);
         w.set_leader(B, Some(Leader::Poundmaker));
-        route(w, a, b);
-        let bonus = |city| {
-            Evaluation::for_city(w.state(), city)
-                .sum_i32(TargetKind::Player, Channel::GreatPersonPointsFlat)
+        for (city, x) in [(a, 4), (b, 11)] {
+            economy::complete_item(
+                w,
+                city,
+                ProductionItem::District {
+                    kind: c6_core::DistrictKind::Campus,
+                    plot: plot(x),
+                },
+            );
+        }
+        let points = |w: &WorldMut<'_>, owner| {
+            c6_sim::progression::great_people::point_accounts(w.state(), owner)
+                .find(|a| a.class == c6_rules::GreatPersonClass::Scientist)
+                .unwrap()
+                .recurring_q8
         };
-        assert_eq!(bonus(a), 1);
-        assert_eq!(bonus(b), 0);
+        let baseline = [A, B].map(|id| points(w, id));
+        route(w, a, b);
+        assert_eq!(points(w, A), baseline[0] + 256);
+        assert_eq!(points(w, B), baseline[1]);
     });
     assert!(
         PlayerView::from_simulator(&sim, A)
