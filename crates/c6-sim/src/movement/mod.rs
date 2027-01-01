@@ -387,6 +387,9 @@ fn group_step(
             );
         }
     }
+    if !arrival {
+        occupants.allow_religious_transit();
+    }
     let edge = movement_edge(state, unit, from, to, dir, occupants);
     let step = if unit.escort.is_none() {
         Member::resolve(state, unit)?.step(edge, embarked, allow_pass_through_friendly)?

@@ -307,6 +307,12 @@ impl Occupants {
     pub fn foreign_religious(self) -> bool {
         (self.neutral | self.hostile) & UnitDef::RELIGIOUS != 0
     }
+    pub fn allow_religious_transit(&mut self) {
+        // MoveTo ignores stacking on intermediate placements. A neutral
+        // religious unit can be crossed, including at a tunnel exit.
+        self.friendly |= self.neutral & UnitDef::RELIGIOUS;
+        self.clear_religious();
+    }
     pub fn clear_religious(&mut self) {
         self.neutral &= !UnitDef::RELIGIOUS;
     }
@@ -336,6 +342,7 @@ pub(super) struct Member {
     pub projects_attack: bool,
     pub ranged_dominant: bool,
     pub started_embarked: bool,
+    formation_domain: Domain,
     captures: bool,
     pub(super) ocean: bool,
     exemptions: Exemptions,
@@ -500,6 +507,7 @@ impl Member {
             projects_attack: def.is_combat() || def.flags.theological_attack,
             ranged_dominant: def.ranged.max(def.bombard) > def.melee,
             started_embarked: u.embarked,
+            formation_domain: if u.embarked { Domain::Sea } else { def.domain },
             captures: def.can_capture_on_entry(),
             can_embark: def.domain != Domain::Sea
                 && (embark(p)
@@ -631,12 +639,7 @@ impl Member {
         } else {
             edge.to
         };
-        let domain = if self.started_embarked {
-            Domain::Sea
-        } else {
-            self.domain
-        };
-        water.shore_domain != Some(domain)
+        !water.bridge() && water.shore_domain != Some(self.formation_domain)
     }
 
     #[inline(always)]
@@ -645,7 +648,6 @@ impl Member {
         let Edge { from, to, dir, .. } = edge;
         let bridge = self.domain == Domain::Land && to.bridge();
         let water = to.water() && !bridge;
-        let transition = self.domain == Domain::Land && next_embarked != embarked;
         // A unit exemption waives CrossingRiver, but cannot turn an
         // unbridged route into a discount. City edges never cross a river.
         let river = !from.water()
@@ -672,7 +674,7 @@ impl Member {
             // Embarking and Disembarking both inspect physical water.
             // Neither charges between two water plots at a bridge.
             // On embarkation XP2 gates both flags on source completion.
-            if transition
+            if self.domain == Domain::Land
                 && self.prices_shore(edge)
                 && !self.exemptions.has(Exemptions::SHORES)
                 && !if from.water() {
@@ -897,7 +899,7 @@ impl UnitMoveProfile {
     }
     pub fn in_view(s: &GameState, u: &Unit, view: super::NavView) -> Option<Self> {
         let r = s.rules();
-        let lead = Member::resolve(s, u).ok()?;
+        let mut lead = Member::resolve(s, u).ok()?;
         let mut formations = lead.stack;
         let mut zoc = !lead.ignores_zoc;
         let mut path_base = [Mp::MAX; 2];
@@ -911,6 +913,10 @@ impl UnitMoveProfile {
             let member = s.units().get(id)?;
             if id != u.id {
                 let other = Member::resolve(s, member).ok()?;
+                // Formation::UpdateAttributes takes the lowest domain (sea first).
+                if other.formation_domain == Domain::Sea {
+                    lead.formation_domain = Domain::Sea;
+                }
                 formations |= other.stack;
                 zoc &= !other.ignores_zoc;
                 escort[index - 1] = Some(other);
@@ -958,6 +964,9 @@ impl UnitMoveProfile {
             }
             if n == 0 {
                 land.lead = m;
+                if !m.started_embarked {
+                    land.lead.formation_domain = m.domain;
+                }
             } else {
                 land.escort[n - 1] = Some(m);
             }
@@ -1070,8 +1079,9 @@ impl UnitMoveProfile {
     pub fn moving_members(&self) -> impl Iterator<Item = Member> {
         std::iter::once(self.lead)
             .chain(self.partners())
-            .map(|m| Member {
+            .map(move |m| Member {
                 exemptions: self.exemptions,
+                formation_domain: self.lead.formation_domain,
                 ..m
             })
     }

@@ -122,12 +122,13 @@ impl crate::WorldMut<'_> {
                     // MoveTo ignores stacking on intermediate placements.
                     // The live budget can run out sooner than the path
                     // predicted after disembarking (Windows 53, 1310990).
-                    if plan.triggers_zoc || plan.cost >= cursor.current.movement && leg.len() == 0 {
+                    if (plan.triggers_zoc || plan.cost >= cursor.current.movement) && leg.len() == 0
+                    {
                         return Transition::Replan;
                     }
                     cursor.transit(self.state(), plan);
                     segment.push(plan);
-                    if cursor.current.movement.is_zero() {
+                    if plan.triggers_zoc || cursor.current.movement.is_zero() {
                         return Transition::Advance(SegmentEnd::Stop);
                     }
                 }

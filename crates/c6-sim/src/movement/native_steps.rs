@@ -2780,6 +2780,24 @@ fn submerged_land_retains_its_domain_until_annexed() {
     let before = step(w.state());
     assert_eq!(before.cost, Mp::ONE);
     assert!(!before.next_embarked);
+    // Windows 53, 1624520. An embarked path crossing this coast
+    // still pays for leaving physical water on the following edge.
+    w.set_terrain(start, Terrain::Coast, false);
+    w.set_unit_embarked(unit, true);
+    let actor = w.unit(unit);
+    let member = profile::Member::resolve(w.state(), actor).unwrap();
+    let landing = movement_edge(
+        w.state(),
+        actor,
+        coast,
+        PlotId::new(53),
+        Direction::East as usize,
+        Default::default(),
+    );
+    assert_eq!(
+        member.step(landing, false, true).unwrap().cost,
+        Mp::from_whole(3)
+    );
     w.claim_plot_for_city(city, coast);
     assert!(step(w.state()).next_embarked);
 }

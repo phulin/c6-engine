@@ -381,14 +381,13 @@ fn jong_escort_allows_either_member_to_issue_orders_and_preserves_individual_dom
         );
         let path = route(sim.state(), &mut rt, id, plot(9), NavView::Actual, 1000).unwrap();
         assert_eq!(path.len(), 6);
-        // The Jong lends five moves, but the builder's base embarked
-        // allowance is two. The next path node pays that difference.
-        assert_eq!(path[0].exit_cost, MovementPoints::from_whole(3));
-        assert_eq!(path[1].remaining, MovementPoints::ZERO);
-        assert_eq!(path[1].turn, 0);
-        assert_eq!(path[2].turn, 1);
-        assert_eq!(path[4].remaining, MovementPoints::from_whole(2));
-        assert_eq!(path[5].remaining, MovementPoints::from_whole(1));
+        // The formation has the Jong's sea domain even when the builder
+        // issues the order. Entering the coast incurs no land exit charge.
+        for (i, step) in path.iter().enumerate() {
+            assert_eq!(step.exit_cost, MovementPoints::ZERO);
+            assert_eq!(step.turn as usize, i / 5);
+            assert_eq!(step.remaining, MovementPoints::from_whole(4 - i as u32 % 5));
+        }
         assert!(path.iter().all(|a| a.embarked == (id == charge)));
     }
     for (id, x) in [(guard, 4), (charge, 5), (charge, 6)] {

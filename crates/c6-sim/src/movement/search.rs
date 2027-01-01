@@ -731,7 +731,8 @@ impl Connectivity {
                 .neighbors_raw(p)
                 .into_iter()
                 .filter_map(PlotId::into_option)
-                .chain(q.nav.portals(p))
+                // The ordered walk can use live exits beyond the frontier.
+                .chain(q.nav.map.exits(p).iter().copied())
             {
                 let mark = &mut self.seen[n.index()];
                 if *mark == 0 {
@@ -913,9 +914,9 @@ pub(super) fn run<const SINGLE: bool>(
     // PathDestValid checks the actual destination even on a replan
     // to this turn's stop. Intermediate steps still use the observer's map.
     if let Some(goal) = goal
-        && policy.is_some_and(|p| {
-            p.knowledge != Knowledge::Observed && p.attack == AttackPermission::None
-        })
+        && let Some(policy) = policy
+        && policy.knowledge != Knowledge::Observed
+        && policy.attack == AttackPermission::None
         && state
             .players()
             .get(u.owner)
@@ -931,6 +932,20 @@ pub(super) fn run<const SINGLE: bool>(
             && state.units_at(goal).any(|id| {
                 state.units().get(id).is_some_and(|v| {
                     v.owner != u.owner && state.rules().unit(v.kind).religious_strength > 0
+                })
+            })
+        {
+            return false;
+        }
+        // IsValidLocation also rejects peaceful foreign units on the
+        // primary layer at an unseen stop (Windows 54, 1695320).
+        if profile.formations & c6_rules::UnitDef::PRIMARY != 0
+            && !policy.ignore_stacking
+            && state.units_at(goal).any(|id| {
+                state.units().get(id).is_some_and(|v| {
+                    v.owner != u.owner
+                        && !state.is_at_war(u.owner, v.owner)
+                        && state.rules().unit(v.kind).on_primary_layer()
                 })
             })
         {
