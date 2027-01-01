@@ -42,6 +42,7 @@ impl NavView {
 #[derive(Default, Debug)]
 pub(crate) struct Navigation {
     layers: Vec<Layer>,
+    affected: BitSet,
     empty: Layer,
     /// By the player whose exploration masks the map.
     regions: Vec<Regions>,
@@ -66,6 +67,7 @@ struct Layer {
     key: Option<(PlayerId, Option<PlayerId>)>,
     branch: u64,
     tick: u64,
+    map_version: u64,
     occupants: Vec<Occupants>,
     control: Vec<u8>,
     // A religious source controls units of another faith even at peace.
@@ -383,7 +385,8 @@ impl Navigation {
         let layer = &mut self.layers[i];
         let d = s.derived();
         if layer.branch != d.branch() || layer.tick != d.tick {
-            layer.refresh(s, actor, view.observer())?;
+            layer.refresh(s, actor, view.observer(), &mut self.affected)?;
+            layer.map_version = d.map.version();
             layer.branch = d.branch();
             layer.tick = d.tick;
         }
@@ -424,6 +427,7 @@ impl Layer {
         s: &GameState,
         actor: PlayerId,
         observer: Option<PlayerId>,
+        affected: &mut BitSet,
     ) -> Option<()> {
         let r = s.rules();
         let map = s.derived().map.as_ref();
@@ -515,15 +519,23 @@ impl Layer {
             self.religious_zoc
                 .retain(|&(_, source, _)| d.tile_tick[source.index()] <= self.tick);
             let player = observer.and_then(|id| s.players().get(id));
-            let mut affected = BitSet::new(len);
+            affected.grow(len);
+            affected.clear();
+            let terrain_changed = self.map_version != map.version();
             for p in dirty {
-                self.occupants[p.index()] = Occupants::default();
+                let previous = std::mem::take(&mut self.occupants[p.index()]);
                 for u in s.units_at(p).filter_map(|id| s.units().get(id)) {
                     if player.is_none_or(|pl| {
                         pl.visible.contains(p.index()) && crate::visibility::sees_unit(s, pl, u)
                     }) {
                         project(self, u);
                     }
+                }
+                // Friendly traffic and newly visible empty plots change
+                // occupancy without changing anyone's control zone.
+                if !terrain_changed && previous.controllers == self.occupants[p.index()].controllers
+                {
+                    continue;
                 }
                 affected.insert(p.index());
                 for n in g.neighbors_raw(p) {

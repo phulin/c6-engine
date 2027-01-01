@@ -203,7 +203,7 @@ impl PathScratch {
             } else {
                 let id = self.labels.len() as u32;
                 *slot = (self.generation, id);
-                let i = super::queue::insertion(open, (rank, rank), |entry| (entry.0, entry.0));
+                let i = super::queue::insertion(open, (rank, rank), |entry| entry.0);
                 open.insert(i, (rank, id));
                 self.labels.push(label);
             }

@@ -132,6 +132,36 @@ impl Query<'_> {
                 edge.guarded = None;
             }
         }
+        if SOLO
+            && edge.dir != 6
+            && edge.guarded.is_none()
+            && edge.occupants == Default::default()
+            && self.nav.explored(a.plot)
+            && self.nav.explored(to)
+            && a.embarked == self.profile.lead.embarked_at(edge.from)
+            && let Some(costs) = &self.costs
+        {
+            if self.profile.lead.denied(edge) {
+                return None;
+            }
+            let raw = costs[a.plot.index()][edge.dir];
+            if raw == u16::MAX {
+                return None;
+            }
+            return Some(Crossing {
+                from: a,
+                to,
+                edge,
+                active: &self.profile,
+                step: TerrainStep {
+                    cost: Mp::from_q8(raw.into()),
+                    next_embarked: self.profile.lead.embarked_at(edge.to),
+                },
+                split: false,
+                can_stop: true,
+                after_first: false,
+            });
+        }
         let tunnel = edge.dir == 6;
         let split = !SOLO && a.land_remaining.is_some() && edge.to.land() && !edge.to.sea();
         if !SOLO && tunnel && a.land_remaining.is_some()
@@ -171,53 +201,30 @@ impl Query<'_> {
             return None;
         }
         let mut after_first = false;
-        let step = if SOLO
-            && !tunnel
-            && edge.guarded.is_none()
-            && edge.occupants == Default::default()
-            && self.nav.explored(a.plot)
-            && self.nav.explored(to)
-            && embarked == active.lead.embarked_at(edge.from)
-            && let Some(costs) = &self.costs
-        {
-            if active.lead.denied(edge) {
-                return None;
-            }
-            let raw = costs[a.plot.index()][edge.dir];
-            if raw == u16::MAX {
+        if let Some(policy) = &self.projection {
+            after_first = policy.project_blockers(self, active, a, to, &mut edge)?;
+        }
+        let step = if tunnel
+            && self.projection.is_some_and(|order| {
+                !order.revealed.contains(a.plot.index()) && !order.revealed.contains(to.index())
+            }) {
+            // Portal exits come from the live map, but between two
+            // unknown plots PathValid skips terrain tests. Retain the
+            // inferred surface until land is revealed (55, T415).
+            if active
+                .moving_members()
+                .any(|m| m.domain == c6_rules::Domain::Sea)
+            {
                 return None;
             }
             TerrainStep {
-                cost: Mp::from_q8(raw.into()),
-                next_embarked: active.lead.embarked_at(edge.to),
+                cost: Mp::ONE,
+                next_embarked: embarked,
             }
+        } else if SOLO {
+            active.lead.step(edge, embarked, true).ok()?
         } else {
-            if let Some(policy) = &self.projection {
-                after_first = policy.project_blockers(self, active, a, to, &mut edge)?;
-            }
-            if tunnel
-                && self.projection.is_some_and(|order| {
-                    !order.revealed.contains(a.plot.index()) && !order.revealed.contains(to.index())
-                })
-            {
-                // Portal exits come from the live map, but between two
-                // unknown plots PathValid skips terrain tests. Retain the
-                // inferred surface until land is revealed (55, T415).
-                if active
-                    .moving_members()
-                    .any(|m| m.domain == c6_rules::Domain::Sea)
-                {
-                    return None;
-                }
-                TerrainStep {
-                    cost: Mp::ONE,
-                    next_embarked: embarked,
-                }
-            } else if SOLO {
-                active.lead.step(edge, embarked, true).ok()?
-            } else {
-                active.step(edge, embarked)?
-            }
+            active.step(edge, embarked)?
         };
 
         Some(Crossing {

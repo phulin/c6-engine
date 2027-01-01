@@ -51,8 +51,8 @@ impl Queue {
         node.open = true;
         let key = node.key();
         self.nodes.push(node);
-        let i = crate::movement::queue::insertion(&self.open, key, |&(total, j)| {
-            (total, self.nodes[j as usize].known)
+        let i = crate::movement::queue::insertion(&self.open, key, |&(_, j)| {
+            self.nodes[j as usize].known
         });
         self.open.insert(i, (node.total, id));
         id

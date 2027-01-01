@@ -3,31 +3,36 @@
 /// XP2 inserts from whichever end of the open list has a closer
 /// total score. At equal distance the cheaper end wins. This governs
 /// whether a newly inserted equal key precedes an older one.
-pub(crate) fn insertion<T>(open: &[T], key: (u32, u32), score: impl Fn(&T) -> (u32, u32)) -> usize {
+#[inline]
+pub(crate) fn insertion<T>(
+    open: &[(u32, T)],
+    key: (u32, u32),
+    known: impl Fn(&(u32, T)) -> u32,
+) -> usize {
     let (Some(tail), Some(head)) = (open.first(), open.last()) else {
         return 0;
     };
-    let back = score(tail);
-    let front = score(head);
-    if key > back {
+    // Read the node record only for a tie. The sorted totals live
+    // directly in the open list, including for trade and influence.
+    if key.0 > tail.0 || key.0 == tail.0 && key.1 > known(tail) {
         return 0;
     }
-    if key < front {
+    if key.0 < head.0 || key.0 == head.0 && key.1 < known(head) {
         return open.len();
     }
-    let from_tail = (back.0.abs_diff(key.0) as f32) < (front.0.abs_diff(key.0) as f32);
+    let from_tail = (tail.0.abs_diff(key.0) as f32) < (head.0.abs_diff(key.0) as f32);
     // A decrease preserves equal totals even if it leaves their known
     // costs out of order. Binary search only the totals, then walk the
     // tied entries from the same end as AddToOpen (Standard 43, 107789).
     if from_tail {
-        let mut i = open.partition_point(|entry| score(entry).0 > key.0);
-        while i < open.len() && score(&open[i]) > key {
+        let mut i = open.partition_point(|entry| entry.0 > key.0);
+        while i < open.len() && open[i].0 == key.0 && known(&open[i]) > key.1 {
             i += 1;
         }
         i
     } else {
-        let mut i = open.partition_point(|entry| score(entry).0 >= key.0);
-        while i > 0 && score(&open[i - 1]) < key {
+        let mut i = open.partition_point(|entry| entry.0 >= key.0);
+        while i > 0 && open[i - 1].0 == key.0 && known(&open[i - 1]) < key.1 {
             i -= 1;
         }
         i
@@ -158,10 +163,10 @@ mod tests {
         assert_eq!(open[1], (10, 10));
         // An equally priced newcomer stops at that full node, before
         // reaching the partial nodes with higher known costs.
-        assert_eq!(insertion(&open, (10, 10), |entry| *entry), 1);
+        assert_eq!(insertion(&open, (10, 10), |entry| entry.1), 1);
         open[0] = (30, 30);
-        assert_eq!(insertion(&open, (10, 10), |entry| *entry), 5);
-        assert_eq!(insertion(&open, (10, 11), |entry| *entry), 4);
+        assert_eq!(insertion(&open, (10, 10), |entry| entry.1), 5);
+        assert_eq!(insertion(&open, (10, 11), |entry| entry.1), 4);
     }
 
     #[test]

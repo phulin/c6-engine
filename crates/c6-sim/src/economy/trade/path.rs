@@ -421,7 +421,7 @@ fn enqueue(open: &mut Vec<(u32, PlotId)>, plot: PlotId, cost: u32, old: u32) {
         open[index].0 = cost;
         queue::decrease(open, index, cost, |e| e.0);
     } else {
-        let index = queue::insertion(open, (cost, cost), |&(c, _)| (c, c));
+        let index = queue::insertion(open, (cost, cost), |entry| entry.0);
         open.insert(index, (cost, plot));
     }
 }
