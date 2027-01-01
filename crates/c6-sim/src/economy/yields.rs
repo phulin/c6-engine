@@ -464,7 +464,7 @@ pub fn amenities_needed(population: u16) -> i32 {
 }
 
 pub(super) mod amenities;
-pub use amenities::{CityAmenities, city_amenities, city_net_amenities};
+pub use amenities::city_net_amenities;
 
 /// Happiness grants change non-food rates only. The growth modifier
 /// still uses the original tier value.
@@ -639,7 +639,7 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
     for &plot in &city.territory {
         amenities.add_plot(state, plot);
         if let Some(kind) = state.board().operating_wonder(plot) {
-            amenities.wonders += rules.wonder(kind).amenities;
+            amenities.base += rules.wonder(kind).amenities;
             y += rules.wonder(kind).yields;
         }
     }
@@ -648,7 +648,7 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
         if !city.pillaged_buildings.contains(bi) {
             if rules.buildings[bi].regional.is_none() {
                 let b = &rules.buildings[bi];
-                amenities.buildings += b.amenities;
+                amenities.base += b.amenities;
                 amenities.powered += b.powered_amenities;
                 y += buildings::intrinsic(state, city, b);
             }
@@ -699,7 +699,7 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
                             && state.board().feature(p) == c6_rules::Feature::GeothermalFissure
                     })
             {
-                amenities.districts += 1;
+                amenities.base += 1;
             }
             specialties += i32::from(rules.district(d.kind).specialty);
             // Buildings::GetYieldChange copies the full operating district

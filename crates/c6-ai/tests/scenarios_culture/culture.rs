@@ -153,18 +153,16 @@ fn parks_require_a_single_owner_and_protect_the_diamond() {
     // CreatePark changes the next award. Current grants wait for activation.
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     for city in [home, nearby] {
-        let live = view
-            .own_city(city)
-            .map(|_| c6_sim::economy::city_amenities(sim.state(), city))
-            .unwrap();
-        assert_eq!(live.parks, 0);
-        assert_eq!(view.city_net_amenities(city), Some(live.net()));
-        assert!(
+        assert_eq!(sim.state().cities().get(city).unwrap().park_amenities, 0);
+        assert_eq!(
+            view.city_net_amenities(city),
+            Some(c6_sim::economy::city_net_amenities(sim.state(), city))
+        );
+        assert_eq!(
             PlayerView::from_simulator(&sim, B)
                 .unwrap()
-                .own_city(city)
-                .map(|_| c6_sim::economy::city_amenities(sim.state(), city))
-                .is_none()
+                .city_net_amenities(city),
+            None
         );
     }
     assert_eq!(player_tourism_per_turn(sim.state(), A), base + 10);

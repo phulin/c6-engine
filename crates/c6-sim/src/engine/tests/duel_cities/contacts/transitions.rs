@@ -453,10 +453,11 @@ fn returning_a_garrison_keeps_retainers_until_the_commanders_next_combat_move() 
     {
         w.set_plot_discovered(BOLOGNA, plot, true);
     }
+    let before = crate::economy::city_net_amenities(w.state(), city);
     w.add_active_policy(ROME, c6_core::PolicyKind::Retainers);
     let guard = spawn_unit(&mut w, ROME, UnitKind::Archer, center, None);
     let soldier = spawn_unit(&mut w, ROME, UnitKind::Warrior, at, None);
-    let bonus = |s: &GameState| crate::economy::city_amenities(s, city).civics;
+    let bonus = |s: &GameState| crate::economy::city_net_amenities(s, city) - before;
     assert_eq!(bonus(w.state()), 1);
     ownership::change(&mut w, guard, BOLOGNA, Source::Recall).unwrap();
     assert_eq!(bonus(w.state()), 1);

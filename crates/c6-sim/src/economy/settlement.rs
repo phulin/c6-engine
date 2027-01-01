@@ -309,15 +309,19 @@ pub(crate) fn allocate_with_bonus(
         .filter_map(|cid| {
             let c = world.state().cities().get(cid)?;
             let net = if !resources.is_empty() && cities.len() > 1 {
-                let amenities =
-                    super::yields::amenities::amenities_before_token(world.state(), cid, prior);
                 // Placement connects the center before population and
                 // OnCityBuilt. Player city effects such as Retainers
                 // have not attached yet, even with an escort on site.
                 if c.population == 0 {
-                    amenities.starting_era
+                    world
+                        .state()
+                        .start_era()
+                        .opening()
+                        .settlement(c.first_city_at_founding)
+                        .amenities
                 } else {
-                    amenities.net() - amenities.luxuries
+                    super::yields::amenities::amenities_before_token(world.state(), cid, prior)
+                        .non_luxury
                 }
             } else {
                 0
