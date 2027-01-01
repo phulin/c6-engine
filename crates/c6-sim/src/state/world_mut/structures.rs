@@ -6,6 +6,7 @@ use c6_core::{
     BuildingKind, CityId, DistrictId, DistrictKind, EntityId, ImprovementKind, PlayerId, PlotId,
     WonderKind,
 };
+use c6_rules::modifier::CityChange;
 
 pub(crate) struct InheritedPlot {
     plot: PlotId,
@@ -38,14 +39,17 @@ impl WorldMut<'_> {
         let def = self.state.rules().building(kind);
         let district = self.state.rules().district(def.district);
         if !def.empire_modifiers.is_empty() {
-            self.empire_tables(owner);
+            self.empire_effects_changed(owner, CityChange::EmpireBuilding(kind));
+            self.state
+                .city_effects_changed(&[city], CityChange::Building(kind));
             self.empire_income(owner);
             self.state.player_trade(owner);
         } else {
             if def.modifiers.iter().any(|m| m.target == TargetKind::Player) {
                 self.state.player_tables(owner);
             }
-            self.state.city_tables(city);
+            self.state
+                .city_effects_changed(&[city], CityChange::Building(kind));
             // Stadium and Preserve buildings supply bonuses across city borders.
             if def.modifiers.iter().any(|m| {
                 m.target == TargetKind::Plot
@@ -102,7 +106,8 @@ impl WorldMut<'_> {
     }
 
     pub(super) fn district_site_changed(&mut self, city: CityId, plot: PlotId, kind: DistrictKind) {
-        self.state.city_tables(city);
+        self.state
+            .city_effects_changed(&[city], CityChange::District(kind));
         self.state.regional_source(city);
         self.state.refresh_nearby_yields(plot);
         self.state.refresh_city_trade(city);
@@ -1045,7 +1050,7 @@ impl WorldMut<'_> {
             let owner = c.owner;
             self.runtime.changes.supply.insert(owner.index());
             self.state.envoy_thresholds(owner);
-            self.empire_tables(owner);
+            self.empire_effects_changed(owner, CityChange::Wonder(kind));
             let def = self.state.rules().wonder(kind);
             // Great Bath credits earlier floods across the host city. Damage
             // or removal withdraws that same credit, even on distant plots.

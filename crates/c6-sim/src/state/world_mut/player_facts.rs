@@ -1,6 +1,7 @@
 use super::WorldMut;
 use c6_core::EntityId;
 use c6_core::{BitMask64, BitMask128, CityId, CivicKind, PlayerId, PlotId, TechKind};
+use c6_rules::modifier::CityChange;
 use c6_rules::{Age, Dedication, Era, GovernorKind, GovernorPromotion, Leader};
 impl WorldMut<'_> {
     pub(super) fn civic_effects(&mut self, id: PlayerId, civic: CivicKind) {
@@ -58,7 +59,8 @@ impl WorldMut<'_> {
         {
             let cities = self.state.players.get(id).unwrap().cities.clone();
             if row.city_modifiers || row.plot_modifiers {
-                self.state.refresh_city_effects(&cities, row.plot_modifiers);
+                self.state
+                    .city_effects_changed(&cities, CityChange::Research);
             }
             for city in cities {
                 if row.plot_modifiers {
@@ -272,7 +274,7 @@ impl WorldMut<'_> {
     pub fn set_pantheon(&mut self, player: PlayerId, belief: Option<c6_core::BeliefId>) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.facts.pantheon = belief;
-            self.empire_tables(player);
+            self.empire_effects_changed(player, CityChange::Religion);
             let cities = self.state.players.get(player).unwrap().cities.clone();
             self.state.owned_yields(&cities);
             self.state.player_trade(player);
@@ -282,14 +284,13 @@ impl WorldMut<'_> {
     pub fn set_religion(&mut self, player: PlayerId, religion: Option<c6_core::ReligionId>) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.facts.religion = religion;
-            self.state.player_tables(player);
-            self.refresh_unit_effects(player);
+            self.empire_effects_changed(player, CityChange::Religion);
             self.state.player_trade(player);
         }
     }
 
     fn age_bonuses(&mut self, player: PlayerId) {
-        self.empire_tables(player);
+        self.empire_effects_changed(player, CityChange::Age);
         self.empire_income(player);
         self.state.player_trade(player);
     }
@@ -554,7 +555,8 @@ impl WorldMut<'_> {
                     .get(site)
                     .is_some_and(|c| c.owner == player || index == ibrahim)
                 {
-                    self.state.refresh_city_effects(&[site], false);
+                    self.state
+                        .city_effects_changed(&[site], CityChange::Governor);
                     // Only Liang's improvements and Reyna's forestry and
                     // renewable grants change individual plot output.
                     let changed = |title: GovernorPromotion| {

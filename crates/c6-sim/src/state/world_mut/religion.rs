@@ -1,6 +1,7 @@
 use super::*;
 use c6_core::{BeliefId, ReligionId};
 use c6_rules::BeliefKind;
+use c6_rules::modifier::CityChange;
 impl WorldMut<'_> {
     pub fn set_religion_belief(
         &mut self,
@@ -22,8 +23,7 @@ impl WorldMut<'_> {
             religion.update_order(&mut player.religion_progress.belief_order);
         }
         let founder = religion.founder;
-        self.state.player_tables(founder);
-        self.refresh_unit_effects(founder);
+        self.empire_effects_changed(founder, CityChange::Religion);
         if kind == BeliefKind::Founder {
             self.state.envoy_thresholds(founder);
             self.refresh_shared_belief(id);
@@ -36,7 +36,8 @@ impl WorldMut<'_> {
                 .map(|(id, _)| id)
                 .collect();
             for city in cities {
-                self.state.city_tables(city);
+                self.state
+                    .city_effects_changed(&[city], CityChange::Religion);
                 self.state.local_income(city);
                 self.state.refresh_route_total(city);
             }
@@ -97,7 +98,7 @@ impl WorldMut<'_> {
                 self.state.player_tables(owner);
                 self.state.envoy_thresholds(owner);
             }
-            self.state.city_tables(id);
+            self.state.city_effects_changed(&[id], CityChange::Religion);
             self.state.local_income(id);
             self.state.refresh_route_total(id);
         } else if self.state.players.get(owner).is_some_and(|p| {
@@ -107,7 +108,7 @@ impl WorldMut<'_> {
             )
         }) {
             // Dharma counts minority faiths even if the majority did not change.
-            self.state.city_tables(id);
+            self.state.city_effects_changed(&[id], CityChange::Religion);
             self.state.local_income(id);
         } else {
             self.state.touch_city(id);

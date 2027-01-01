@@ -2,6 +2,7 @@
 use super::{Player, PlayerId, WorldMut};
 use c6_core::{BitMask128, CityId, CivicKind, GovernmentKind, PolicyKind, ResourceKind, TechKind};
 use c6_core::{EntityId, Precise};
+use c6_rules::modifier::CityChange;
 mod moments;
 mod promotion;
 mod research;
@@ -31,7 +32,7 @@ impl WorldMut<'_> {
                 }
             }
         }
-        self.empire_tables(owner);
+        self.empire_effects_changed(owner, CityChange::Retirement);
         self.empire_income(owner);
         self.state.player_trade(owner);
         if bonus == c6_rules::great_people::actions::Legacy::OceanNavigation {

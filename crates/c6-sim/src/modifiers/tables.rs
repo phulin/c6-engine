@@ -42,7 +42,15 @@ impl Effects {
         }
     }
 
-    pub(crate) fn refresh_city(&mut self, s: &GameState, id: CityId, plots: bool) {
+    fn city_plots<'a>(s: &'a GameState, c: &crate::state::City) -> Evaluation<'a> {
+        let mut ctx = Evaluation::for_player(s, c.owner);
+        // Founding inside existing borders installs the new city's tables
+        // before the previous working city releases the center.
+        ctx.plot = (s.board().city_owner(c.plot) == Some(c.id)).then_some(c.plot);
+        ctx
+    }
+
+    pub(crate) fn refresh_city(&mut self, s: &GameState, id: CityId) {
         self.cities.resize(s.cities().slot_count(), None);
         let slot = &mut self.cities[id.index()];
         let city = Evaluation::for_city(s, id);
@@ -51,14 +59,38 @@ impl Effects {
             return;
         };
         let table = Table::build(city, TargetKind::City);
-        if !plots && let Some(pair) = slot.as_mut() {
-            Arc::make_mut(pair)[0] = table;
-            return;
-        }
-        let mut plot = Evaluation::for_player(s, c.owner);
-        plot.plot = Some(c.plot);
+        let plot = Self::city_plots(s, c);
         *slot = Some(Arc::new([table, Table::build(plot, TargetKind::Plot)]));
     }
+
+    pub(crate) fn change_city(
+        &mut self,
+        s: &GameState,
+        id: CityId,
+        edit: c6_rules::modifier::CityChange,
+    ) {
+        let city = Evaluation::for_city(s, id);
+        let Some(c) = city.city else { return };
+        let Some(pair) = self.cities.get_mut(id.index()).and_then(Option::as_mut) else {
+            // A city's initial territory is attached before its tables exist.
+            return;
+        };
+        let plot = Self::city_plots(s, c);
+        for m in s
+            .rules()
+            .modifiers
+            .city_rows(edit, city.player.unwrap().leader)
+        {
+            let tile =
+                m.def.target == TargetKind::Plot && !matches!(m.def.op, ModifierOp::SetFlag(_));
+            let ctx = if tile { &plot } else { &city };
+            let attached = ctx.attached(m);
+            if attached || pair[tile as usize].installed.contains(m.city_slot) {
+                Arc::make_mut(pair)[tile as usize].change(ctx, m, attached);
+            }
+        }
+    }
+
     // Only the percentage channels use the global loyalty bands. The
     // Monument's flat culture also depends on its operating status.
     pub(crate) fn change_loyalty(
@@ -225,6 +257,9 @@ impl UnitEffects {
 
 #[derive(Clone)]
 pub(super) struct Table {
+    // City changes arrive after the write. Retain the previous membership
+    // so a lost prerequisite removes exactly the previously applied row.
+    installed: c6_core::BitSet,
     pub scalars: Box<[i32; Channel::COUNT]>,
     pub yields: Vec<(Channel, Yields)>,
     // Independent grants can supply the same ability.
@@ -301,6 +336,13 @@ impl Table {
     fn build(ctx: Evaluation, target: TargetKind) -> Self {
         let rules = ctx.state.rules();
         let mut t = Self {
+            installed: c6_core::BitSet::new(
+                if matches!(target, TargetKind::City | TargetKind::Plot) {
+                    rules.modifiers.city_slots
+                } else {
+                    0
+                },
+            ),
             scalars: Box::new([0; Channel::COUNT]),
             yields: Vec::new(),
             flags: [0; RuleFlag::COUNT],
@@ -336,8 +378,7 @@ impl Table {
         self.experience_q8 += q8(new) - q8(old);
     }
 
-    fn change(&mut self, ctx: &Evaluation, m: &'static CompiledModifier, add: bool) {
-        let channel = m.def.channel;
+    fn eligible(ctx: &Evaluation, m: &CompiledModifier) -> bool {
         // Check city-wide prerequisites once, before retaining any
         // per-district, per-work or per-order conditions. A retained
         // district bonus can override HasDistrict after a transfer.
@@ -368,12 +409,17 @@ impl Table {
                         _ => false,
                     }) =>
                 {
-                    return;
+                    return false;
                 }
-                Predicate::MajorHandicap { .. } if !major => return,
+                Predicate::MajorHandicap { .. } if !major => return false,
                 _ => {}
             }
         }
+        true
+    }
+
+    fn change(&mut self, ctx: &Evaluation, m: &'static CompiledModifier, add: bool) {
+        let channel = m.def.channel;
         if channel == Channel::ExperiencePercent {
             if ctx.requirements(m) {
                 let amount = ctx.scalar_rows(channel, 0, std::iter::once(m), |_, _| {});
@@ -396,6 +442,24 @@ impl Table {
             || channel == Channel::BuildingYieldPercent
             || (m.def.target == TargetKind::City && itemized(channel))
             || district_bonus(m).is_some();
+        let tracked = m.city_slot != usize::MAX && !self.installed.is_empty();
+        let eligible = || Self::eligible(ctx, m) && (live || ctx.requirements(m));
+        let add = if tracked {
+            let enable = add && eligible();
+            if enable {
+                if !self.installed.insert(m.city_slot) {
+                    return;
+                }
+            } else if !self.installed.remove(m.city_slot) {
+                return;
+            }
+            enable
+        } else {
+            if !eligible() {
+                return;
+            }
+            add
+        };
         if let ModifierOp::SetFlag(f) = m.def.op {
             if live {
                 if add {
@@ -403,7 +467,7 @@ impl Table {
                 } else {
                     self.flag_checks.retain(|&(_, row)| !std::ptr::eq(m, row));
                 }
-            } else if ctx.requirements(m) {
+            } else {
                 let count = &mut self.flags[f as usize];
                 if add {
                     *count += 1;
@@ -413,7 +477,7 @@ impl Table {
             }
         } else if live {
             self.change_row(m, add);
-        } else if ctx.requirements(m) {
+        } else {
             let scalar = &mut self.scalars[channel as usize];
             let adjust = |n| {
                 if add {
@@ -590,4 +654,89 @@ impl<'a> Evaluation<'a> {
             _ => None,
         }
     }
+}
+
+#[test]
+fn city_changes_match_fresh_tables_through_policy_and_source_removal() {
+    use c6_core::{BuildingKind, GovernmentKind, PolicyKind, UnitId};
+    use c6_rules::{GovernorKind, Terrain};
+    let mut state = GameState::new(
+        crate::state::Board::new(12, 12, true, Terrain::Grassland),
+        Default::default(),
+    );
+    let mut runtime = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut runtime);
+    let owner = w.add_player(String::new(), PlayerKind::Major, GovernmentKind::Chiefdom);
+    let site = crate::lifecycle::apply_found_city(
+        &mut w,
+        owner,
+        UnitId::NONE,
+        PlotId::new(78),
+        String::new(),
+    );
+    let check = |s: &GameState, site: CityId| {
+        let mut fresh = Effects::default();
+        fresh.refresh_city(s, site);
+        let current = s.derived().effects.cities[site.index()].as_ref().unwrap();
+        for (actual, expected) in current
+            .iter()
+            .zip(fresh.cities[site.index()].as_ref().unwrap().iter())
+        {
+            assert_eq!(actual.installed, expected.installed);
+            assert_eq!(actual.scalars, expected.scalars);
+            assert_eq!(actual.flags, expected.flags);
+            assert_eq!(actual.conditional, expected.conditional);
+            for (channel, _) in actual.yields.iter().chain(&expected.yields) {
+                let value = |table: &Table| {
+                    table
+                        .yields
+                        .iter()
+                        .find(|r| r.0 == *channel)
+                        .map_or(Yields::ZERO, |r| r.1)
+                };
+                assert_eq!(value(actual), value(expected), "{channel:?}");
+            }
+        }
+    };
+    w.set_active_policies(owner, vec![PolicyKind::NobelPrize, PolicyKind::SportsMedia]);
+    for kind in [
+        BuildingKind::University,
+        BuildingKind::WaterMill,
+        BuildingKind::Stadium,
+    ] {
+        w.add_city_building(site, kind);
+        check(w.state(), site);
+        w.set_city_building_pillaged(site, kind, true);
+        check(w.state(), site);
+        w.add_city_building(site, kind);
+        check(w.state(), site);
+    }
+    w.appoint_governor(owner, GovernorKind::Pingala);
+    w.assign_governor(owner, GovernorKind::Pingala, site);
+    w.set_governor_site_turns(owner, GovernorKind::Pingala, 0);
+    check(w.state(), site);
+    w.set_active_policies(owner, Vec::new());
+    w.remove_city_building(site, BuildingKind::University);
+    w.unassign_governor(owner, site);
+    check(w.state(), site);
+
+    // Seed 54. A new city on the old city's land must not inherit its mill.
+    let center = PlotId::new(82);
+    w.claim_plot_for_city(site, center);
+    let second =
+        crate::lifecycle::apply_found_city(&mut w, owner, UnitId::NONE, center, String::new());
+    check(w.state(), second);
+    // Seed 55. The founder gets the Holy Site trigger even in a city
+    // with no majority and no followers.
+    w.register_religion(crate::state::Religion {
+        id: c6_core::ReligionId::NONE,
+        founder: owner,
+        holy_city: site,
+        founder_belief: c6_core::BeliefId::NONE,
+        follower_belief: c6_core::BeliefId::WarriorMonks,
+        worship: None,
+        enhancer: None,
+    });
+    assert!(Evaluation::for_city(w.state(), second).has_flag(RuleFlag::HolySiteBomb));
+    check(w.state(), second);
 }

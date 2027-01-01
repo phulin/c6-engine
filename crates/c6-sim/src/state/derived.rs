@@ -198,7 +198,7 @@ impl GameState {
             effects.refresh_units(self, id);
         }
         for (id, _) in self.cities().iter() {
-            effects.refresh_city(self, id, true);
+            effects.refresh_city(self, id);
         }
         self.derived_mut().effects = effects;
     }
@@ -790,13 +790,19 @@ impl GameState {
     }
 
     pub(super) fn city_tables(&mut self, id: CityId) {
-        self.refresh_city_effects(&[id], true);
+        let mut effects = std::mem::take(&mut self.derived_mut().effects);
+        effects.refresh_city(self, id);
+        self.derived_mut().effects = effects;
     }
 
-    pub(super) fn refresh_city_effects(&mut self, cities: &[CityId], plots: bool) {
+    pub(super) fn city_effects_changed(
+        &mut self,
+        cities: &[CityId],
+        edit: c6_rules::modifier::CityChange,
+    ) {
         let mut effects = std::mem::take(&mut self.derived_mut().effects);
         for &id in cities {
-            effects.refresh_city(self, id, plots);
+            effects.change_city(self, id, edit);
         }
         self.derived_mut().effects = effects;
     }

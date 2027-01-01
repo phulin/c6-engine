@@ -2,6 +2,7 @@
 use super::WorldMut;
 use crate::visibility::units::geometry::{Edit, preserve};
 use c6_core::{EntityId, NaturalWonderKind, PlotId, ResourceKind};
+use c6_rules::modifier::CityChange;
 use c6_rules::{Feature, Terrain};
 
 impl WorldMut<'_> {
@@ -42,7 +43,7 @@ impl WorldMut<'_> {
                     if !self.board().is_submerged(plot) {
                         self.state.board.set_center_domains(center);
                     }
-                    self.state.city_tables(id);
+                    self.state.city_effects_changed(&[id], CityChange::Coast);
                     self.map_changed(center, true);
                 }
             }
@@ -149,7 +150,7 @@ impl WorldMut<'_> {
                 .filter_map(PlotId::into_option)
             {
                 if let Some((id, _)) = self.state.city_at_plot(n) {
-                    self.state.city_tables(id);
+                    self.state.city_effects_changed(&[id], CityChange::Coast);
                 }
             }
         }

@@ -1029,8 +1029,9 @@ impl<'a> WorldMut<'a> {
             p.religion_progress.founded_turn = Some(self.state.turn);
             p.religion_progress.holy_plot = self.state.cities.get(holy).map(|c| c.plot);
         }
-        self.state.player_tables(founder);
-        self.refresh_unit_effects(founder);
+        // Founder grants such as Warrior Monks apply in existing cities
+        // even if their local majority never changes.
+        self.empire_effects_changed(founder, c6_rules::modifier::CityChange::Religion);
         if let Some(city) = self.state.cities.get(holy) {
             self.remember_moment(
                 founder,
@@ -1305,7 +1306,7 @@ impl<'a> WorldMut<'a> {
                 .retain(|&(owner, _)| owner != id);
         }
         self.runtime.changes.supply.insert(id.index());
-        self.empire_tables(id);
+        self.empire_effects_changed(id, c6_rules::modifier::CityChange::Patronage);
         if minor.is_none_or(|m| {
             self.state.players.get(m).and_then(|p| p.city_state)
                 == Some(c6_rules::CityState::Auckland)
@@ -1495,6 +1496,13 @@ impl Changes {
 }
 
 impl WorldMut<'_> {
+    fn empire_effects_changed(&mut self, id: PlayerId, edit: c6_rules::modifier::CityChange) {
+        self.state.player_tables(id);
+        self.refresh_unit_effects(id);
+        let cities = self.state.players.get(id).unwrap().cities.clone();
+        self.state.city_effects_changed(&cities, edit);
+    }
+
     fn empire_tables(&mut self, id: PlayerId) {
         if id.is_none() {
             return;
