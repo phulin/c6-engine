@@ -373,7 +373,14 @@ impl WorldMut<'_> {
                 order.fraction = fraction;
             }
         }
-        self.queue_items_changed(id);
+        if previous.is_some() {
+            self.queue_items_changed(id);
+        } else {
+            if conversion.is_some() {
+                self.state.refresh_output(id);
+            }
+            self.state.touch_city(id);
+        }
     }
 
     pub fn pop_city_order_and_clear_overflow(&mut self, id: CityId) {
@@ -394,8 +401,8 @@ impl WorldMut<'_> {
     }
 
     pub fn apply_city_production_salvage(&mut self, id: CityId) {
+        self.set_city_project_yields_q8(id, [0; 4]);
         self.update_city(id, |c| {
-            c.project_yields_q8 = [0; 4];
             c.production_overflow = c
                 .production_overflow
                 .saturating_add(std::mem::take(&mut c.production_salvage));

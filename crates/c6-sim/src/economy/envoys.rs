@@ -5,7 +5,7 @@ use Category::*;
 use c6_core::{CityId, PlayerId, Yields};
 use c6_rules::{CityStateCategory as Category, CompiledRules, EnvoyBuilding};
 
-#[derive(Default)]
+#[derive(Default, PartialEq, Eq)]
 pub(crate) struct Schedule {
     capital: Option<CityId>,
     kilwa: Option<CityId>,

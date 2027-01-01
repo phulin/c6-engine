@@ -60,7 +60,6 @@ pub(crate) struct Derived {
     tiles: Arc<Vec<crate::economy::TileDerived>>,
 
     pub(crate) envoys: Vec<Arc<envoys::Schedule>>,
-    pub(crate) regional: Vec<c6_core::Yields>,
     pub(crate) providers: Vec<Vec<CityId>>,
     recipients: Vec<Vec<CityId>>,
     pub(crate) parts: Vec<Option<Arc<crate::economy::CityParts>>>,
@@ -288,7 +287,31 @@ impl GameState {
         };
         let local = economy::build_parts(self, city);
         self.derived_mut().parts[id.index()] = Some(Arc::new(local));
-        self.refresh_regional(id);
+        // Happiness predicates read the installed amenity totals.
+        self.refresh_output(id);
+    }
+
+    pub(super) fn refresh_output(&mut self, id: CityId) {
+        let Some(city) = self.cities().get(id) else {
+            return;
+        };
+        let Some(parts) = &self.derived().parts[id.index()] else {
+            return;
+        };
+        let order = city.active_order().map(|o| o.item);
+        let next = economy::calculate_output(self, city, parts, order);
+        if next != parts.output {
+            Arc::make_mut(self.derived_mut().parts[id.index()].as_mut().unwrap()).output = next;
+            self.touch_city(id);
+        }
+    }
+
+    pub(super) fn player_output(&mut self, id: PlayerId) {
+        if let Some(p) = self.players().get(id) {
+            for city in p.cities.clone() {
+                self.refresh_output(city);
+            }
+        }
     }
 
     fn refresh_regional(&mut self, id: CityId) {
@@ -301,14 +324,12 @@ impl GameState {
         let y = regional::yields(self, city, parts.plant_copy);
         let a = regional::amenities(self, city);
         let diff = a - parts.regional_amenities;
-        if diff != 0 || self.derived().regional[id.index()] != y {
-            let d = self.derived_mut();
-            d.regional[id.index()] = y;
-            if diff != 0 {
-                let p = Arc::make_mut(d.parts[id.index()].as_mut().unwrap());
-                p.regional_amenities = a;
-                p.amenities.non_luxury += diff;
-            }
+        if diff != 0 || parts.regional != y {
+            let p = Arc::make_mut(self.derived_mut().parts[id.index()].as_mut().unwrap());
+            p.regional = y;
+            p.regional_amenities = a;
+            p.amenities.non_luxury += diff;
+            self.refresh_output(id);
             self.touch_city(id);
         }
     }
@@ -363,6 +384,7 @@ impl GameState {
             p.project_amenities = amount;
             p.amenities.non_luxury += diff;
         }
+        self.refresh_output(id);
         self.touch_city(id);
     }
 
@@ -371,7 +393,7 @@ impl GameState {
             && let Some(parts) = &mut self.derived_mut().parts[id.index()]
         {
             Arc::make_mut(parts).amenities.luxury += diff;
-            self.touch_city(id);
+            self.refresh_output(id);
         }
     }
 
@@ -380,7 +402,7 @@ impl GameState {
             && let Some(parts) = &mut self.derived_mut().parts[id.index()]
         {
             Arc::make_mut(parts).amenities.non_luxury += diff;
-            self.touch_city(id);
+            self.refresh_output(id);
         }
     }
 
@@ -413,7 +435,7 @@ impl GameState {
             let p = Arc::make_mut(self.derived_mut().parts[id.index()].as_mut().unwrap());
             p.retainer = next;
             p.amenities.non_luxury += if next { 1 } else { -1 };
-            self.touch_city(id);
+            self.refresh_output(id);
         }
     }
 
@@ -436,7 +458,10 @@ impl GameState {
         if d.envoys.len() <= id.index() {
             d.envoys.resize_with(id.index() + 1, Default::default);
         }
-        d.envoys[id.index()] = schedule;
+        if schedule != d.envoys[id.index()] {
+            d.envoys[id.index()] = schedule;
+            self.player_output(id);
+        }
     }
 
     fn refresh_income(&mut self) {
@@ -497,7 +522,6 @@ impl GameState {
         d.parts.resize(count, None);
         d.providers.resize_with(count, Vec::new);
         d.recipients.resize_with(count, Vec::new);
-        d.regional.resize(count, c6_core::Yields::ZERO);
         d.neighbors.resize_with(count, Vec::new);
     }
 
@@ -633,6 +657,7 @@ impl GameState {
         let y = economy::worked(self, c, &c.worked_plots);
         if let Some(parts) = &mut self.derived_mut().parts[id.index()] {
             Arc::make_mut(parts).worked = y;
+            self.refresh_output(id);
         }
     }
 
@@ -763,7 +788,10 @@ impl GameState {
             return;
         }
         let income = self.derived().trade.calculate(self, city);
-        self.derived_mut().trade.record(city, income);
+        if self.derived().trade.total(city) != income {
+            self.derived_mut().trade.record(city, income);
+            self.refresh_output(city);
+        }
         self.touch_city(city);
     }
     fn refresh_endpoints(&mut self, origin: CityId, destination: CityId) {
@@ -774,8 +802,14 @@ impl GameState {
         {
             self.refresh_parts(origin);
         }
-        self.refresh_route_total(origin);
-        self.refresh_route_total(destination);
+        for city in [origin, destination] {
+            if self.derived().trade.at(city).is_empty() {
+                // Removing the last route also removed its stored total.
+                self.refresh_output(city);
+            } else {
+                self.refresh_route_total(city);
+            }
+        }
     }
     pub(super) fn refresh_city_trade(&mut self, city: CityId) {
         let partners: Vec<_> = self
@@ -1185,7 +1219,7 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
             let player = s.players().get(actor).unwrap();
             (
                 s.derived().parts[city.index()].as_ref().unwrap().amenities,
-                economy::city_yields(s, city),
+                economy::opening_yields(s, city),
                 *economy::luxuries::inventory(s, actor, false),
                 economy::district_sites(s, c, player).collect::<Vec<_>>(),
                 economy::wonder_sites(s, c, player).collect::<Vec<_>>(),

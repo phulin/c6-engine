@@ -253,7 +253,7 @@ impl WorldMut<'_> {
         }
     }
 
-    fn loyalty_changed(&mut self, id: CityId, was_full: bool, recheck: bool) {
+    fn loyalty_changed(&mut self, id: CityId, old: i16, recheck: bool) {
         if recheck {
             let target = crate::diplomacy::loyalty::transfer_target(
                 self.state,
@@ -262,34 +262,38 @@ impl WorldMut<'_> {
             self.state.cities.get_mut(id).unwrap().identity.transfer = target;
         }
         // Only the Monument's extra culture enters fixed income.
-        if was_full != (self.state.cities.get(id).unwrap().loyalty == 100) {
+        let new = self.state.cities.get(id).unwrap().loyalty;
+        if (old == 100) != (new == 100) {
             self.state.local_income(id);
         } else {
+            if old != new {
+                self.state.refresh_output(id);
+            }
             self.state.touch_city(id);
         }
     }
 
     pub fn set_city_loyalty(&mut self, id: CityId, loyalty: i16) {
         if let Some(city) = self.state.cities.get_mut(id) {
-            let full = city.loyalty == 100;
+            let old = city.loyalty;
             city.loyalty = loyalty;
-            self.loyalty_changed(id, full, true);
+            self.loyalty_changed(id, old, true);
         }
     }
 
     pub fn set_city_loyalty_q8(&mut self, id: CityId, loyalty: i32) {
         if let Some(city) = self.state.cities.get_mut(id) {
-            let full = city.loyalty == 100;
+            let old = city.loyalty;
             city.set_loyalty_q8(loyalty);
-            self.loyalty_changed(id, full, true);
+            self.loyalty_changed(id, old, true);
         }
     }
 
     pub fn change_city_loyalty(&mut self, id: CityId, delta_q8: i32) {
         if let Some(city) = self.state.cities.get_mut(id) {
-            let full = city.loyalty == 100;
+            let old = city.loyalty;
             city.change_loyalty_q8(delta_q8);
-            self.loyalty_changed(id, full, delta_q8 != 0);
+            self.loyalty_changed(id, old, delta_q8 != 0);
         }
     }
 
@@ -572,7 +576,13 @@ impl WorldMut<'_> {
     }
 
     pub fn set_city_project_yields_q8(&mut self, id: CityId, value: [i32; 4]) {
-        self.update_city(id, |city| city.project_yields_q8 = value);
+        if let Some(city) = self.state.cities.get_mut(id)
+            && city.project_yields_q8 != value
+        {
+            city.project_yields_q8 = value;
+            self.state.refresh_output(id);
+            self.state.touch_city(id);
+        }
     }
 
     pub fn set_city_siphoned_gold(&mut self, id: CityId, value: i32) {
@@ -853,6 +863,7 @@ impl WorldMut<'_> {
             && let Some(slot) = city.project_yields_q8.get_mut(index)
         {
             *slot = amount;
+            self.state.refresh_output(id);
         }
         self.state.touch_city(id);
     }
@@ -1205,7 +1216,7 @@ impl WorldMut<'_> {
         newcomers: Vec<PlayerId>,
     ) {
         if let Some(city) = self.state.cities.get_mut(id) {
-            let full = city.loyalty == 100;
+            let old = city.loyalty;
             city.identity.trend = trend;
             city.change_loyalty_q8(delta);
             if city.loyalty_q8() < floor * 256 {
@@ -1231,7 +1242,7 @@ impl WorldMut<'_> {
                     }
                 }
             }
-            self.loyalty_changed(id, full, delta != 0 || floor != 0);
+            self.loyalty_changed(id, old, delta != 0 || floor != 0);
         }
     }
 
@@ -1383,6 +1394,7 @@ impl WorldMut<'_> {
                 c.construction_rounding.kilwa_units += amount;
             }
         });
+        self.state.refresh_output(id);
     }
 
     // RemoveCityHappinessModifier rejects positive amounts. Losing the

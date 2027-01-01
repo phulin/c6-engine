@@ -524,7 +524,7 @@ pub fn city_yields(state: &GameState, city_id: CityId) -> Yields {
     opening_yields(state, city_id).yields
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct OpeningYields {
     pub base_nonfood_q8: [i32; 5],
     pub yields: Yields,
@@ -557,7 +557,12 @@ impl OpeningYields {
 }
 
 pub(crate) fn opening_yields(state: &GameState, city_id: CityId) -> OpeningYields {
-    opening_for_item(state, city_id, None)
+    state
+        .derived()
+        .parts
+        .get(city_id.index())
+        .and_then(Option::as_deref)
+        .map_or_else(OpeningYields::default, |p| p.output)
 }
 
 /// Preview production in hundredths. Projects read the active order's
@@ -577,8 +582,16 @@ pub(super) fn forecast_output(
 ) -> OpeningYields {
     // GetTurnsLeft(project) uses the unqualified GetYield, including
     // the active order's production kind. Other previews supply a kind.
-    let candidate = (!matches!(item, crate::state::ProductionItem::Project(_))).then_some(item);
-    opening_for_item(state, city, candidate)
+    let Some(c) = state.cities().get(city) else {
+        return OpeningYields::default();
+    };
+    let p = parts(state, c);
+    if matches!(item, crate::state::ProductionItem::Project(_))
+        || c.active_order().is_some_and(|o| o.item == item)
+    {
+        return p.output;
+    }
+    calculate_output(state, c, p, Some(item))
 }
 
 fn production_kind_percent(
@@ -595,20 +608,10 @@ fn production_kind_percent(
     (bonus * 100 + 128) >> 8
 }
 
-fn opening_for_item(
-    state: &GameState,
-    city_id: CityId,
-    item: Option<crate::state::ProductionItem>,
-) -> OpeningYields {
-    let Some(city) = state.cities().get(city_id) else {
-        return OpeningYields::default();
-    };
-    let parts = parts(state, city);
-    finish(state, city, parts, item)
-}
-
 #[derive(Clone)]
 pub(crate) struct CityParts {
+    pub(crate) output: OpeningYields,
+    pub(crate) regional: Yields,
     pub(crate) amenities: amenities::Amenities,
     // These three sources change independently of the city's buildings and plots.
     pub(crate) regional_amenities: i32,
@@ -746,10 +749,13 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
     let project_amenities = city
         .district_activity(rules)
         .map_or(0, |a| i32::from(a.amenities));
-    amenities.non_luxury += project_amenities;
+    let regional_amenities = super::regional::amenities(state, city);
+    amenities.non_luxury += project_amenities + regional_amenities;
     CityParts {
+        output: OpeningYields::default(),
+        regional: super::regional::yields(state, city, plant_copy),
         amenities,
-        regional_amenities: 0,
+        regional_amenities,
         project_amenities,
         retainer,
         fixed: y,
@@ -764,10 +770,7 @@ pub(super) fn food_surplus(s: &GameState, c: &crate::state::City, workers: &[Plo
     let ctx = Evaluation::for_city(s, c.id);
     let (envoys, kilwa, _) =
         s.derived().envoys[c.owner.index()].yields(s, c, c.active_order().map(|o| o.item));
-    let food = part.fixed.food
-        + s.derived().regional[c.id.index()].food
-        + worked(s, c, workers).food
-        + envoys.food;
+    let food = part.fixed.food + part.regional.food + worked(s, c, workers).food + envoys.food;
     let extra = ctx.sum_yields(TargetKind::City, Channel::LocalYieldPercent);
     rate(
         ticks(food) + i64::from(s.derived().trade.total(c.id).food),
@@ -775,16 +778,16 @@ pub(super) fn food_surplus(s: &GameState, c: &crate::state::City, workers: &[Plo
     ) - i64::from(c.population) * 2 * 256
 }
 
-fn finish(
+pub(crate) fn calculate_output(
     state: &GameState,
     city: &crate::state::City,
     parts: &CityParts,
-    item: Option<crate::state::ProductionItem>,
+    order: Option<crate::state::ProductionItem>,
 ) -> OpeningYields {
     let city_id = city.id;
     let ctx = Evaluation::for_city(state, city_id);
     let routes = state.derived().trade.total(city.id);
-    let mut y = parts.fixed + state.derived().regional[city_id.index()] + parts.worked;
+    let mut y = parts.fixed + parts.regional + parts.worked;
     let ethiopia = state
         .players()
         .get(city.owner)
@@ -794,7 +797,6 @@ fn finish(
     }
     let idle = usize::from(city.population).saturating_sub(city.worked_plots.len());
     y.gold += idle as i32 * 50;
-    let order = item.or_else(|| city.active_order().map(|o| o.item));
     let (envoys, kilwa, kilwa_q8) =
         state.derived().envoys[city.owner.index()].yields(state, city, order);
     let production = y.production;
