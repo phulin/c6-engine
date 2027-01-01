@@ -409,11 +409,9 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
                     .iter()
                     .find(|d| d.key == "revelation")
                     .unwrap();
-                let available = v.available_policies().contains(&card.kind);
-                assert_eq!(
-                    available,
-                    !sim.state().great_people().received(actor, Prophet)
-                );
+                // Claiming a Prophet affects the expiry pass for slotted
+                // cards. It does not revoke the Mysticism unlock.
+                assert!(v.available_policies().contains(&card.kind));
             }
             if earned > 0 {
                 let city = v.own_city(p.capital).unwrap();

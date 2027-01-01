@@ -150,10 +150,10 @@ fn opening() -> Simulator {
         ROME,
         AYUTTHAYA,
         606,
-        Quest::Eureka(TechKind::BronzeWorking),
+        Quest::Recruit(c6_rules::GreatPersonClass::Admiral),
     );
     let rng = sim.state().rng().gameplay;
-    assert_eq!((rng.call_count(), rng.seed()), (927, 3344647880));
+    assert_eq!((rng.call_count(), rng.seed()), (930, 842011463));
     finish(&mut sim);
     step(&mut sim, 540);
     until(&mut sim, ZANZIBAR);
@@ -164,7 +164,7 @@ fn opening() -> Simulator {
         QIN,
         ZANZIBAR,
         541,
-        Quest::TrainUnit(UnitKind::Galley),
+        Quest::TrainUnit(UnitKind::Archer),
     );
     assert_eq!(
         sim.state()
@@ -198,14 +198,14 @@ fn opening_quests_follow_the_actual_first_contacts() {
     let sim = opening();
     let s = sim.state();
     let rng = s.rng().gameplay;
-    assert_eq!((rng.call_count(), rng.seed()), (939, 155373836));
+    assert_eq!((rng.call_count(), rng.seed()), (942, 1470285147));
     assert_eq!(
         s.quest(ROME, AYUTTHAYA),
-        Some(Quest::Eureka(TechKind::BronzeWorking))
+        Some(Quest::Recruit(c6_rules::GreatPersonClass::Admiral))
     );
     assert_eq!(
         s.quest(QIN, ZANZIBAR),
-        Some(Quest::TrainUnit(UnitKind::Galley))
+        Some(Quest::TrainUnit(UnitKind::Archer))
     );
     assert_eq!(s.quests().active().len(), 2);
 }
@@ -432,19 +432,11 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
     w.set_envoys_available(ROME, 4);
     c6_sim::visibility::refresh_all(&mut w);
     let mut sim = restore(&s);
-    assert_eq!(
-        view(&sim, ROME)
-            .has_met(ZANZIBAR)
-            .then(|| sim.state().effective_envoys(ROME, ZANZIBAR)),
-        Some(0)
-    );
-    assert!(
-        view(&sim, ROME)
-            .has_met(ZANZIBAR)
-            .then(|| sim.state().quest(ROME, ZANZIBAR))
-            .flatten()
-            .is_some()
-    );
+    // This contact and the Writing boost complete the new quest together.
+    assert!(view(&sim, ROME).has_met(ZANZIBAR));
+    assert_eq!(sim.state().effective_envoys(ROME, ZANZIBAR), 1);
+    assert_eq!(sim.state().quest(ROME, ZANZIBAR), None);
+    assert!(sim.state().quests().needs_cleanup());
     issue(
         &mut sim,
         Command::Progression(ProgressionOrder::AppointGovernor { governor: Amani }),
@@ -524,9 +516,7 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
     assert_eq!(expiration.state().suzerain(ZANZIBAR), Some(QIN));
     // A tie returns both warriors immediately, before a new suzerain.
     until(&mut sim, ROME);
-    for _ in 0..2 {
-        send(&mut sim, ZANZIBAR);
-    }
+    send(&mut sim, ZANZIBAR);
     assert_eq!(sim.state().suzerain(ZANZIBAR), Some(QIN));
     send(&mut sim, ZANZIBAR);
     returned(&sim);

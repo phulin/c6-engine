@@ -51,6 +51,20 @@ fn prepare(sim: &mut Simulator, rng: &mut Rng, fortified: bool) {
             })
         } else if let Some(o) = v.iter_obligations().next() {
             match o {
+                Obligation::AnswerFirstMeeting(sender) => {
+                    let meeting = sim
+                        .state()
+                        .diplomacy()
+                        .first_meetings()
+                        .iter()
+                        .find(|m| m.computer == sender && m.human == v.actor())
+                        .unwrap();
+                    Command::Diplomacy(DiplomacyOrder::AnswerFirstMeeting {
+                        sender,
+                        stage: meeting.stage,
+                        positive: false,
+                    })
+                }
                 Obligation::ChooseTech => {
                     let path: &[_] = if fortified {
                         &[
@@ -173,7 +187,7 @@ fn strike(sim: &mut Simulator, unit: UnitId, a: c6_view::AttackOption) {
         }
         assert_eq!(a.forecast.attacker_damage > 0, a.mode == AttackMode::Melee);
         let c = sim.state().cities().get(id).unwrap();
-        let before = (id, c.outer_hp, c.population);
+        let before = (id, c.outer_hp, c.outer_max_hp, c.population);
         assert_eq!(
             v.projected_attack(unit, a.mode, plot).unwrap().forecast,
             a.forecast
@@ -190,7 +204,7 @@ fn strike(sim: &mut Simulator, unit: UnitId, a: c6_view::AttackOption) {
             plot,
         }),
     );
-    if let Some((id, outer, population)) = city {
+    if let Some((id, outer, outer_max, population)) = city {
         let s = sim.state();
         let c = s.cities().get(id).unwrap();
         if c.owner == ROME {
@@ -201,8 +215,9 @@ fn strike(sim: &mut Simulator, unit: UnitId, a: c6_view::AttackOption) {
             assert_eq!(c.original_owner, QIN);
             assert_eq!(c.population, (population * 75 / 100).max(1));
             assert_eq!(c.hp, c.max_hp / 2);
-            assert_eq!((c.outer_hp, c.outer_max_hp), (0, 0));
-            assert!(!c.has_building(BuildingKind::AncientWalls));
+            let walls = if outer_max > 0 { 100 } else { 0 };
+            assert_eq!((c.outer_hp, c.outer_max_hp), (walls, walls));
+            assert_eq!(c.has_building(BuildingKind::AncientWalls), walls > 0);
             assert_eq!(s.units().get(unit).unwrap().plot, plot);
             assert_eq!(s.pending_capture().unwrap().city, id);
             assert_eq!(s.pending_victory().unwrap().kind, VictoryKind::Domination);
@@ -224,7 +239,13 @@ fn strike(sim: &mut Simulator, unit: UnitId, a: c6_view::AttackOption) {
                 )
                 .is_ok())
                 .collect::<Vec<_>>(),
-                [CaptureDisposition::Keep]
+                // Raw conquest directives bypass the UI's razing and liberation filters.
+                [
+                    CaptureDisposition::Keep,
+                    CaptureDisposition::Raze,
+                    CaptureDisposition::Liberate,
+                    CaptureDisposition::LiberatePrevious
+                ]
             );
             let turn = s.turn();
             finish::replay(
@@ -478,6 +499,10 @@ fn campaign(fortified: bool) {
     let mut sim = Simulator::new_stock(MatchConfig {
         roster: c6_sim::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            seats: &[c6_sim::SeatDifficulty {
+                human: true,
+                difficulty: None,
+            }],
             ..Default::default()
         },
         ..Default::default()
@@ -516,7 +541,10 @@ fn campaign(fortified: bool) {
         }
         // Let Qin fire twice before bombarding the walls, then pause for
         // repairs while Rome fights other units and brings up the ram.
-        let hold_fire = fortified && (siege.shots < 2 || !siege.repaired && siege.damaged);
+        let hold_fire = fortified
+            && (siege.shots < 2
+                || !siege.repaired && siege.damaged
+                || siege.repaired && !siege.ram);
         invade(&mut sim, target, hold_fire);
         if sim.state().victory().is_some() {
             break;

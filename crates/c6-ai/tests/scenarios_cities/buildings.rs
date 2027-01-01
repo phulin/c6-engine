@@ -12,6 +12,15 @@ fn building(key: &str) -> BuildingKind {
         .kind
 }
 fn eligible(sim: &Simulator, city: CityId, item: ProductionItem, expected: bool) {
+    eligibility(sim, city, item, expected, expected);
+}
+fn eligibility(
+    sim: &Simulator,
+    city: CityId,
+    item: ProductionItem,
+    expected: bool,
+    requestable: bool,
+) {
     let view = PlayerView::from_simulator(sim, A).unwrap();
     assert_eq!(
         view.iter_producible_items(city)
@@ -30,7 +39,7 @@ fn eligible(sim: &Simulator, city: CityId, item: ProductionItem, expected: bool)
             })
         )
         .is_ok(),
-        expected,
+        requestable,
         "{item:?}"
     );
 }
@@ -712,11 +721,12 @@ fn palgum_replaces_water_mill_requires_irrigation_and_a_river_and_feeds_local_fr
             };
             city
         });
-        eligible(
+        eligibility(
             &sim,
             city,
             Building(palgum),
             leader == Hammurabi && river && irrigation,
+            leader == Hammurabi && river,
         );
         eligible(
             &sim,
@@ -791,12 +801,19 @@ fn navigation_school_requires_an_operating_library_and_replaces_university_for_l
                 city
             });
             let usable = education && library && !pillaged;
-            eligible(&sim, city, Building(school), leader == Joao && usable);
-            eligible(
+            eligibility(
+                &sim,
+                city,
+                Building(school),
+                leader == Joao && usable,
+                leader == Joao && library && !pillaged,
+            );
+            eligibility(
                 &sim,
                 city,
                 Building(BuildingKind::University),
                 leader != Joao && usable,
+                leader != Joao && library && !pillaged,
             );
         }
     }

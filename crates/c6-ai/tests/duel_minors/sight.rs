@@ -114,17 +114,10 @@ fn minor_archive_meets_plot_owners_and_the_new_patron_can_act_immediately() {
         assert!(!v.iter_visible_foreign_units().any(|u| u.plot == plot));
     }
     assert!(v.can_send_envoy(AYUTTHAYA));
-    assert!(
-        v.has_met(AYUTTHAYA)
-            .then(|| sim.state().quest(QIN, AYUTTHAYA))
-            .flatten()
-            .is_some()
-    );
-    assert_eq!(
-        v.has_met(AYUTTHAYA)
-            .then(|| sim.state().effective_envoys(QIN, AYUTTHAYA)),
-        Some(0)
-    );
+    // Meeting Rome completes the newly drawn Writing quest.
+    assert_eq!(sim.state().quest(QIN, AYUTTHAYA), None);
+    assert!(sim.state().quests().needs_cleanup());
+    assert_eq!(sim.state().effective_envoys(QIN, AYUTTHAYA), 1);
     assert_eq!(
         view(&sim, ROME)
             .has_met(AYUTTHAYA)
@@ -136,7 +129,7 @@ fn minor_archive_meets_plot_owners_and_the_new_patron_can_act_immediately() {
         view(&sim, QIN)
             .has_met(AYUTTHAYA)
             .then(|| sim.state().effective_envoys(QIN, AYUTTHAYA)),
-        Some(1)
+        Some(2)
     );
 }
 
@@ -379,6 +372,14 @@ fn a_scientist_quest_introduces_a_concealed_owner_then_an_envoy_tie_removes_the_
     w.add_envoys(QIN, ZANZIBAR, 1);
     visibility::refresh_all(&mut w);
     assert!(w.state().diplomacy().has_met(ROME, ZANZIBAR));
+    // Keep the later Writing boost from tying the delegations during
+    // the Scientist reward. The manual envoy below should cause the tie.
+    super::rounds::assign(
+        &mut w,
+        ROME,
+        ZANZIBAR,
+        Quest::Recruit(c6_rules::GreatPersonClass::Admiral),
+    );
     w.add_envoys(ROME, ZANZIBAR, 2);
     w.set_envoys_available(ROME, 1);
     let mut sim = restore(&state);

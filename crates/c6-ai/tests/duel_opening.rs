@@ -18,9 +18,9 @@ fn duel_first_two_camps_follow_the_opening_draws() {
     assert!(runner.sim.state().camps().is_empty());
     let initial = runner.sim.state().rng().gameplay;
     assert_eq!((initial.call_count(), initial.seed()), (919, 1541861808));
-    // The three barbarian grants each select research before camp
-    // placement. Each city-state then rolls twice on its second patrol.
-    let selectors: [&[usize]; 2] = [&[4, 4, 4], &[2, 2, 3, 3]];
+    // Barbarian research draws occur inside activation, before the first
+    // camp placement. Only patrol draws belong to controller decisions.
+    let selectors: [&[usize]; 2] = [&[], &[2, 2, 3, 3]];
     for (turn, plot, kind, number, calls, seed) in [
         (1, 762, TribeKind::Melee, 4, 928, 941507425),
         (2, 433, TribeKind::Naval, 1, 942, 1470285147),

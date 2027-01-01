@@ -146,7 +146,7 @@ fn support_rome(sim: &Simulator, mut vote: Vote) {
         [ROME, QIN].map(|id| points(&fork, id)),
         [before[0] + 5, before[1]]
     );
-    finish::check(&fork, ROME, VictoryKind::Diplomacy, turn, Some(ROME));
+    finish::check(&fork, ROME, VictoryKind::Diplomacy, turn + 1, Some(ROME));
 }
 
 #[test]

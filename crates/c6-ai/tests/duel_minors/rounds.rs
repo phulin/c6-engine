@@ -24,6 +24,9 @@ fn rollover(sim: &mut Simulator) {
     let before = sim.state().turn();
     for _ in 0..3 {
         replay(sim, Command::EndTurn);
+        if !sim.state().congress().agenda.is_empty() {
+            vote(sim);
+        }
         if sim.state().turn() != before {
             assert_eq!(sim.state().turn(), before + 1);
             assert_eq!(sim.state().active_player(), ROME);
@@ -234,7 +237,7 @@ fn passed_claim_completes_both_assignments_before_medieval_refresh_and_vote() {
 }
 
 #[test]
-fn late_alliance_quest_waits_for_cleanup_and_trade_waits_for_tax() {
+fn late_alliance_quest_waits_for_cleanup_but_tax_settles_before_activation() {
     let sim = opening();
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
@@ -292,33 +295,18 @@ fn late_alliance_quest_waits_for_cleanup_and_trade_waits_for_tax() {
         assert!(v.player().tech_boosts.contains(chemistry.index()));
         assert_eq!(v.relation(other).unwrap().alliance_points, 320);
         assert!(!v.relation(other).unwrap().friendship);
-        assert_eq!(
+        assert!(
             sim.state()
                 .diplomacy()
                 .deals()
                 .iter()
-                .filter(|d| d.partner(id).is_some()
-                    && !(d.active && sim.state().is_at_war(d.from, d.to)))
-                .count(),
-            1
+                .all(|d| d.partner(id).is_none())
         );
         assert_eq!(v.pantheon_cost(), 2500);
         assert_eq!(v.available_pantheons().is_empty(), id == QIN);
     }
     vote(&mut sim);
 
-    for actor in [ROME, QIN] {
-        assert_eq!(
-            sim.state()
-                .diplomacy()
-                .deals()
-                .iter()
-                .filter(|d| d.partner(actor).is_some()
-                    && !(d.active && sim.state().is_at_war(d.from, d.to)))
-                .count(),
-            0
-        );
-    }
     let faith = view(&sim, ROME).player().faith_precise();
     assert!(faith > 2500 * CENT + TICK);
     let belief = c6_core::BeliefId::FertilityRites;

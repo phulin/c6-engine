@@ -208,7 +208,7 @@ fn scalar_and_path_changes_preserve_partial_progress() {
 }
 
 #[test]
-fn invalid_reorders_and_missing_prerequisites_are_atomic() {
+fn direct_queue_edits_bypass_suggested_prerequisites_but_unknown_ids_are_atomic() {
     let mut s = duel();
     s.execute(
         A,
@@ -217,7 +217,6 @@ fn invalid_reorders_and_missing_prerequisites_are_atomic() {
     .unwrap();
     s.execute(A, civic(Append, Single(CivicKind::ForeignTrade)))
         .unwrap();
-    let before = s.snapshot();
     for cmd in [
         tech(Prepend, Single(TechKind::Writing)),
         civic(Prepend, Single(CivicKind::ForeignTrade)),
@@ -226,6 +225,23 @@ fn invalid_reorders_and_missing_prerequisites_are_atomic() {
             Append,
             Path(vec![CivicKind::EarlyEmpire, CivicKind::PoliticalPhilosophy]),
         ),
+    ] {
+        s.execute(A, cmd).unwrap();
+    }
+    assert!(view(&s).tech_queue().eq([
+        TechKind::Writing,
+        TechKind::Pottery,
+        TechKind::Mining,
+        TechKind::Archery
+    ]));
+    assert!(view(&s).player().civic_queue().eq([
+        CivicKind::ForeignTrade,
+        CivicKind::CodeOfLaws,
+        CivicKind::EarlyEmpire,
+        CivicKind::PoliticalPhilosophy
+    ]));
+    let before = s.snapshot();
+    for cmd in [
         tech(Exclusive, Single(TechKind::new(u16::MAX))),
         civic(Append, Single(CivicKind::new(u16::MAX))),
     ] {
@@ -243,7 +259,7 @@ fn future_repeats_can_be_reselected_and_completed_successors_are_skipped() {
     let mut s = duel();
     let research = tech(Exclusive, Path(vec![t.kind, t.kind]));
     let culture = civic(Exclusive, Path(vec![c.kind, c.kind]));
-    assert!(s.validate(A, &research).is_err() && s.validate(A, &culture).is_err());
+    assert!(s.validate(A, &research).is_ok() && s.validate(A, &culture).is_ok());
     let mut state = s.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
