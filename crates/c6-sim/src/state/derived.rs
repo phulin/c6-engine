@@ -1793,6 +1793,13 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
         );
         assert_eq!(snapshot(s), snapshot(&fresh));
         for (id, p) in s.players().iter() {
+            let stock = &s.derived().supply[id.index()];
+            for (i, k) in s.rules().resource_order.iter().enumerate() {
+                assert_eq!(
+                    stock.active.contains(i),
+                    stock.rows[1][k.index()] != Default::default()
+                );
+            }
             for bonus in [false, true] {
                 assert_eq!(
                     s.derived().supply[id.index()].rows[usize::from(bonus)],

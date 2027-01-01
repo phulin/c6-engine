@@ -9,6 +9,8 @@ use c6_rules::{GovernorPromotion, ResourceClass};
 #[derive(Clone)]
 pub(crate) struct Inventory {
     pub(crate) rows: [[Supply; 64]; 2],
+    // Nonzero amenity balances, in XP2's resource definition order.
+    pub(crate) active: BitMask64,
     deposits: [i32; 64],
     grants: [i32; 64],
     recipients: Vec<Recipient>,
@@ -18,9 +20,23 @@ impl Default for Inventory {
     fn default() -> Self {
         Self {
             rows: [[Supply::default(); 64]; 2],
+            active: BitMask64::EMPTY,
             deposits: [0; 64],
             grants: [0; 64],
             recipients: Vec::new(),
+        }
+    }
+}
+
+impl Inventory {
+    fn index(&mut self, order: &[ResourceKind], k: ResourceKind) {
+        let Some(i) = order.iter().position(|&kind| kind == k) else {
+            return;
+        };
+        if self.rows[1][k.index()] == Supply::default() {
+            self.active.remove(i);
+        } else {
+            self.active.insert(i);
         }
     }
 }
@@ -139,7 +155,8 @@ impl GameState {
         let Some(p) = self.players().get(id) else {
             return;
         };
-        let def = self.rules().resource(k);
+        let rules = self.rules();
+        let def = rules.resource(k);
         let free: i32 = p
             .free_luxuries
             .iter()
@@ -160,6 +177,7 @@ impl GameState {
             delta[b] = amount - std::mem::replace(&mut row[k.index()].domestic, amount);
         }
         if delta != [0; 2] {
+            stock.index(&rules.resource_order, k);
             for recipient in stock.recipients.clone() {
                 self.transfer_resource(recipient, k, delta);
             }
@@ -169,9 +187,12 @@ impl GameState {
     fn transfer_resource(&mut self, to: Recipient, k: ResourceKind, amount: [i32; 2]) {
         let copies = i32::from(to.patron)
             + i32::from(to.affluence && self.rules().resource(k).class == ResourceClass::Luxury);
-        for (b, row) in self.stock(to.id).rows.iter_mut().enumerate() {
+        let order = &self.rules().resource_order;
+        let stock = self.stock(to.id);
+        for (b, row) in stock.rows.iter_mut().enumerate() {
             row[k.index()].imported += copies * amount[if to.patron { b } else { 0 }];
         }
+        stock.index(order, k);
     }
 
     pub(in crate::state) fn refresh_privileges(&mut self, id: PlayerId) {
@@ -192,8 +213,11 @@ impl GameState {
             let stock = self.stock(id);
             for (i, &grant) in grants.iter().enumerate() {
                 let delta = grant - std::mem::replace(&mut stock.grants[i], grant);
-                for row in &mut stock.rows {
-                    row[i].imported += delta;
+                if delta != 0 {
+                    for row in &mut stock.rows {
+                        row[i].imported += delta;
+                    }
+                    stock.index(&r.resource_order, r.resources[i].kind);
                 }
             }
         } else if p.kind == PlayerKind::CityState {
@@ -239,23 +263,28 @@ impl GameState {
         k: ResourceKind,
         n: i32,
     ) {
+        let order = &self.rules().resource_order;
         if self
             .players()
             .get(from)
             .is_some_and(|p| p.kind == PlayerKind::Major)
         {
-            for row in &mut self.stock(from).rows {
+            let stock = self.stock(from);
+            for row in &mut stock.rows {
                 row[k.index()].exported += n;
             }
+            stock.index(order, k);
         }
         if self
             .players()
             .get(to)
             .is_some_and(|p| p.kind == PlayerKind::Major)
         {
-            for row in &mut self.stock(to).rows {
+            let stock = self.stock(to);
+            for row in &mut stock.rows {
                 row[k.index()].imported += n;
             }
+            stock.index(order, k);
         }
     }
     pub(in crate::state) fn deal_deliveries(&mut self, d: &Deal, sign: i32) {

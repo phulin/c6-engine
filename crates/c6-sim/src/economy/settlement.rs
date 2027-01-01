@@ -260,13 +260,15 @@ pub(crate) fn allocate_with_bonus(
     let bonus = world
         .state()
         .has_city_state_bonus(pid, c6_rules::CityState::BuenosAires);
-    let available = super::luxuries::inventory(world.state(), pid, true);
+    let inventory = &world.state().derived().supply[pid.index()];
     let balances = || {
-        rules
-            .resource_order
-            .iter()
-            .map(|&k| (rules.resource(k), available[k.index()]))
-            .filter(|(_, s)| *s != super::luxuries::Supply::default())
+        inventory
+            .active
+            .iter_ones()
+            .map(|i| {
+                let k = rules.resource_order[i];
+                (rules.resource(k), inventory.rows[1][k.index()])
+            })
             .map(|(res, s)| crate::state::entities::AllocationResource {
                 kind: res.kind,
                 owned: s.domestic - s.exported,
