@@ -1,7 +1,6 @@
 //! Observed XP2 military influence. Unlike attack counts this projects
 //! strength over movement stops and range without a line-of-fire test.
 use super::*;
-use c6_core::EntityId;
 use combat::CombatTarget;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -11,14 +10,13 @@ enum Influence {
     RangedExposure,
 }
 
-// Use wide sums so removing a contribution after saturation is exact.
 pub(super) struct ThreatMap {
     actor: PlayerId,
     mode: Influence,
     branch: u64,
     topology: u64,
     entries: Vec<Threat>,
-    sum: Vec<u32>,
+    spare: Vec<Threat>,
     marked: c6_core::BitSet,
 }
 struct Threat {
@@ -31,14 +29,6 @@ struct Threat {
     guards: Vec<PlotId>,
     footprint: Vec<PlotId>,
 }
-impl Threat {
-    fn remove(&self, sum: &mut [u32]) {
-        for p in &self.tiles {
-            sum[p.index()] -= u32::from(self.power);
-        }
-    }
-}
-
 impl SpatialQueries<'_> {
     /// One contribution per visible hostile, even for overlapping firing arcs.
     pub fn observed_influence(&mut self) -> Vec<u16> {
@@ -106,14 +96,25 @@ impl SpatialQueries<'_> {
                 topology: derived.map.topology(),
                 marked: c6_core::BitSet::new(g.plot_count()),
                 entries: Vec::new(),
-                sum: vec![0; g.plot_count()],
+                spare: Vec::new(),
             });
-        let mut old = std::mem::take(&mut map.entries);
-        for (unit, plot) in crate::visibility::observed_units(s, player) {
-            let d = r.unit(unit.kind);
-            if !s.is_at_war(actor, unit.owner) || !d.is_combat() || d.flags.theological_attack {
+        let mut old = std::mem::take(&mut map.spare);
+        std::mem::swap(&mut old, &mut map.entries);
+        for id in s.visible_units(&player.visible) {
+            let Some(unit) = s.units().get(id) else {
+                continue;
+            };
+            if !s.is_at_war(actor, unit.owner) {
                 continue;
             }
+            let d = r.unit(unit.kind);
+            if !d.is_combat()
+                || d.flags.theological_attack
+                || !crate::visibility::sees_unit(s, player, unit)
+            {
+                continue;
+            }
+            let plot = unit.plot;
             // Standard 45, 100261 and 103916. The same 16 HP warrior
             // threatens capture only before starting a retreat. At
             // 126293 a moving 31 HP horseman still threatens both
@@ -138,7 +139,6 @@ impl SpatialQueries<'_> {
             {
                 continue;
             }
-            let power = combat::influence_strength(s, unit).max(0) as u16;
             let reach = combat::Reach::new(s, unit, AttackMode::Ranged);
             // UnitInfluenceJob reads GetRange once at the observed unit.
             // Every projected firing position uses that same disk.
@@ -150,6 +150,12 @@ impl SpatialQueries<'_> {
             if exposure && range == 0 {
                 continue;
             }
+            let sets_one = exposure || capture && range > 0;
+            let power = if sets_one {
+                1
+            } else {
+                combat::influence_strength(s, unit).max(0) as u16
+            };
             let mut u = *unit;
             u.plot = plot;
             u.has_moved = false;
@@ -199,10 +205,9 @@ impl SpatialQueries<'_> {
                 Target::MilitaryInfluence { ranged: range > 0 }
             };
             if let Some(i) = old.iter().position(|e| e.unit.id == u.id) {
-                let e = old.swap_remove(i);
+                let mut e = old.swap_remove(i);
                 if e.unit == u
                     && e.range == range
-                    && (e.sets_one || e.power == power)
                     && derived.diplomacy <= e.tick
                     && derived.player_tick[u.owner.index()] <= e.tick
                     && derived.player_tick[actor.index()] <= e.tick
@@ -210,10 +215,10 @@ impl SpatialQueries<'_> {
                         .iter()
                         .all(|p| derived.tile_tick[p.index()] <= e.tick)
                 {
+                    e.power = power;
                     map.entries.push(e);
                     continue;
                 }
-                e.remove(&mut map.sum);
             }
             let view = target.view_for(&u, actor);
             // BreadthFirstPathValid prices the root too. An unfinished
@@ -226,7 +231,6 @@ impl SpatialQueries<'_> {
                 && site.owner.is_some_and(|owner| s.is_at_war(u.owner, owner));
             let mobile =
                 !stopped && d.domain != Domain::Air && self.threat_origins(&u, true, target);
-            let sets_one = exposure || capture && range > 0;
             // Firing disks overlap heavily. Collect their union once per
             // unit, retaining the distinct coastal raid contribution below.
             let marked = &mut map.marked;
@@ -439,10 +443,6 @@ impl SpatialQueries<'_> {
                     .into_iter()
                     .filter(|p| raid_targets.contains(p)),
             );
-            let power = if sets_one { 1 } else { power };
-            for p in &tiles {
-                map.sum[p.index()] += u32::from(power);
-            }
             guarded.extend(ranged_guards);
             // Include blocked approaches and the neighbouring controllers.
             // Expand each distinct source once, even when it is both a
@@ -481,32 +481,19 @@ impl SpatialQueries<'_> {
                 footprint,
             });
         }
-        for e in old {
-            e.remove(&mut map.sum);
-        }
-        // A ranged capture sets risk to one even after a melee contribution.
-        // Preserve that ordering and the overlay on the capture map.
-        if capture && map.entries.iter().any(|e| e.sets_one) {
-            for e in &map.entries {
-                for p in &e.tiles {
-                    let v = &mut out[p.index()];
-                    *v = if e.sets_one {
-                        1
-                    } else {
-                        v.saturating_add(e.power)
-                    };
-                }
-            }
-        } else {
-            for (value, &sum) in out.iter_mut().zip(&map.sum) {
-                if !exposure {
-                    *value = sum.min(u16::MAX.into()) as u16;
-                } else if sum > 0 {
-                    *value = 1;
-                }
-            }
-        }
+        old.clear();
+        map.spare = old;
+        // Replay only the sparse footprints. Capture and exposure can
+        // overwrite a prior contribution with one, so keep roster order.
         for e in &map.entries {
+            for p in &e.tiles {
+                let v = &mut out[p.index()];
+                *v = if e.sets_one {
+                    1
+                } else {
+                    v.saturating_add(e.power)
+                };
+            }
             for &p in &e.guards {
                 if !guarded.contains(&p) {
                     guarded.push(p);
@@ -620,11 +607,9 @@ impl SpatialQueries<'_> {
         }
         // XP2 military influence reads live feature hazards even in fog,
         // after friendly reductions. Exposure returns before this pass.
-        for (i, value) in out.iter_mut().enumerate() {
-            let plot = PlotId::from_index(i);
-            *value = value.saturating_add(u16::from(
-                s.board().feature_danger(plot, s.board().feature(plot)),
-            ));
+        for &(plot, damage) in &s.derived().hazards {
+            let value = &mut out[plot.index()];
+            *value = value.saturating_add(damage);
         }
     }
 }

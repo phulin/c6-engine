@@ -53,6 +53,7 @@ pub(crate) struct Derived {
     units: Arc<UnitIndex>,
     pub(crate) map: Arc<LiveMap>,
     pub(crate) trade: crate::economy::trade::TradeIncome,
+    pub(crate) hazards: Vec<(PlotId, u16)>,
     pub(crate) floods: crate::economy::trade::Floods,
     pub(crate) neighbors: Vec<Vec<(CityId, u32)>>,
     pub(crate) supply: Vec<Arc<supply::Inventory>>,
@@ -107,6 +108,13 @@ impl GameState {
         }
         let mut indexes = Derived {
             branch: Branch::new(),
+            hazards: (0..count)
+                .filter_map(|i| {
+                    let p = PlotId::from_index(i);
+                    let damage = self.board.feature_danger(p, self.board.feature(p));
+                    (damage != 0).then_some((p, u16::from(damage)))
+                })
+                .collect(),
             blocks: vec![0; count.div_ceil(64)],
             tiles: Arc::new(tiles),
             guidance: vec![0; self.players().slot_count()],
@@ -922,6 +930,15 @@ impl GameState {
         d.touch_plot(p);
         d.economy = d.tick;
     }
+    pub(super) fn refresh_hazard(&mut self, p: PlotId) {
+        let damage = self.board.feature_danger(p, self.board.feature(p));
+        let hazards = &mut self.derived_mut().hazards;
+        hazards.retain(|&(q, _)| q != p);
+        if damage != 0 {
+            hazards.push((p, u16::from(damage)));
+        }
+    }
+
     pub(super) fn trade_price_changed(&mut self, p: PlotId) {
         // Centers and canal crossings have a fixed cost regardless of roads.
         if self.city_at_plot(p).is_none() && !crate::movement::infrastructure::dual_domain(self, p)

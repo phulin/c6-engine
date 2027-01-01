@@ -132,6 +132,7 @@ impl WorldMut<'_> {
         }
         let source = self.state.board.supplies_fresh_water(plot);
         self.state.board.feature[plot.index()] = feature;
+        self.state.refresh_hazard(plot);
         if (old == Feature::GeothermalFissure) != (feature == Feature::GeothermalFissure) {
             self.nearby_amenity_buildings(plot, c6_core::BuildingKind::ThermalBath);
         }
@@ -231,6 +232,7 @@ impl WorldMut<'_> {
     pub fn set_natural_wonder(&mut self, plot: PlotId, wonder: NaturalWonderKind) {
         let source = self.state.board.supplies_fresh_water(plot);
         self.state.board.natural_wonder[plot.index()] = wonder;
+        self.state.refresh_hazard(plot);
         preserve(self, Edit::Terrain(plot));
         self.refresh_water_source(plot, source);
         self.state.refresh_nearby_yields(plot);
