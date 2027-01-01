@@ -343,13 +343,13 @@ fn amount(m: &CompiledModifier) -> Option<String> {
     })
 }
 
-// These city effects need individual rows for source attribution and Q8
-// rounding, but none of their requirements depend on the current query.
-fn fixed_sources(channel: Channel) -> bool {
+// City tables track building, wonder and governor changes. An Industry
+// can be placed, pillaged or replaced without changing any of those sources.
+fn fixed_source(m: &CompiledModifier) -> bool {
     matches!(
-        channel,
+        m.def.channel,
         Channel::GreatPersonFlat | Channel::SpaceProductionPercent
-    )
+    ) && !matches!(m.def.predicate, Predicate::CityIndustry(_))
 }
 
 // These channels need individual sources for attribution, per-effect

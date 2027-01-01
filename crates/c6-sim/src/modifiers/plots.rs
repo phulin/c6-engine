@@ -7,6 +7,59 @@ mod tests {
     use c6_rules::{Leader, Terrain, stock_rules};
 
     #[test]
+    fn industry_grants_follow_placement_pillage_and_upgrade_without_the_honey_pack() {
+        use c6_core::{ImprovementKind, ResourceKind};
+        let mut game = GameState::new(
+            Board::new(12, 12, false, Terrain::Grassland),
+            crate::GameSettings {
+                content: c6_rules::Content {
+                    monopolies: true,
+                    maya_gran_colombia: false,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        );
+        let mut context = crate::SimRuntime::setup();
+        let mut w = game.world_mut(&mut context);
+        let owner = w.add_player(
+            "Owner".into(),
+            PlayerKind::Major,
+            c6_core::GovernmentKind::Chiefdom,
+        );
+        let city = crate::lifecycle::apply_found_city(
+            &mut w,
+            owner,
+            c6_core::UnitId::NONE,
+            PlotId::new(78),
+            "City".into(),
+        );
+        let site = PlotId::new(79);
+        w.set_resource(site, ResourceKind::Salt);
+        let grants = |s: &GameState| {
+            let ctx = Evaluation::for_city(s, city);
+            let mut merchants = 0;
+            ctx.person_points(|class, n, _| {
+                if class == c6_rules::GreatPersonClass::Merchant {
+                    merchants += n;
+                }
+            });
+            (
+                merchants,
+                ctx.sum_i32(TargetKind::City, Channel::Housing),
+                ctx.city_q8(Channel::GrowthPercent).0,
+            )
+        };
+        let (points, housing, growth) = grants(w.state());
+        w.set_improvement(site, ImprovementKind::Industry);
+        assert_eq!(grants(w.state()), (points + 1, housing + 3, growth + 51));
+        w.set_improvement_pillaged(site, true);
+        assert_eq!(grants(w.state()), (points, housing, growth));
+        w.set_improvement(site, ImprovementKind::Corporation);
+        assert_eq!(grants(w.state()), (points, housing + 6, growth + 102));
+    }
+
+    #[test]
     fn plot_sources_match_full_scan_for_city_border_and_changed_ownership() {
         let rules = stock_rules();
         let mut game = GameState::new(

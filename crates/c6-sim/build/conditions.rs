@@ -295,7 +295,7 @@ pub fn gate(m: &CompiledModifier) -> String {
     let d = &m.def;
     let city = d.target == City;
     let require = || super::requirements(m);
-    if city && super::fixed_sources(d.channel) {
+    if city && super::fixed_source(m) {
         return require();
     }
     match &d.predicate {

@@ -155,7 +155,7 @@ pub(super) fn emit(
             let mut income_body = String::new();
             let mut bonus = String::new();
             for (m, bit) in effects {
-                let test = if target == TargetKind::City && fixed_sources(channel) {
+                let test = if target == TargetKind::City && fixed_source(m) {
                     "true".into()
                 } else {
                     requirements(m)
