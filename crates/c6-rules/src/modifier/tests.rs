@@ -101,3 +101,29 @@ fn alliance_sight_never_aliases_the_next_leaders_first_bucket() {
     }
     assert_eq!(rules.modifiers.flags(None, flag).count(), 0);
 }
+
+#[test]
+fn modifier_programs_are_stable_across_pack_selection() {
+    let mut catalog = crate::stock_rules()
+        .modifiers
+        .entries()
+        .iter()
+        .collect::<Vec<_>>();
+    catalog.sort_unstable_by_key(|m| m.program);
+    for mask in 0..32 {
+        let rules = crate::Content {
+            ethiopia: mask & 1 != 0,
+            maya_gran_colombia: mask & 2 != 0,
+            vietnam_kublai_khan: mask & 4 != 0,
+            teddy_personas: mask & 8 != 0,
+            leader_pass: mask & 16 != 0,
+            ..crate::Content::NO_EXTRA_PACKS
+        }
+        .compiled();
+        for m in rules.modifiers.entries() {
+            let original = catalog[m.program as usize];
+            assert_eq!(original.source, m.source);
+            assert_eq!(original.def, m.def);
+        }
+    }
+}

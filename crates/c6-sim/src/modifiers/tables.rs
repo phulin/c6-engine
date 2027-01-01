@@ -75,7 +75,7 @@ impl Effects {
                 _ if row.def.target == TargetKind::Combat => true,
                 _ => continue,
             };
-            let live = Table::live_row(row);
+            let live = PROGRAMS[row.program as usize].live;
             for &uid in &player.units {
                 let ctx = Evaluation::for_unit(state, uid);
                 let enable = ctx.attached(row) && (live || ctx.requirements(row));
@@ -168,7 +168,7 @@ impl Effects {
                     let band = *min..=*max;
                     let delta = i32::from(band.contains(&new)) - i32::from(band.contains(&old));
                     if delta != 0 {
-                        Arc::make_mut(slot)[0].scalars[channel as usize] += amount * delta;
+                        *Arc::make_mut(slot)[0].scalar_mut(channel) += amount * delta;
                     }
                 }
             }
@@ -248,7 +248,7 @@ impl Effects {
     pub(crate) fn set_formation(&mut self, id: UnitId, strengths: [(Channel, i32); 3]) {
         let effects = self.unit_mut(id);
         for (channel, strength) in strengths {
-            effects.unit.scalars[channel as usize] = strength;
+            *effects.unit.scalar_mut(channel) = strength;
         }
     }
 
@@ -272,7 +272,7 @@ pub(crate) struct UnitEffects {
 
 impl UnitEffects {
     pub(crate) fn add_movement(&mut self, change: i32) {
-        self.unit.scalars[Channel::MovementAllowance as usize] += change;
+        *self.unit.scalar_mut(Channel::MovementAllowance) += change;
     }
 
     pub(crate) fn change_experience(&mut self, old: i32, new: i32) {
@@ -285,8 +285,8 @@ impl UnitEffects {
         }
         self.add_movement(new.movement() - old.movement());
         self.change_experience(old.xp_bonus(), new.xp_bonus());
-        self.unit.scalars[Channel::Healing as usize] += new.healing() - old.healing();
-        self.combat.scalars[Channel::CombatStrength as usize] +=
+        *self.unit.scalar_mut(Channel::Healing) += new.healing() - old.healing();
+        *self.combat.scalar_mut(Channel::CombatStrength) +=
             new.strength(false) - old.strength(false);
         self.district_strength = 4 * i32::from(new.has(Training::Montilla));
         self.hill_strength = new.strength(true) - new.strength(false);
@@ -317,97 +317,64 @@ pub(super) struct Table {
     // Source changes arrive after the write. Retain the previous membership
     // so a lost prerequisite removes exactly the previously applied row.
     installed: c6_core::BitSet,
-    pub scalars: Box<[i32; Channel::COUNT]>,
-    pub yields: Vec<(Channel, Yields)>,
+    layout: &'static Layout,
+    scalars: Box<[i32]>,
+    yields: Box<[Yields]>,
     // Independent grants can supply the same ability.
     pub flags: [u8; RuleFlag::COUNT],
     pub experience_q8: i32,
     pub flag_checks: Vec<(RuleFlag, &'static CompiledModifier)>,
     // Offsets into the installed rows by channel. Each row comes from
     // the fixed catalog, which fits in u16 even before filtering.
-    offsets: [u16; Channel::COUNT + 1],
+    offsets: Box<[u16]>,
     conditional: Vec<&'static CompiledModifier>,
 }
 
-// These channels need individual sources for attribution, per-effect
-// rounding, or predicates about the item being priced.
-pub(super) fn itemized(channel: Channel) -> bool {
-    use Channel::*;
-    matches!(
-        channel,
-        TourismFlat
-            | GrowthPercent
-            | GreatPersonFlat
-            | CityPower
-            | UnitProductionPercent
-            | CityUnitProductionPercent
-            | BuildingProductionPercent
-            | NonWonderProductionPercent
-            | RiverCrossingBuildingProductionPercent
-            | RiverCrossingDistrictProductionPercent
-            | DistrictProductionPercent
-            | WonderProductionPercent
-            | ProjectProductionPercent
-            | SpaceProductionPercent
-    )
+struct Layout {
+    scalar: [u8; Channel::COUNT],
+    income: [u8; Channel::COUNT],
+    rows: [u8; Channel::COUNT],
+    amounts: usize,
+    yields: usize,
+    boundaries: usize,
 }
 
-fn settled(p: &Predicate) -> bool {
-    use Predicate::*;
-    match p {
-        Always
-        | MajorHandicap { .. }
-        | HasTech(_)
-        | HasCivic(_)
-        | Retired(_)
-        | Age(_)
-        | GoldenDedication(_)
-        | PlayerEraAtLeast(_)
-        | HasBuilding(_)
-        | HasExactBuilding(_)
-        | HasDistrict(_)
-        | SuzerainOf(_)
-        | ReceivesCityStateBonus(_)
-        | SpecialtyDistricts(_)
-        | HasWorldWonder
-        | CityOnCoast
-        | EstablishedGovernor(_)
-        | EstablishedTitles(_)
-        | CityStatePlayer
-        | Builder
-        | Settler
-        | CombatUnit
-        | AbilityTags(_)
-        | CavalryAbilityClass
-        | PromotionClass(_)
-        | ReligiousUnit
-        | SpreadsReligion
-        | Formation(_)
-        | UnitType(_)
-        | UnitClass(_)
-        | UnitDomain(_) => true,
-        EstablishedPromotion(title) => *title != c6_rules::GovernorPromotion::LocalInformants,
-        All(ps) | Any(ps) => ps.iter().all(settled),
-        Not(p) => settled(p),
-        _ => false,
-    }
+#[derive(Clone, Copy)]
+enum Write {
+    Amount(usize, i32),
+    Capacity(usize, i32),
+    Handicap(usize),
+    Experience,
+    Income(usize),
+    Row(usize),
+    Flag(RuleFlag),
+    Trigger,
 }
+
+struct Program {
+    live: bool,
+    write: Write,
+}
+
+include!(concat!(env!("OUT_DIR"), "/effects.rs"));
 
 impl Table {
     fn build(ctx: Evaluation, target: TargetKind) -> Self {
         let rules = ctx.state.rules();
+        let layout = &LAYOUTS[target as usize];
         let mut t = Self {
+            layout,
             installed: c6_core::BitSet::new(if target != TargetKind::Player {
                 rules.modifiers.edit_slots
             } else {
                 0
             }),
-            scalars: Box::new([0; Channel::COUNT]),
-            yields: Vec::new(),
+            scalars: vec![0; layout.amounts].into(),
+            yields: vec![Yields::ZERO; layout.yields].into(),
             flags: [0; RuleFlag::COUNT],
             experience_q8: 0,
             flag_checks: Vec::new(),
-            offsets: [0; Channel::COUNT + 1],
+            offsets: vec![0; layout.boundaries].into(),
             conditional: Vec::new(),
         };
         let leader = ctx.player.and_then(|p| p.leader);
@@ -433,7 +400,7 @@ impl Table {
     // Each source rounds down independently, including the upgrade carry.
     fn change_experience(&mut self, old: i32, new: i32) {
         let q8 = |percent: i32| (percent * 256).div_euclid(100);
-        self.scalars[Channel::ExperiencePercent as usize] += new - old;
+        *self.scalar_mut(Channel::ExperiencePercent) += new - old;
         self.experience_q8 += q8(new) - q8(old);
     }
 
@@ -483,7 +450,12 @@ impl Table {
                         | Predicate::HasTech(_)
                         | Predicate::Retired(_)
                         | Predicate::EstablishedPromotion(_)
-                            if settled(p) =>
+                            if !matches!(
+                                p,
+                                Predicate::EstablishedPromotion(
+                                    c6_rules::GovernorPromotion::LocalInformants
+                                )
+                            ) =>
                         {
                             !ctx.matches(p)
                         }
@@ -513,24 +485,10 @@ impl Table {
         true
     }
 
-    fn live_row(m: &CompiledModifier) -> bool {
-        let channel = m.def.channel;
-        // A retained specialty requirement overrides the count until
-        // the policy is detached. Nested count checks use current districts.
-        let loyalty_band = matches!(
-            channel,
-            Channel::YieldPercent | Channel::LoyaltyGrowthPercent
-        ) && matches!(m.def.predicate, Predicate::CityLoyalty { .. });
-        matches!(m.def.predicate, Predicate::SpecialtyDistricts(_))
-            || (!loyalty_band && !settled(&m.def.predicate))
-            || channel == Channel::BuildingYieldPercent
-            || (m.def.target == TargetKind::City && itemized(channel))
-            || district_bonus(m).is_some()
-    }
-
     fn change(&mut self, ctx: &Evaluation, m: &'static CompiledModifier, add: bool) {
         let channel = m.def.channel;
-        let live = Self::live_row(m);
+        let program = &PROGRAMS[m.program as usize];
+        let live = program.live;
         let tracked = m.edit_slot != usize::MAX && !self.installed.is_empty();
         let eligible = || Self::eligible(ctx, m) && (live || ctx.requirements(m));
         let add = if tracked {
@@ -549,21 +507,47 @@ impl Table {
             }
             add
         };
-        if channel == Channel::ExperiencePercent {
-            let amount = ctx.scalar_rows(channel, 0, std::iter::once(m), |_, _| {});
-            if add {
-                self.change_experience(0, amount);
+        let adjust = |total: &mut i32, n| {
+            *total = if add {
+                total.saturating_add(n)
             } else {
-                self.change_experience(amount, 0);
+                total.saturating_sub(n)
+            };
+        };
+        match program.write {
+            Write::Amount(i, n) => adjust(&mut self.scalars[i], n),
+            Write::Capacity(i, n) => adjust(&mut self.scalars[i], ctx.state.game_speed().adjust(n)),
+            Write::Handicap(i) => adjust(
+                &mut self.scalars[i],
+                ctx.scalar_rows(channel, 0, std::iter::once(m), |_, _| {}),
+            ),
+            Write::Experience => {
+                let amount = ctx.scalar_rows(channel, 0, std::iter::once(m), |_, _| {});
+                if add {
+                    self.change_experience(0, amount);
+                } else {
+                    self.change_experience(amount, 0);
+                }
             }
-        } else if let ModifierOp::SetFlag(f) = m.def.op {
-            if live {
+            Write::Income(i) => {
+                let y = match m.def.op {
+                    ModifierOp::AddYields(y) => y,
+                    _ => ctx.sum_entries(std::iter::once(m), channel, None),
+                };
+                if add {
+                    self.yields[i] += y;
+                } else {
+                    self.yields[i] -= y;
+                }
+            }
+            Write::Flag(f) if live => {
                 if add {
                     self.flag_checks.push((f, m));
                 } else {
                     self.flag_checks.retain(|&(_, row)| !std::ptr::eq(m, row));
                 }
-            } else {
+            }
+            Write::Flag(f) => {
                 let count = &mut self.flags[f as usize];
                 if add {
                     *count += 1;
@@ -571,60 +555,39 @@ impl Table {
                     *count -= 1;
                 }
             }
-        } else if live {
-            self.change_row(m, add);
-        } else {
-            let scalar = &mut self.scalars[channel as usize];
-            let adjust = |n| {
-                if add {
-                    scalar.saturating_add(n)
-                } else {
-                    scalar.saturating_sub(n)
-                }
-            };
-            match m.def.op {
-                ModifierOp::Add(n) if channel == Channel::StockpileCapacity => {
-                    *scalar = adjust(ctx.state.game_speed().adjust(n))
-                }
-                ModifierOp::Add(n) | ModifierOp::AddPercent(n) => *scalar = adjust(n),
-                ModifierOp::HandicapScale { .. } => {
-                    *scalar = adjust(ctx.scalar_rows(channel, 0, std::iter::once(m), |_, _| {}));
-                }
-                ModifierOp::AddYields(_) | ModifierOp::HandicapYields { .. } => {
-                    let y = match m.def.op {
-                        ModifierOp::AddYields(y) => y,
-                        _ => ctx.sum_entries(std::iter::once(m), channel, None),
-                    };
-                    if let Some(row) = self.yields.iter_mut().find(|row| row.0 == channel) {
-                        if add {
-                            row.1 += y;
-                        } else {
-                            row.1 -= y;
-                        }
-                    } else {
-                        self.yields.push((channel, y));
-                    }
-                }
-                _ => self.change_row(m, add),
-            }
+            Write::Row(i) => self.change_row(i, m, add),
+            Write::Trigger => unreachable!(),
         }
+    }
+
+    #[inline]
+    fn scalar_mut(&mut self, ch: Channel) -> &mut i32 {
+        &mut self.scalars[self.layout.scalar[ch as usize] as usize]
+    }
+
+    #[inline]
+    pub(super) fn scalar(&self, ch: Channel) -> i32 {
+        self.scalars
+            .get(self.layout.scalar[ch as usize] as usize)
+            .copied()
+            .unwrap_or(0)
     }
 
     #[inline]
     pub(super) fn base_yields(&self, channel: Channel) -> Yields {
         self.yields
-            .iter()
-            .find(|row| row.0 == channel)
-            .map_or(Yields::ZERO, |row| row.1)
+            .get(self.layout.income[channel as usize] as usize)
+            .copied()
+            .unwrap_or(Yields::ZERO)
     }
 
+    #[inline]
     pub(super) fn has_rows(&self, channel: Channel) -> bool {
-        let i = channel as usize;
-        self.offsets[i] != self.offsets[i + 1]
+        let i = self.layout.rows[channel as usize] as usize;
+        i != u8::MAX as usize && self.offsets[i] != self.offsets[i + 1]
     }
 
-    fn change_row(&mut self, m: &'static CompiledModifier, add: bool) {
-        let index = m.def.channel as usize;
+    fn change_row(&mut self, index: usize, m: &'static CompiledModifier, add: bool) {
         let start = usize::from(self.offsets[index]);
         let end = usize::from(self.offsets[index + 1]);
         if add {
@@ -655,10 +618,13 @@ impl Table {
 
     #[inline]
     pub fn rows(&self, channel: Channel) -> impl Iterator<Item = &'static CompiledModifier> + '_ {
-        let i = channel as usize;
-        self.conditional[usize::from(self.offsets[i])..usize::from(self.offsets[i + 1])]
-            .iter()
-            .copied()
+        let i = self.layout.rows[channel as usize] as usize;
+        let range = if i == u8::MAX as usize {
+            0..0
+        } else {
+            usize::from(self.offsets[i])..usize::from(self.offsets[i + 1])
+        };
+        self.conditional[range].iter().copied()
     }
 
     pub fn live<'s, 'a>(
@@ -800,16 +766,7 @@ fn city_changes_match_fresh_tables_through_policy_and_source_removal() {
                 assert!(actual.rows(channel).any(|m| std::ptr::eq(m, *row)));
                 assert!(actual.rows(channel).all(|m| m.def.channel == channel));
             }
-            for (channel, _) in actual.yields.iter().chain(&expected.yields) {
-                let value = |table: &Table| {
-                    table
-                        .yields
-                        .iter()
-                        .find(|r| r.0 == *channel)
-                        .map_or(Yields::ZERO, |r| r.1)
-                };
-                assert_eq!(value(actual), value(expected), "{channel:?}");
-            }
+            assert_eq!(actual.yields, expected.yields);
         }
     };
     w.set_active_policies(owner, vec![PolicyKind::NobelPrize, PolicyKind::SportsMedia]);

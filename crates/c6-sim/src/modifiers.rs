@@ -1,7 +1,8 @@
 //! Single unified modifier evaluator for c6-sim.
 //! Ordinary reads combine settled contributions with live requirements.
 
-pub(crate) use evaluation::district_bonus;
+mod channels;
+pub(crate) use channels::district_bonus;
 mod conversions;
 mod plots;
 mod resources;
@@ -126,7 +127,7 @@ impl Evaluation<'_> {
     #[inline]
     pub fn sum_i32(&self, target: TargetKind, channel: Channel) -> i32 {
         if let Some(table) = self.table(target) {
-            let base = table.scalars[channel as usize];
+            let base = table.scalar(channel);
             if !table.has_rows(channel) {
                 return base;
             }
@@ -145,7 +146,7 @@ impl Evaluation<'_> {
         channel: Channel,
         record: impl FnMut(&CompiledModifier, i32),
     ) -> i32 {
-        if target == TargetKind::City && tables::itemized(channel) {
+        if target == TargetKind::City && channels::itemized(channel) {
             return self.scalar_rows(channel, 0, self.city_sources(channel), record);
         }
         self.scalar_rows(channel, 0, self.matching(target, channel), record)

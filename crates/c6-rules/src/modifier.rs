@@ -540,6 +540,8 @@ pub struct ModifierDef {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CompiledModifier {
+    /// Declaration order, before content filtering and channel grouping.
+    pub program: u16,
     /// Membership bit for rows that can change on an existing city or unit.
     pub edit_slot: usize,
     pub source: ModifierSource,
@@ -709,73 +711,131 @@ impl CompiledModifiers {
 
     pub fn try_compile(rules: &Ruleset) -> Result<Self, (ModifierSource, Channel, ModifierOp)> {
         let mut buckets = vec![Vec::new(); Self::STRIDE];
-        let mut push = |source: ModifierSource, list: &[ModifierDef]| {
-            for def in list {
-                let idx = Self::index(def);
-                buckets[idx].push(CompiledModifier {
-                    edit_slot: usize::MAX,
-                    source,
-                    def: def.clone(),
-                });
-            }
+        // Assign program numbers in the complete catalog. Disabling a pack
+        // omits its rows from every runtime index without renumbering others.
+        let catalog: &Ruleset = if rules.content == crate::Content::INSTALLED {
+            rules
+        } else {
+            &crate::Content::INSTALLED.compiled().rules
         };
-
-        push(ModifierSource::Global, &rules.global_modifiers);
+        let mut next = 0u16;
+        let mut append =
+            |buckets: &mut [Vec<CompiledModifier>], source, list: &[ModifierDef], enabled| {
+                for def in list {
+                    let program = next;
+                    next += 1;
+                    if enabled {
+                        buckets[Self::index(def)].push(CompiledModifier {
+                            program,
+                            edit_slot: usize::MAX,
+                            source,
+                            def: def.clone(),
+                        });
+                    }
+                }
+            };
+        append(
+            &mut buckets,
+            ModifierSource::Global,
+            &rules.global_modifiers,
+            true,
+        );
         for belief in &rules.beliefs {
-            push(
+            append(
+                &mut buckets,
                 ModifierSource::Belief(belief.id, belief.kind),
                 &belief.modifiers,
+                true,
             );
         }
         for p in &rules.policies {
-            push(ModifierSource::Policy(p.kind), &p.modifiers);
+            append(
+                &mut buckets,
+                ModifierSource::Policy(p.kind),
+                &p.modifiers,
+                true,
+            );
         }
         for g in &rules.governments {
-            push(ModifierSource::Government(g.kind), &g.modifiers);
+            append(
+                &mut buckets,
+                ModifierSource::Government(g.kind),
+                &g.modifiers,
+                true,
+            );
         }
-        for b in rules.available_buildings() {
-            push(ModifierSource::Building(b.kind), &b.modifiers);
-            push(ModifierSource::EmpireBuilding(b.kind), &b.empire_modifiers);
+        for b in &catalog.buildings {
+            let enabled = rules.content.building_enabled(b.kind);
+            append(
+                &mut buckets,
+                ModifierSource::Building(b.kind),
+                &b.modifiers,
+                enabled,
+            );
+            append(
+                &mut buckets,
+                ModifierSource::EmpireBuilding(b.kind),
+                &b.empire_modifiers,
+                enabled,
+            );
         }
-        for d in rules.available_districts() {
-            push(ModifierSource::District(d.kind), &d.modifiers);
+        for d in &catalog.districts {
+            append(
+                &mut buckets,
+                ModifierSource::District(d.kind),
+                &d.modifiers,
+                rules.content.district_enabled(d.kind),
+            );
         }
         for w in &rules.wonders {
-            push(ModifierSource::Wonder(w.kind), &w.modifiers);
+            append(
+                &mut buckets,
+                ModifierSource::Wonder(w.kind),
+                &w.modifiers,
+                true,
+            );
         }
         for u in &rules.units {
-            push(ModifierSource::Unit(u.kind), &u.modifiers);
+            append(
+                &mut buckets,
+                ModifierSource::Unit(u.kind),
+                &u.modifiers,
+                true,
+            );
         }
 
         buckets.resize_with((crate::Leader::ALL.len() + 1) * Self::STRIDE, Vec::new);
-        for leader in &rules.leaders {
-            for (source, effects) in [
-                (ModifierSource::Leader(leader.leader), &leader.abilities),
-                (
-                    ModifierSource::Civilization(leader.civilization),
-                    &leader.civilization_abilities,
-                ),
-            ] {
-                for def in effects {
-                    let idx = (leader.leader as usize + 1) * Self::STRIDE + Self::index(def);
-                    buckets[idx].push(CompiledModifier {
-                        edit_slot: usize::MAX,
-                        source,
-                        def: def.clone(),
-                    });
-                }
-            }
+        for leader in &catalog.leaders {
+            let base = (leader.leader as usize + 1) * Self::STRIDE;
+            let enabled = rules.leader(Some(leader.leader)).is_some();
+            let rows = &mut buckets[base..base + Self::STRIDE];
+            append(
+                rows,
+                ModifierSource::Leader(leader.leader),
+                &leader.abilities,
+                enabled,
+            );
+            append(
+                rows,
+                ModifierSource::Civilization(leader.civilization),
+                &leader.civilization_abilities,
+                enabled,
+            );
         }
-        // Promotions are grants to one unit. Keep their rows together, out
-        // of the channels and flags scanned for every other unit.
+        // Promotions are grants to one unit, outside the shared channels.
         for pr in &rules.promotions {
             buckets.push(
                 pr.modifiers
                     .iter()
-                    .map(|def| CompiledModifier {
-                        edit_slot: usize::MAX,
-                        source: ModifierSource::Promotion(pr.kind),
-                        def: def.clone(),
+                    .map(|def| {
+                        let program = next;
+                        next += 1;
+                        CompiledModifier {
+                            program,
+                            edit_slot: usize::MAX,
+                            source: ModifierSource::Promotion(pr.kind),
+                            def: def.clone(),
+                        }
                     })
                     .collect(),
             );
@@ -845,6 +905,11 @@ impl CompiledModifiers {
             edit_slots,
             changed_rows,
         })
+    }
+
+    #[inline]
+    pub fn entries(&self) -> &[CompiledModifier] {
+        &self.entries
     }
 
     #[inline]
