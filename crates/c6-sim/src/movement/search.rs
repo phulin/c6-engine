@@ -1406,4 +1406,6 @@ mod api;
 pub use api::{find_path, reachable_plots, route, tactical_reach};
 
 #[cfg(test)]
+mod equivalence;
+#[cfg(test)]
 mod tests;
