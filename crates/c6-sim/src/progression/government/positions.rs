@@ -208,12 +208,15 @@ impl PolicyChange {
             active.push(entry);
             w.set_policy_slots(actor, &active);
             crate::economy::building_policies::attach(w, actor, kind);
+            if kind == PolicyKind::MusicCensorship {
+                crate::movement::borders::block_rock_bands(w, actor);
+            }
             if gossip::current(w.state(), actor, None, r.policy(kind).prereq_civic) {
                 gossip::notify(w, Gossip::Policy(kind), actor, None);
             }
         }
         w.apply_policy_change(actor, self.price, turn, &self.slots);
-        crate::movement::borders::policies(w, actor);
+        crate::movement::borders::refresh_minor_access(w);
         crate::economy::power::government_changed(w, actor, &prior);
     }
 }

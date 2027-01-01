@@ -114,7 +114,7 @@ pub(crate) fn expire_policies(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
         dropped = true;
     }
     if dropped {
-        crate::movement::borders::policies(w, actor);
+        crate::movement::borders::refresh_minor_access(w);
     }
     dropped
 }
@@ -276,7 +276,7 @@ pub(crate) fn adopt(w: &mut WorldMut<'_>, actor: PlayerId, gov: GovernmentKind) 
             }),
         );
         gossip::notify(w, Gossip::Anarchy(gov), actor, None);
-        crate::movement::borders::policies(w, actor);
+        crate::movement::borders::refresh_minor_access(w);
         crate::economy::power::government_changed(w, actor, &prior);
     } else {
         enact(w, actor, gov, previous, &prior);
@@ -421,8 +421,15 @@ impl Layout {
                 });
             }
         }
+        let censorship = !p.active_policies.contains(&PolicyKind::MusicCensorship)
+            && cards
+                .iter()
+                .any(|a| a.policy == PolicyKind::MusicCensorship);
         w.restore_policy_loadout(actor, grants, &cards, lost_slot, rejected);
-        crate::movement::borders::policies(w, actor);
+        if censorship {
+            crate::movement::borders::block_rock_bands(w, actor);
+        }
+        crate::movement::borders::refresh_minor_access(w);
     }
 }
 
@@ -462,6 +469,6 @@ pub(crate) fn unlock_legacy(r: &CompiledRules, p: &mut crate::state::Player, tie
 /// active legacy opens its slot without granting a government change.
 pub(crate) fn lose_legacy(w: &mut WorldMut<'_>, owner: PlayerId, tier: u8) {
     if w.lose_government_legacy(owner, tier) {
-        crate::movement::borders::policies(w, owner);
+        crate::movement::borders::refresh_minor_access(w);
     }
 }

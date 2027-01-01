@@ -138,7 +138,7 @@ pub(crate) fn minor(w: &mut WorldMut<'_>, host: PlayerId, patron: Option<PlayerI
     }
 }
 
-pub(crate) fn policies(w: &mut WorldMut<'_>, actor: PlayerId) {
+pub(crate) fn refresh_minor_access(w: &mut WorldMut<'_>) {
     for i in 0..w.state().players().slot_count() {
         let host = PlayerId::from_index(i);
         if w.state()
@@ -149,12 +149,15 @@ pub(crate) fn policies(w: &mut WorldMut<'_>, actor: PlayerId) {
             minor(w, host, w.state().suzerain(host));
         }
     }
-    if Evaluation::for_player(w.state(), actor).has_flag(RuleFlag::BlockRockBands) {
-        for i in 0..w.state().players().slot_count() {
-            let guest = PlayerId::from_index(i);
-            if guest != actor {
-                expulsion::visit(w, guest, actor, true);
-            }
+}
+
+// SetBlockedEntry expels guests when the effect attaches. Replacing
+// unrelated cards leaves visiting traders alone (Windows 55, 1518113).
+pub(crate) fn block_rock_bands(w: &mut WorldMut<'_>, actor: PlayerId) {
+    for i in 0..w.state().players().slot_count() {
+        let guest = PlayerId::from_index(i);
+        if guest != actor {
+            expulsion::visit(w, guest, actor, true);
         }
     }
 }
