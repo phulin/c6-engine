@@ -444,8 +444,15 @@ impl Flood {
             self.open.pop();
             self.closed.insert(p.index());
             self.expand(map, p, goal, None);
-            // Space snapshots by discoveries so short searches pay no copy cost.
-            if self.entered.len() >= (self.frontiers.len() + 1) * 128 && !self.open.is_empty() {
+            // Roads near the origin change frequently. Keep short prefixes
+            // there, then space checkpoints uniformly on longer searches.
+            let next = match self.frontiers.len() {
+                0 => 16,
+                1 => 32,
+                2 => 64,
+                n => (n - 2) * 128,
+            };
+            if self.entered.len() >= next && !self.open.is_empty() {
                 self.frontiers.push(Frontier {
                     cost,
                     entered: self.entered.len(),
@@ -780,6 +787,59 @@ impl<'a> Search<'a> {
         self.fresh(origin, destination, goal).map(Itinerary::plots)
     }
 
+    // All idle-trader destinations use the same two possible frontiers.
+    // Resolve each once while keeping the native city visitation order.
+    pub(super) fn refresh(
+        &mut self,
+        origin: CityId,
+        active: &BitSet,
+    ) -> Vec<(CityId, Option<Vec<PlotId>>)> {
+        let s = self.map.state;
+        let start = s.cities().get(origin).unwrap().plot;
+        let actor = self.map.player.id;
+        let mut floods = s.derived().floods.0.lock().unwrap();
+        let mut indices = [None; 2];
+        let mut paths = Vec::with_capacity(s.cities().len());
+        for (owner, p) in s.players().iter().filter(|(_, p)| p.alive) {
+            let restricted = self.restrict_land && owner != actor;
+            for dest in p.cities_in_slot_order() {
+                if origin == dest || active.contains(dest.index()) {
+                    continue;
+                }
+                let Some(c) = s.cities().get(dest) else {
+                    continue;
+                };
+                let path = if self.map.revealed(c.plot) {
+                    let i = *indices[restricted as usize].get_or_insert_with(|| {
+                        Self::frontier(&mut floods, actor, origin, restricted)
+                    });
+                    self.search(&mut floods[i], origin, start, restricted, dest, c.plot)
+                        .ok()
+                        .map(Itinerary::plots)
+                } else {
+                    None
+                };
+                paths.push((dest, path));
+            }
+        }
+        paths
+    }
+
+    fn frontier(
+        floods: &mut Vec<Arc<Flood>>,
+        actor: PlayerId,
+        origin: CityId,
+        restricted: bool,
+    ) -> usize {
+        floods
+            .iter()
+            .position(|f| f.key == Some((origin, restricted)) && f.actor == actor)
+            .unwrap_or_else(|| {
+                floods.push(Arc::default());
+                floods.len() - 1
+            })
+    }
+
     pub(super) fn fresh(
         &mut self,
         origin: CityId,
@@ -798,14 +858,26 @@ impl<'a> Search<'a> {
             .plot;
         let restricted = self.restrict_land && !self.map.player.cities.contains(&destination);
         let mut floods = self.map.state.derived().floods.0.lock().unwrap();
-        let index = floods
-            .iter()
-            .position(|f| f.key == Some((origin, restricted)) && f.actor == self.map.player.id)
-            .unwrap_or_else(|| {
-                floods.push(Arc::default());
-                floods.len() - 1
-            });
-        let flood = &mut floods[index];
+        let index = Self::frontier(&mut floods, self.map.player.id, origin, restricted);
+        self.search(
+            &mut floods[index],
+            origin,
+            start,
+            restricted,
+            destination,
+            goal,
+        )
+    }
+
+    fn search(
+        &mut self,
+        flood: &mut Arc<Flood>,
+        origin: CityId,
+        start: PlotId,
+        restricted: bool,
+        destination: CityId,
+        goal: PlotId,
+    ) -> Result<Itinerary<'a>, &'static str> {
         if flood.key.is_none()
             || flood.start != start
             || flood.water != self.map.water

@@ -182,21 +182,7 @@ pub(crate) fn refresh_itineraries(world: &mut WorldMut<'_>, actor: PlayerId) {
                 active.insert(r.destination.index());
             }
         }
-        let mut paths = Vec::new();
-        for (_, p) in s.players().iter().filter(|(_, p)| p.alive) {
-            for dest in p.cities_in_slot_order() {
-                if origin == dest || active.contains(dest.index()) {
-                    continue;
-                }
-                if let Some(c) = s.cities().get(dest) {
-                    let path = search
-                        .fresh(origin, dest, c.plot)
-                        .ok()
-                        .map(|route| route.plots());
-                    paths.push((dest, path));
-                }
-            }
-        }
+        let paths = search.refresh(origin, &active);
         replacements.push((origin, paths));
     }
     for (origin, paths) in replacements {

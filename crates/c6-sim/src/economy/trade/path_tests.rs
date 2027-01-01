@@ -138,6 +138,19 @@ fn resumed_searches_match_independent_ones_in_any_order() {
                     shared += 1;
                 }
             }
+            let origin = cities[from];
+            let mut active = BitSet::new(s.cities().slot_count());
+            active.insert(cities[(from + 1) % cities.len()].index());
+            let paths = all.refresh(origin, &active);
+            assert_eq!(paths.len(), cities.len() - 2);
+            for (dest, path) in paths {
+                assert!(!active.contains(dest.index()) && dest != origin);
+                let goal = s.cities().get(dest).unwrap().plot;
+                assert_eq!(
+                    path,
+                    all.fresh(origin, dest, goal).ok().map(Itinerary::plots)
+                );
+            }
         }
     }
     assert!(found > 100 && lost > 100 && shared > 100 && special > 100);
