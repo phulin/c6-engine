@@ -315,6 +315,9 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                         } else if q.profile.lead.can_embark {
                             // Standard 45, 236361. A builder pays embarkation
                             // on the first unknown coast, whatever its depth.
+                            // PathValid only checks CanEmbarkTo for a
+                            // revealed child (Windows 56, 519863).
+                            edge.from = edge.from.without_cliffs();
                             edge.to = TileNav::unexplored(c6_rules::Domain::Sea);
                         } else {
                             // A ship does not embark. Unknown ocean uses

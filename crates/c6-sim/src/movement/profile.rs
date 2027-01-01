@@ -67,6 +67,10 @@ impl TileNav {
         };
         (hills as u8) * HILLS | feature
     }
+    pub fn without_cliffs(mut self) -> Self {
+        self.cliffs &= NO_TRANSIT;
+        self
+    }
     /// Price the first step beyond the frontier. The path pays for the real
     /// ground and road, but PathValid only rejects terrain it has explored.
     pub fn across_frontier(self, domain: Domain) -> Self {
