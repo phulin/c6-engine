@@ -1043,7 +1043,7 @@ impl WorldMut<'_> {
                 c.add_pressure_q8(religion, c.pressure_needed_q8(religion).saturating_mul(2));
             }
             let faiths = std::mem::take(&mut c.faiths);
-            c.majority = None;
+            c.update_majority();
             c.luxury_amenities = 0;
             c.park_amenities = 0;
             c.weariness_amenities = 0;

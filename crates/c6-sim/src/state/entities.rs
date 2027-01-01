@@ -898,6 +898,12 @@ pub struct City {
     pub foreign_routes_passing_through: u32,
     /// Ordered Q8 pressures. ReligionId::NONE is the unaffiliated population.
     pub faiths: Vec<crate::state::CityFaith>,
+    /// Positive additions change only one contender. Rebuild both fields
+    /// when removing rows, replacing the collection or restoring a game.
+    #[serde(skip)]
+    pub(in crate::state) pressure_total_q8: i64,
+    #[serde(skip)]
+    pub(in crate::state) pressure_leader: usize,
     /// Updated with pressure and population before conversion effects run.
     pub majority: Option<(ReligionId, u16)>,
     pub inherited_religion: crate::state::InheritedReligion,
@@ -995,6 +1001,8 @@ impl City {
             trading_posts: Default::default(),
             foreign_routes_passing_through: 0,
             faiths: Vec::new(),
+            pressure_total_q8: 0,
+            pressure_leader: 0,
             majority: None,
             inherited_religion: Default::default(),
         }

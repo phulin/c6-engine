@@ -170,8 +170,10 @@ pub fn settle_pressure(w: &mut WorldMut<'_>, actor: PlayerId) {
         targets.clear();
         targets.union_with(&local);
         let mut routes = s.trade_routes().len();
-        trade.fill(TradePressure::default());
         route_pressure(s, from, |dest, outgoing, modifier| {
+            if dest == from {
+                return;
+            }
             let i = rank[dest.index()];
             targets.insert(i);
             trade[i].include(outgoing, modifier);
@@ -181,19 +183,25 @@ pub fn settle_pressure(w: &mut WorldMut<'_>, actor: PlayerId) {
         for i in targets.iter_ones() {
             let to = cities[i];
             let s = w.state();
-            let Some(target) = s.cities().get(to) else {
-                continue;
-            };
             // Losing a patron during conversion can cancel routes mid-pass.
             if routes != s.trade_routes().len() {
                 routes = s.trade_routes().len();
                 trade.fill(TradePressure::default());
                 route_pressure(s, from, |dest, outgoing, modifier| {
-                    trade[rank[dest.index()]].include(outgoing, modifier);
+                    let j = rank[dest.index()];
+                    if j >= i && targets.contains(j) {
+                        trade[j].include(outgoing, modifier);
+                    }
                 });
             }
-            let amount = trade[i].total() + if local.contains(i) { base } else { 0 };
-            if amount > 0 && !blocked(s, target, faith, actor) {
+            // Each partner is visited exactly once. Consume its contribution
+            // here instead of clearing every city between sources.
+            let amount =
+                std::mem::take(&mut trade[i]).total() + if local.contains(i) { base } else { 0 };
+            if amount > 0
+                && let Some(target) = s.cities().get(to)
+                && !blocked(s, target, faith, actor)
+            {
                 let minor = s
                     .players()
                     .get(target.owner)

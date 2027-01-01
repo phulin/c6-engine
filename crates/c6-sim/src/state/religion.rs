@@ -146,18 +146,28 @@ impl City {
         if amount < 0 {
             return;
         }
-        let next = if let Some(entry) = self.faiths.iter_mut().find(|e| e.religion == religion) {
-            entry.pressure_q8 = entry.pressure_q8.saturating_add(amount);
-            entry.pressure_q8
-        } else {
-            self.faiths.push(CityFaith::new(religion, amount));
-            amount
-        };
-        if next > 0 {
-            self.update_majority();
-        } else {
+        let i = self
+            .faiths
+            .iter()
+            .position(|e| e.religion == religion)
+            .unwrap_or_else(|| {
+                self.faiths.push(CityFaith::new(religion, 0));
+                self.faiths.len() - 1
+            });
+        let old = self.faiths[i].pressure_q8;
+        let next = old.saturating_add(amount);
+        self.faiths[i].pressure_q8 = next;
+        if next <= 0 {
             self.ensure_pressure();
+            return;
         }
+        self.pressure_total_q8 += i64::from(next - old);
+        let leader = self.pressure_leader;
+        // Later entries win both equal pressure and equal remainder ties.
+        if (next, i) > (self.faiths[leader].pressure_q8, leader) {
+            self.pressure_leader = i;
+        }
+        self.majority = self.calculate_majority();
     }
 
     pub fn remove_pressure_q8(&mut self, religion: ReligionId, amount: i32) {
@@ -201,11 +211,7 @@ impl City {
         if pop == 0 {
             return 0;
         }
-        let total = self
-            .faiths
-            .iter()
-            .map(|e| i64::from(e.pressure_q8))
-            .sum::<i64>();
+        let total = self.pressure_total_q8;
         (total * ((pop + 1) / 2 * 2) / pop + 256 - i64::from(self.pressure_q8(religion)))
             .clamp(0, i64::from(i32::MAX)) as i32
     }
@@ -268,8 +274,7 @@ impl City {
                 0
             };
         };
-        let total = self.faiths.iter().map(|e| i64::from(e.pressure_q8)).sum();
-        allocation(&self.faiths, i, self.population, total).0 as u16
+        allocation(&self.faiths, i, self.population, self.pressure_total_q8).0 as u16
     }
 
     pub fn majority_religion(&self) -> Option<ReligionId> {
@@ -277,31 +282,28 @@ impl City {
     }
 
     pub(in crate::state) fn update_majority(&mut self) {
+        self.pressure_total_q8 = 0;
+        self.pressure_leader = 0;
+        let mut largest = 0;
+        for (i, row) in self.faiths.iter().enumerate() {
+            self.pressure_total_q8 += i64::from(row.pressure_q8);
+            if row.pressure_q8 >= largest {
+                largest = row.pressure_q8;
+                self.pressure_leader = i;
+            }
+        }
         self.majority = self.calculate_majority();
     }
 
     fn calculate_majority(&self) -> Option<(ReligionId, u16)> {
-        let population = self.population;
-        if population == 0 {
+        let index = self.pressure_leader;
+        let row = self.faiths.get(index)?;
+        if self.population == 0 || row.pressure_q8 <= 0 {
             return None;
         }
-        // A larger pressure cannot receive fewer seats. With equal pressure
-        // the later entry wins both apportionment and the final majority tie.
-        let mut index = 0;
-        let mut largest = 0;
-        let mut sum = 0;
-        for (i, row) in self.faiths.iter().enumerate() {
-            sum += i64::from(row.pressure_q8);
-            if row.pressure_q8 >= largest {
-                largest = row.pressure_q8;
-                index = i;
-            }
-        }
-        if largest <= 0 {
-            return None;
-        }
-        let religion = self.faiths[index].religion.into_option()?;
-        let (followers, total) = allocation(&self.faiths, index, population, sum);
+        let religion = row.religion.into_option()?;
+        let (followers, total) =
+            allocation(&self.faiths, index, self.population, self.pressure_total_q8);
         (2 * followers >= total).then_some((religion, followers as u16))
     }
 }
@@ -340,6 +342,30 @@ fn allocation(rows: &[CityFaith], index: usize, population: u16, total: i64) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn incremental_pressure_matches_recount_after_ties_saturation_and_removal() {
+        let mut city = City::new(c6_core::PlayerId::new(0), c6_core::PlotId::new(0), 0);
+        city.set_population(4);
+        let a = ReligionId::new(0);
+        let b = ReligionId::new(1);
+        for i in 0..120 {
+            let faith = [a, b, ReligionId::NONE, b, a][i % 5];
+            let amount = [4 * PER_CITIZEN, 0, 127, i32::MAX, 256, 1][i % 6];
+            city.add_pressure_q8(faith, amount);
+            let mut recount = city.clone();
+            recount.update_majority();
+            assert_eq!(city.pressure_total_q8, recount.pressure_total_q8);
+            assert_eq!(city.pressure_leader, recount.pressure_leader);
+            assert_eq!(city.majority, recount.majority);
+            if i % 7 == 2 {
+                city.remove_pressure_q8(faith, i32::MAX);
+            }
+            if i % 13 == 0 {
+                city.set_population((i % 11 + 1) as u16);
+            }
+        }
+    }
 
     #[test]
     fn remainder_rank_matches_distributing_one_citizen_at_a_time() {
