@@ -107,38 +107,30 @@ fn betrayal_overrides_wars_and_shares_sight_until_timeout() {
     assert!(step(&sim, 93).state().congress().emergency(k).is_none());
 }
 #[test]
-fn conquest_checks_victory_ties_and_members_with_cities_on_the_continent() {
-    for (ahead, disabled) in [(false, false), (true, false), (false, true)] {
-        let (mut sim, unit) = scenario(&[MAJOR; 4], |w| {
-            w.set_victory_options(c6_sim::state::VictoryOptions {
-                science: !disabled,
-                ..Default::default()
-            });
-            found(w, A, 2);
-            found(w, B, 13);
-            let city = found(w, B, 8);
-            let rival = found(w, C, 19);
-            w.add_city_building(rival, BuildingKind::Monument);
-            found(w, C, 23);
-            spawn(w, D, UnitKind::Settler, 16);
-            w.set_city_hp(city, 1);
-            setup(w);
-            w.set_war(A, B, true);
-            w.set_diplomatic_victory_points(C, 1);
-            if ahead {
-                w.set_diplomatic_victory_points(A, 2);
-            }
-            spawn(w, A, UnitKind::Warrior, 7)
-        });
-        attack(&mut sim, unit, 8);
-        assert_eq!(
-            sim.state()
-                .congress()
-                .emergency(key(Kind::Military))
-                .is_some(),
-            ahead || disabled
-        );
-    }
+fn military_emergency_includes_a_conqueror_who_leads_no_victory_track() {
+    let (mut sim, unit) = scenario(&[MAJOR; 4], |w| {
+        found(w, A, 2);
+        found(w, B, 13);
+        let city = found(w, B, 8);
+        let rival = found(w, C, 19);
+        w.add_city_building(rival, BuildingKind::Monument);
+        found(w, C, 23);
+        spawn(w, D, UnitKind::Settler, 16);
+        w.set_city_hp(city, 1);
+        setup(w);
+        w.set_war(A, B, true);
+        w.set_diplomatic_victory_points(C, 1);
+        spawn(w, A, UnitKind::Warrior, 7)
+    });
+    attack(&mut sim, unit, 8);
+    let incident = sim
+        .state()
+        .congress()
+        .emergency(key(Kind::Military))
+        .unwrap();
+    assert!(incident.score(B).is_some());
+    assert!(incident.score(C).is_some());
+    assert!(incident.score(D).is_none());
 }
 #[test]
 fn city_state_loss_invites_even_former_envoys() {

@@ -2,7 +2,7 @@ use super::*;
 
 /// TeamHasHighestScore tests every tied row against the querying team's
 /// own raw line items. The rows stay tied, so the lowest team ID wins.
-pub(crate) fn score_leader(s: &GameState) -> Option<PlayerId> {
+fn score_leader(s: &GameState) -> Option<PlayerId> {
     s.players()
         .iter()
         .filter(|(id, p)| {

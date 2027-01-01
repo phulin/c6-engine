@@ -3,7 +3,6 @@ use super::*;
 use crate::diplomacy::war;
 use crate::state::{PlayerKind, congress::EmergencyReward};
 use c6_core::{CityId, EntityId, ReligionId, UnitId};
-mod ranking;
 
 pub(super) fn invited(
     s: &GameState,
@@ -64,6 +63,10 @@ pub(crate) fn captured(w: &mut WorldMut<'_>, id: CityId, previous: PlayerId) {
     let city = s.cities().get(id).unwrap();
     let plot = city.plot;
     let target = city.owner;
+    // VICTORY_DEFAULT reports 0/0 for every team while the game is live.
+    // PlayerHasHighestRankInAnyVictory rejects a track only if a rival's
+    // ratio is >= the target's. That comparison is false for NaN, so even
+    // a tied or trailing conqueror qualifies (Windows 55, turn 129).
     // GetPlayersEmergencies includes pending discussions and completed
     // incidents until their lockout expires, even before a vote is cast.
     let military = s.players().get(previous).unwrap().kind == PlayerKind::Major
@@ -72,8 +75,7 @@ pub(crate) fn captured(w: &mut WorldMut<'_>, id: CityId, previous: PlayerId) {
             .congress()
             .emergencies
             .iter()
-            .any(|e| e.key.target == previous && e.score(target).is_some())
-        && ranking::leads(s, target);
+            .any(|e| e.key.target == previous && e.score(target).is_some());
     if s.congress()
         .emergencies
         .iter()

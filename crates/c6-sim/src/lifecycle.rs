@@ -402,6 +402,6 @@ fn eliminate(world: &mut WorldMut<'_>, pid: PlayerId) {
 
 mod victory;
 pub use victory::evaluate_victory;
-pub(crate) use victory::{action_victory, activation_victory, science, score_leader};
+pub(crate) use victory::{action_victory, activation_victory, science};
 pub(crate) mod score;
 pub use score::{ScoreBreakdown, live_score, victory_score};
