@@ -2760,6 +2760,24 @@ fn portal_cost_includes_the_directional_river_crossing() {
     }
 }
 
+// Windows 55, 1698966 and 1699080.
+#[test]
+fn a_stranded_scout_can_cross_submerged_land_but_cannot_disembark() {
+    let mut state = tactical_board();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let [land, from, sunken] = [50, 51, 52].map(PlotId::new);
+    let scout = spawn_unit(&mut w, PlayerId::new(1), UnitKind::Scout, from, None);
+    for p in [from, sunken] {
+        w.set_lowland(p, crate::state::climate::Lowland::OneMeter);
+        w.submerge_lowland(p);
+        w.set_terrain(p, Terrain::Coast, false);
+    }
+    let step = |to| evaluate_step(w.state(), scout, from, to, false, false);
+    assert!(matches!(step(land), Err(MoveError::CannotEmbark)));
+    assert!(!step(sunken).unwrap().next_embarked);
+}
+
 // Windows 52, 1616819 and 1619920. SubmergeTile refreshes the plot
 // domain while the tile is still land, before setting coast terrain.
 #[test]

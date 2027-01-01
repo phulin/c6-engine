@@ -43,9 +43,11 @@ impl Crossing<'_> {
     ) -> Arrival {
         let (a, to, edge, step) = (self.from, self.to, self.edge, self.step);
         let remaining = if lock || exhaust { Mp::ZERO } else { mp - cost };
+        // Disembarking charges the physical shore even if the unit
+        // already stood ashore on submerged land (53, 1683279).
         let exit_cost = if mp >= cost
+            && (self.active.lead.can_embark || self.active.naval_lead())
             && self.active.lead.prices_shore(edge)
-            && q.water::<SOLO>(a.plot, a.embarked) != q.water::<SOLO>(to, step.next_embarked)
         {
             mp - q.profile.path_base(edge.to.water())
         } else {

@@ -585,12 +585,14 @@ impl Member {
         match self.domain {
             Domain::Air => return Err(MoveError::Impassable),
             Domain::Sea if !to.sea() => return Err(MoveError::Impassable),
-            // CanEmbarkTo checks physical water even when the submerged
-            // destination still places a land unit ashore (52, 1618443).
+            // PathValid checks both physical shore crossings. Between two
+            // flooded tiles only the destination domain matters, so a Scout
+            // can cross sunken land but cannot leave it (55, 1698966/1699080).
             Domain::Land
-                if to.water()
-                    && !to.bridge()
-                    && (!self.can_embark || (transition && edge.offshore)) =>
+                if !self.can_embark
+                    && (next_embarked
+                        || from.water() != to.water() && !from.bridge() && !to.bridge())
+                    || transition && next_embarked && edge.offshore =>
             {
                 return Err(MoveError::CannotEmbark);
             }

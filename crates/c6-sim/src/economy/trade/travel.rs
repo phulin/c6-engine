@@ -283,6 +283,7 @@ fn advance_route(world: &mut WorldMut<'_>, id: TradeRouteId, can_move: bool) -> 
     // Placement checks the domain on arrival. A stored itinerary may now
     // cross a bridge, or a water tile that used to be dry land.
     let embarked = state.board().terrain(to).is_water()
+        && !state.board().submerged_land_domain.contains(to.index())
         && !crate::movement::infrastructure::dual_domain(state, to)
         && (state.units().get(trader).is_some_and(|u| u.embarked)
             || state
