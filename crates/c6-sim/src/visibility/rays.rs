@@ -224,43 +224,168 @@ pub(super) fn walk<const ORDERED: bool>(
                 continue;
             }
             let height = height_at(p);
-            let mut half = false;
-            let obstruction = if b.plot.is_none() {
-                a.level
-            } else if a.plot.is_none() || a.half && !b.half {
-                b.level
-            } else if !a.half && !b.half && a.level != b.level {
-                let order = if seam {
-                    inward_order(g, origin, p, a.plot, b.plot)
-                } else if edge.tie {
-                    std::cmp::Ordering::Equal
-                } else {
-                    std::cmp::Ordering::Less
-                };
-                match order {
-                    std::cmp::Ordering::Less => a.level,
-                    std::cmp::Ordering::Greater => b.level,
-                    std::cmp::Ordering::Equal => {
-                        half = a.level.max(b.level) > height;
-                        a.level.min(b.level)
-                    }
-                }
-            } else {
-                a.level
-            };
-            *out = Sample {
-                plot: p,
-                level: obstruction.max(height),
-                half,
-            };
-            visit(
-                7 + idx + step,
-                p,
-                obstruction <= eye || height > obstruction,
-            );
+            let (sample, visible) = compare(g, origin, p, a, b, seam, edge.tie, height, eye);
+            *out = sample;
+            visit(7 + idx + step, p, visible);
         }
         idx += 6 * r;
         std::mem::swap(&mut prev, &mut curr);
+    }
+}
+
+#[inline]
+fn compare(
+    g: &c6_core::HexGeometry,
+    origin: PlotId,
+    p: PlotId,
+    a: Sample,
+    b: Sample,
+    seam: bool,
+    tie: bool,
+    height: u8,
+    eye: u8,
+) -> (Sample, bool) {
+    let mut half = false;
+    let obstruction = if b.plot.is_none() {
+        a.level
+    } else if a.plot.is_none() || a.half && !b.half {
+        b.level
+    } else if !a.half && !b.half && a.level != b.level {
+        let order = if seam {
+            inward_order(g, origin, p, a.plot, b.plot)
+        } else if tie {
+            std::cmp::Ordering::Equal
+        } else {
+            std::cmp::Ordering::Less
+        };
+        match order {
+            std::cmp::Ordering::Less => a.level,
+            std::cmp::Ordering::Greater => b.level,
+            std::cmp::Ordering::Equal => {
+                half = a.level.max(b.level) > height;
+                a.level.min(b.level)
+            }
+        }
+    } else {
+        a.level
+    };
+    let out = Sample {
+        plot: p,
+        level: obstruction.max(height),
+        half,
+    };
+
+    (out, obstruction <= eye || height > obstruction)
+}
+
+// A changed hex can only affect the rays passing through it. Include
+// both parents of every affected target, even when only one changed.
+#[derive(Clone, Copy)]
+struct Slot {
+    near: usize,
+    far: usize,
+    tie: bool,
+    opposite: usize,
+    recast: u64,
+}
+
+const SLOTS: [Slot; 61] = {
+    let mut slots = [Slot {
+        near: 0,
+        far: 0,
+        tie: false,
+        opposite: 0,
+        recast: 0,
+    }; 61];
+    let mut start = 1;
+    let mut r = 1;
+    while r <= 4 {
+        let mut step = 0;
+        while step < 6 * r {
+            let slot = &mut slots[start + step];
+            slot.opposite = start + (step + 3 * r) % (6 * r);
+            if r >= 2 {
+                let edge = ray(r, (step + 5 * r + 1) % (6 * r));
+                let len = 6 * (r - 1);
+                slot.near = start - len + (edge.near + r - 2) % len;
+                slot.far = start - len + (edge.far + r - 2) % len;
+                slot.tie = edge.tie;
+            }
+            step += 1;
+        }
+        start += 6 * r;
+        r += 1;
+    }
+    let mut i = 1;
+    while i < 61 {
+        let mut seen = 1u64 << i;
+        let mut j = 7;
+        while j < 61 {
+            if seen & ((1 << slots[j].near) | (1 << slots[j].far)) != 0 {
+                seen |= 1 << j;
+            }
+            j += 1;
+        }
+        while j > 7 {
+            j -= 1;
+            if seen & (1 << j) != 0 {
+                seen |= (1 << slots[j].near) | (1 << slots[j].far);
+            }
+        }
+        slots[i].recast = seen;
+        i += 1;
+    }
+    slots
+};
+
+pub(super) fn opposite(i: usize) -> usize {
+    SLOTS[i].opposite
+}
+
+pub(super) fn recast(
+    b: &Board,
+    plots: &[PlotId; 61],
+    eye: u8,
+    changed: usize,
+    through: bool,
+    mask: &mut u64,
+) {
+    let origin = plots[0];
+    let g = b.geometry();
+    let seam = near_seam(g, origin, 4);
+    let mut samples = [EMPTY; 61];
+    for i in c6_core::BitMask64(SLOTS[changed].recast).iter_ones() {
+        let p = plots[i];
+        if p.is_none() {
+            continue;
+        }
+        let h = if through {
+            elevation(b.terrain(p), b.is_hills(p))
+        } else {
+            level(b, p)
+        };
+        if i <= 6 {
+            samples[i] = Sample {
+                plot: p,
+                level: h,
+                half: false,
+            };
+            continue;
+        }
+        let slot = &SLOTS[i];
+        let (sample, visible) = compare(
+            g,
+            origin,
+            p,
+            samples[slot.near],
+            samples[slot.far],
+            seam,
+            slot.tie,
+            h,
+            eye,
+        );
+        samples[i] = sample;
+        *mask = (*mask & !(1 << i)) | ((visible as u64) << i);
     }
 }
 

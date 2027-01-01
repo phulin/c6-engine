@@ -155,7 +155,7 @@ impl WorldMut<'_> {
             }
         }
         if old.blocks_sight() != feature.blocks_sight() && self.board().landmark(plot).is_none() {
-            preserve(self, Edit::Terrain(plot));
+            preserve(self, Edit::Feature(plot));
         }
         self.state.refresh_nearby_yields(plot);
         let b = self.board();
@@ -247,7 +247,7 @@ impl WorldMut<'_> {
             }
         }
         self.state.refresh_hazard(plot);
-        preserve(self, Edit::Terrain(plot));
+        preserve(self, Edit::Feature(plot));
         self.refresh_water_source(plot, source);
         self.state.refresh_nearby_yields(plot);
         if let Some(id) = self.board().city_owner(plot) {

@@ -109,9 +109,24 @@ impl Footprints {
         }
         match *edit {
             geometry::Edit::District(p) => self.origins[p.index()] = Origin::new(s, p),
-            geometry::Edit::Terrain(p) => {
-                for (at, _) in s.board().geometry().in_radius(p, RANGE) {
-                    self.origins[at.index()] = Origin::new(s, at);
+            geometry::Edit::Terrain(p) | geometry::Edit::Feature(p) => {
+                let terrain = matches!(edit, geometry::Edit::Terrain(_));
+                // A feature never changes the observer's own eye height.
+                if terrain {
+                    self.origins[p.index()] = Origin::new(s, p);
+                }
+                let b = s.board();
+                for i in BitMask64(self.origins[p.index()].clear & !1).iter_ones() {
+                    let at = self.origins[p.index()].plots[i];
+                    let target = &mut self.origins[at.index()];
+                    let j = rays::opposite(i);
+                    let eye = elevation(s.rules(), b, s.districts(), at);
+                    rays::recast(b, &target.plots, eye, j, false, &mut target.regular);
+                    if terrain {
+                        target.water =
+                            (target.water & !(1 << j)) | ((b.terrain(p).is_water() as u64) << j);
+                        rays::recast(b, &target.plots, eye, j, true, &mut target.through);
+                    }
                 }
             }
         }
@@ -213,8 +228,13 @@ fn placed_masks_and_translations_follow_ordered_rays() {
             }
         }
         let mut rt = SimRuntime::live(&s);
-        s.world_mut(&mut rt)
-            .set_feature(PlotId::from_index(44), Feature::Woods);
+        let mut w = s.world_mut(&mut rt);
+        for i in [0, 1, 17, 32, 44, 49, 65, 83, 97] {
+            w.set_feature(PlotId::from_index(i), Feature::Woods);
+        }
+        for i in [3, 18, 22, 37, 47, 56, 77, 88, 98] {
+            w.set_terrain(PlotId::from_index(i), Terrain::Coast, false);
+        }
         let index = &rt.unit_sight;
         for (i, origin) in index.origins.iter().enumerate() {
             let plot = PlotId::from_index(i);

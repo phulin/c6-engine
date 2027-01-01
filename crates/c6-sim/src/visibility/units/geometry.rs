@@ -136,6 +136,7 @@ fn restore(
 }
 
 pub(crate) enum Edit {
+    Feature(PlotId),
     Terrain(PlotId),
     District(PlotId),
 }
@@ -152,7 +153,9 @@ pub(crate) fn preserve(w: &mut WorldMut, edit: Edit) {
             let src = f.source;
             let affected = match edit {
                 Edit::District(p) => src.plot == p,
-                Edit::Terrain(p) => s.board().geometry().distance(src.plot, p) <= src.range,
+                Edit::Feature(p) | Edit::Terrain(p) => {
+                    s.board().geometry().distance(src.plot, p) <= src.range
+                }
             };
             if !affected {
                 if let Some(prior) = stored(s, member, src) {
