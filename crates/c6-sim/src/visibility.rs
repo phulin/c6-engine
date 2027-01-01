@@ -140,9 +140,7 @@ pub(crate) fn reveal_resource(
     // XP2 fires the plot signal before sending the owner notification.
     // A nested Eureka may itself complete another technology.
     for plot in owned {
-        if resource.class == c6_rules::ResourceClass::Strategic {
-            crate::economy::stockpile::discover(w, actor, plot, resource.kind);
-        }
+        crate::economy::stockpile::discover(w, actor, plot, resource.kind);
         crate::progression::boosts::resource_revealed(w, actor, resource.kind, plot);
     }
 }

@@ -308,7 +308,13 @@ pub(crate) fn discover(
     if !super::luxuries::extracted(state, plot, resource) && state.board().wonder(plot).is_none() {
         return;
     }
-    credit(world, actor, resource, 1);
+    if state.rules().resource(resource).class == ResourceClass::Strategic {
+        credit(world, actor, resource, 1);
+    } else {
+        // ChangeResourceAmount reallocates luxuries even for a newly
+        // revealed Antiquity Site beneath an existing district.
+        super::allocate_luxuries(world, actor);
+    }
 }
 
 /// OnPlayerResourcesChanged forwards positive stock changes, including
