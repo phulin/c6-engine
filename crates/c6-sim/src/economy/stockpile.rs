@@ -266,31 +266,20 @@ pub fn collect_strategic_resources(world: &mut WorldMut<'_>, actor: PlayerId) {
 /// Dispatch breaks ties with what was actually extracted at the opening.
 /// Later production and ownership changes cannot alter that counter.
 pub(crate) fn collect(world: &mut WorldMut<'_>, actor: PlayerId) -> [i32; 64] {
-    let extracted = increment(world, actor);
-    world.record_resource_rates(actor, true, extracted);
-    // XP2 Resources::DoTurnActivate allocates even on a turn with no
-    // strategic gains. New cities can still lack their share at tax time.
-    super::allocate_luxuries(world, actor);
-    extracted
-}
-
-fn increment(world: &mut WorldMut<'_>, actor: PlayerId) -> [i32; 64] {
     let state = world.state();
     let Some(player) = state.players().get(actor) else {
         return [0; 64];
     };
-    let grants = with_grants(state, player, [0; 64]);
-    for (i, n) in grants.into_iter().enumerate() {
-        if n > 0 {
-            credit(world, actor, world.rules().resources[i].kind, n);
-        }
-    }
-    let state = world.state();
-    let player = state.players().get(actor).unwrap();
-    let mut deposits = Vec::new();
-    let extracted = extraction_by_plot(state, player, |k, n| deposits.push((k, n)));
-    for (k, n) in deposits {
-        credit(world, actor, k, n);
+    // All deposits use the same recipients. Only strategic stock changes
+    // between credits, which never enters the luxury ranking.
+    let extracted = extraction(state, player);
+    let gains = with_grants(state, player, extracted);
+    let received = gains.iter().any(|&n| n > 0) && credit(world, actor, &gains);
+    world.record_resource_rates(actor, true, extracted);
+    // Resources::DoTurnActivate distributes even when all gains went to
+    // a patron or there were no gains at all.
+    if !received {
+        super::allocate_luxuries(world, actor);
     }
     extracted
 }
@@ -309,7 +298,9 @@ pub(crate) fn discover(
         return;
     }
     if state.rules().resource(resource).class == ResourceClass::Strategic {
-        credit(world, actor, resource, 1);
+        let mut gains = [0; 64];
+        gains[resource.index()] = 1;
+        credit(world, actor, &gains);
     } else {
         // ChangeResourceAmount reallocates luxuries even for a newly
         // revealed Antiquity Site beneath an existing district.
@@ -319,10 +310,11 @@ pub(crate) fn discover(
 
 /// OnPlayerResourcesChanged forwards positive stock changes, including
 /// discovery, without transferring old inventory or changing anyone's rate.
-fn credit(world: &mut WorldMut<'_>, actor: PlayerId, resource: ResourceKind, amount: i32) {
+/// Returns whether the collecting player itself received the stock.
+fn credit(world: &mut WorldMut<'_>, actor: PlayerId, gains: &[i32; 64]) -> bool {
     let state = world.state();
     let Some(player) = state.players().get(actor) else {
-        return;
+        return false;
     };
     let mut recipients = c6_core::BitMask64::EMPTY;
     let mut destination = actor;
@@ -342,9 +334,10 @@ fn credit(world: &mut WorldMut<'_>, actor: PlayerId, resource: ResourceKind, amo
         }
     }
     for id in std::iter::once(destination).chain(recipients.iter_ones().map(PlayerId::from_index)) {
-        world.credit_stockpile(id, resource, amount);
+        world.credit_stockpile(id, gains);
         super::allocate_luxuries(world, id);
     }
+    actor == destination
 }
 
 /// One entry in the XP2 player resource cache. The balances, grants and
@@ -457,14 +450,6 @@ fn with_grants(state: &GameState, player: &Player, mut gains: [i32; 64]) -> [i32
 /// Only extracted resources enter XP2's per-turn accumulation counters.
 /// Direct grants contribute to stock without breaking dispatch ties.
 pub(super) fn extraction(state: &GameState, player: &Player) -> [i32; 64] {
-    extraction_by_plot(state, player, |_, _| {})
-}
-
-fn extraction_by_plot(
-    state: &GameState,
-    player: &Player,
-    mut deposit: impl FnMut(ResourceKind, i32),
-) -> [i32; 64] {
     let rules = state.rules();
     let b = state.board();
     let mut gains = [0i32; 64];
@@ -529,7 +514,6 @@ fn extraction_by_plot(
                     rate
                 };
                 gains[res.index()] += amount;
-                deposit(res, amount);
             }
         }
     }

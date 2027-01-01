@@ -261,74 +261,73 @@ pub(crate) fn allocate_with_bonus(
         .state()
         .has_city_state_bonus(pid, c6_rules::CityState::BuenosAires);
     let available = super::luxuries::inventory(world.state(), pid, true);
-    let balances: Vec<_> = rules
-        .resource_order
-        .iter()
-        .map(|&k| (rules.resource(k), available[k.index()]))
-        .filter(|(_, s)| *s != super::luxuries::Supply::default())
-        .map(|(res, s)| crate::state::entities::AllocationResource {
-            kind: res.kind,
-            owned: s.domestic - s.exported,
-            exported: s.exported,
-            imported: s.imported,
-            extra: if res.class == c6_rules::ResourceClass::Bonus {
-                i32::from(bonus)
-            } else {
-                extra
-            },
-        })
-        .collect();
-    let changed = player.allocation_resources != balances;
+    let balances = || {
+        rules
+            .resource_order
+            .iter()
+            .map(|&k| (rules.resource(k), available[k.index()]))
+            .filter(|(_, s)| *s != super::luxuries::Supply::default())
+            .map(|(res, s)| crate::state::entities::AllocationResource {
+                kind: res.kind,
+                owned: s.domestic - s.exported,
+                exported: s.exported,
+                imported: s.imported,
+                extra: if res.class == c6_rules::ResourceClass::Bonus {
+                    i32::from(bonus)
+                } else {
+                    extra
+                },
+            })
+    };
+    let changed = !balances().eq(player.allocation_resources.iter().copied());
     if !force && !changed {
         return;
     }
-    let mut resources: Vec<_> = balances
-        .iter()
-        .filter_map(|b| {
-            // ChangeBannedResource / ChangeNoCapResource update counters
-            // only. A subsequent AllocateLuxuries reads the current term.
-            let resolution = super::luxuries::resolution(world.state(), pid, b.kind);
-            if (b.owned <= 0 && b.imported <= 0) || resolution == Some(false) {
-                return None;
+    let updated = changed.then(|| balances().collect::<Vec<_>>());
+    let current = updated.as_ref().unwrap_or(&player.allocation_resources);
+    let mut resources = Vec::with_capacity(current.len());
+    resources.extend(current.iter().filter_map(|b| {
+        // ChangeBannedResource / ChangeNoCapResource update counters
+        // only. A subsequent AllocateLuxuries reads the current term.
+        let resolution = super::luxuries::resolution(world.state(), pid, b.kind);
+        if (b.owned <= 0 && b.imported <= 0) || resolution == Some(false) {
+            return None;
+        }
+        // ChangeResourceAmount debits the domestic account at export.
+        // A pillaged supplier can owe copies. The uncapped resolution
+        // multiplies by signed availability, unlike ordinary access.
+        let copies = if resolution == Some(true) {
+            b.owned + b.imported
+        } else {
+            1
+        };
+        let amount = i32::from(rules.resource(b.kind).amenities) * copies
+            + if b.owned > 0 { b.extra } else { 0 };
+        (amount > 0).then_some((amount as usize, copies > 1, b.kind))
+    }));
+    let mut recipients = Vec::with_capacity(cities.len());
+    recipients.extend(player.cities_in_slot_order().filter_map(|cid| {
+        let c = world.state().cities().get(cid)?;
+        let net = if !resources.is_empty() && cities.len() > 1 {
+            // Placement connects the center before population and
+            // OnCityBuilt. Player city effects such as Retainers
+            // have not attached yet, even with an escort on site.
+            if c.population == 0 {
+                world
+                    .state()
+                    .start_era()
+                    .opening()
+                    .settlement(c.first_city_at_founding)
+                    .amenities
+            } else {
+                super::yields::amenities::allocation_base(world.state(), c, prior)
             }
-            // ChangeResourceAmount debits the domestic account at export.
-            // A pillaged supplier can owe copies. The uncapped resolution
-            // multiplies by signed availability, unlike ordinary access.
-            let copies = if resolution == Some(true) {
-                b.owned + b.imported
-            } else {
-                1
-            };
-            let amount = i32::from(rules.resource(b.kind).amenities) * copies
-                + if b.owned > 0 { b.extra } else { 0 };
-            (amount > 0).then_some((amount as usize, copies > 1, b.kind))
-        })
-        .collect();
-    let mut recipients: Vec<_> = player
-        .cities_in_slot_order()
-        .filter_map(|cid| {
-            let c = world.state().cities().get(cid)?;
-            let net = if !resources.is_empty() && cities.len() > 1 {
-                // Placement connects the center before population and
-                // OnCityBuilt. Player city effects such as Retainers
-                // have not attached yet, even with an escort on site.
-                if c.population == 0 {
-                    world
-                        .state()
-                        .start_era()
-                        .opening()
-                        .settlement(c.first_city_at_founding)
-                        .amenities
-                } else {
-                    super::yields::amenities::allocation_base(world.state(), c, prior)
-                }
-            } else {
-                0
-            };
-            Some((cid, net, 0i16, c.luxury_amenities))
-        })
-        .collect();
-    let mut allocations = Vec::new();
+        } else {
+            0
+        };
+        Some((cid, net, 0i16, c.luxury_amenities))
+    }));
+    let mut allocations = Vec::with_capacity(player.luxury_allocations.len());
     if !recipients.is_empty() && !resources.is_empty() {
         super::luxuries::rank(&mut resources, |row| std::cmp::Reverse(row.0));
         for (n, repeat, kind) in resources {
@@ -344,7 +343,7 @@ pub(crate) fn allocate_with_bonus(
     if allocations != player.luxury_allocations {
         world.set_luxury_allocations(pid, allocations);
     }
-    if changed {
+    if let Some(balances) = updated {
         world.set_allocation_resources(pid, balances);
     }
     for (cid, _, received, previous) in recipients {

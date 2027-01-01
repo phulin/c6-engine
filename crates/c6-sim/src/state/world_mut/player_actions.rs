@@ -431,9 +431,11 @@ impl WorldMut<'_> {
             }
         });
     }
-    pub fn credit_stockpile(&mut self, id: PlayerId, resource: ResourceKind, amount: i32) {
+    pub(crate) fn credit_stockpile(&mut self, id: PlayerId, gains: &[i32; 64]) {
         self.update_player_if_present(id, |p| {
-            p.strategic_stock[resource.index()] += amount;
+            for (stock, &amount) in p.strategic_stock.iter_mut().zip(gains) {
+                *stock += amount;
+            }
         });
     }
     pub fn settle_unit_upkeep(
