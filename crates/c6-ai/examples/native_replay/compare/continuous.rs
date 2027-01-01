@@ -1810,14 +1810,31 @@ impl Run {
                             kind: wonder.kind,
                             plot,
                         };
-                        return self.issue(
-                            actor,
-                            Command::City(CityOrder::Construct {
-                                city,
-                                request,
-                                placement: QueuePlacement::Exclusive,
-                            }),
-                        );
+                        let command = Command::City(CityOrder::Construct {
+                            city,
+                            request,
+                            placement: QueuePlacement::Exclusive,
+                        });
+                        // Build::Start repeats CanConstruct. A rejected proposal
+                        // leaves the queue empty for the later production pass.
+                        return match self.sim.step(actor, command) {
+                            Ok(()) => Ok(()),
+                            Err(c6_sim::CommandError::Rule(reason))
+                                if reason == "resource cannot be harvested"
+                                    && self
+                                        .sim
+                                        .state()
+                                        .cities()
+                                        .get(city)
+                                        .unwrap()
+                                        .queue
+                                        .is_empty()
+                                    && self.controller.retries_production(a) =>
+                            {
+                                Ok(())
+                            }
+                            Err(e) => Err(format!("{e:?} for {actor:?} building {name}").into()),
+                        };
                     }
                     ProductionItem::Wonder {
                         kind: wonder.kind,

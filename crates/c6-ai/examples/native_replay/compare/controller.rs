@@ -134,6 +134,33 @@ impl Recorded {
             .map(|i| (i, &self.data.events[i])))
     }
 
+    // Only the later orders pass can confirm a failed controller bid.
+    // Inspect the same activation without consuming the replacement.
+    pub(super) fn retries_production(&self, request: &Event) -> bool {
+        let Some(city) = request
+            .operation()
+            .ok()
+            .and_then(|op| op.city.as_ref().copied())
+        else {
+            return false;
+        };
+        if request.phase.as_deref() != Some("controller") {
+            return false;
+        }
+        let tape = self.tape.lock().unwrap();
+        tape.source
+            .clone()
+            .map(|i| &self.data.events[i])
+            .take_while(|r| r.step == request.step)
+            .any(|r| {
+                r.name.as_deref() == Some("city_operation")
+                    && r.phase.as_deref() == Some("orders")
+                    && r.type_key.as_deref() == Some("CITYOPERATION_BUILD")
+                    && r.owner == request.owner
+                    && r.operation().is_ok_and(|op| op.city == Some(city))
+            })
+    }
+
     /// A patron change can make peace and redeclare in a single call,
     /// including during opening civic rewards outside a parent operation.
     pub(super) fn redeclared(&self, peace: &Event) -> bool {
