@@ -388,9 +388,6 @@ impl Query<'_> {
             // including unfinished and pillaged sites, before PlotsOnly.
             let forced_stop =
                 self.military_influence.is_some() && self.nav.hostile_fortification(to);
-            if SINGLE && self.ranged_influence && (cost >= available || forced_stop) {
-                return;
-            }
             let next =
                 cross.arrive::<SOLO>(self, a.turn, available, cost, lock || forced_stop, exhaust);
             if SINGLE && self.attack_reach && next.unit_remaining.is_none_or(Mp::is_zero) {

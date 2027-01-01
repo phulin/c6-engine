@@ -1299,7 +1299,10 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
         ) {
             continue;
         }
+        // PlotsOnly filters spent firing positions when reporting them.
+        // They still participate in the pathfinder's open-list ordering.
         if bound.is_some()
+            && !(q.ranged_influence && a.remaining.is_zero())
             && a.can_stop
             && a.plot != start
             && s.emitted[a.plot.index()] != s.generation
@@ -1357,8 +1360,16 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
         for (dir, to) in geom.neighbors_raw(a.plot).into_iter().enumerate() {
             visit(dir, to);
         }
-        for to in nav.portals(a.plot) {
-            visit(6, to);
+        // BreadthFirstSearch uses the same live portal children as
+        // MoveTo. The first unknown exit is reachable (53, turn 433).
+        if q.military_influence.is_some() {
+            for &to in nav.map.exits(a.plot) {
+                visit(6, to);
+            }
+        } else {
+            for to in nav.portals(a.plot) {
+                visit(6, to);
+            }
         }
     }
     bound.is_some()
