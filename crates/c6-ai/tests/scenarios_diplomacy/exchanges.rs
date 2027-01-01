@@ -524,6 +524,7 @@ fn a_requested_city_decision_waits_for_the_recipients_activation() {
     let (mut sim, id) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
+            w.set_human_difficulty(A, Some(c6_rules::Difficulty::Prince));
             found(w, A, 3);
             found(w, B, 16);
             found(w, C, 21);

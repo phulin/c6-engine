@@ -467,6 +467,10 @@ fn moai_counts_intact_neighbors_and_applies_coast_and_volcanic_conditions_once()
         w.set_improvement_pillaged(other, true);
         assert_eq!(tile(w.state(), p).culture, 500);
         w.set_feature(p, Feature::None);
+        // Terrain::Builder removes the Moai with its supporting soil.
+        // Rebuild it to isolate the neighboring soil bonus.
+        assert_eq!(w.state().board().improvement(p), None);
+        w.set_improvement(p, site(RapaNui));
         assert_eq!(tile(w.state(), p).culture, 500);
         w.set_feature(other, Feature::None);
         assert_eq!(tile(w.state(), p).culture, 300);
