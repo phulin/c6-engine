@@ -327,7 +327,7 @@ impl WorldMut<'_> {
                 city.trading_posts.remove(player.index());
             }
         }
-        self.state.refresh_posts(id);
+        self.state.refresh_posts(id, player);
     }
 
     pub fn add_city_siphoned_gold(&mut self, id: CityId, amount: i32) {

@@ -195,9 +195,15 @@ impl Clone for Floods {
     }
 }
 impl Floods {
-    pub(crate) fn tile(&mut self, g: &c6_core::HexGeometry, p: PlotId) {
+    pub(crate) fn invalidate(&mut self, actor: PlayerId) {
+        self.0.get_mut().unwrap().retain(|f| f.actor != actor);
+    }
+
+    pub(crate) fn tile(&mut self, g: &c6_core::HexGeometry, p: PlotId, viewer: Option<PlayerId>) {
         self.0.get_mut().unwrap().retain(|f| {
-            !f.closed.contains(p.index())
+            // Only the discovering player's routes gain access to a plot.
+            viewer.is_some_and(|id| id != f.actor)
+                || !f.closed.contains(p.index())
                 && !g
                     .neighbors_raw(p)
                     .into_iter()
@@ -312,19 +318,7 @@ impl Flood {
             if prev.cost + 100 >= old {
                 continue;
             }
-            // XP2 Trade::Movement checks danger on entry, and only when
-            // neither axis coincides with the target city.
             let Some(dst) = map.tile(n) else { continue };
-            if dst.hazardous {
-                if destination.is_none() {
-                    self.hazards.push((n, prev.cost));
-                    continue;
-                }
-                let (to, target) = (g.coord(n), g.coord(goal));
-                if to.x != target.x && to.y != target.y {
-                    continue;
-                }
-            }
             let hard = matches!(
                 (src.domain, dst.domain),
                 (Domain::Land, Domain::Water) | (Domain::Water, Domain::Land)
@@ -365,6 +359,18 @@ impl Flood {
             let cost = prev.cost + dst.cost + if hard && amount == 0 { 10000 } else { 0 };
             if cost >= old {
                 continue;
+            }
+            // XP2 Trade::Movement checks danger on entry, and only when
+            // neither axis coincides with the target city.
+            if dst.hazardous {
+                if destination.is_none() {
+                    self.hazards.push((n, prev.cost));
+                    continue;
+                }
+                let (to, target) = (g.coord(n), g.coord(goal));
+                if to.x != target.x && to.y != target.y {
+                    continue;
+                }
             }
             self.labels[n.index()] = Label {
                 cost,

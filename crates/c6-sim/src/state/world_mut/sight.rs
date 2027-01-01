@@ -47,7 +47,7 @@ impl WorldMut<'_> {
             }
         }
         if old.discovered != new.discovered {
-            self.state.update_map_tile(plot);
+            self.state.update_map_tile(plot, Some(player));
         } else if old.visible != new.visible {
             self.state.touch_plot(plot);
         }

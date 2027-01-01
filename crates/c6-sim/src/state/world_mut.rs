@@ -126,7 +126,7 @@ impl<'a> WorldMut<'a> {
     }
 
     fn map_changed(&mut self, plot: PlotId, routes: bool) {
-        self.state.update_map_tile(plot);
+        self.state.update_map_tile(plot, None);
         self.state.update_navigation(plot);
         if routes {
             self.invalidate_waypoints();

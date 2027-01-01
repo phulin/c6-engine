@@ -289,6 +289,7 @@ impl WorldMut<'_> {
             if other == defeated {
                 continue;
             }
+            self.state.derived.trade_war_changed(other, defeated);
             self.state.diplomacy.reset_war_on_defeat(
                 other,
                 defeated,
@@ -356,6 +357,7 @@ impl WorldMut<'_> {
         self.state
             .diplomacy
             .set_war(a, b, None, self.state.turn, turns);
+        self.state.derived.trade_war_changed(a, b);
         self.war_sight(a, b, false);
         // IndividualMakePeaceWith lifts the caller's block at the recipient.
         // The direct war reset on defeat never runs this step.
@@ -437,6 +439,7 @@ impl WorldMut<'_> {
         self.state
             .diplomacy
             .set_war(a, b, Some(cause), self.state.turn, 0);
+        self.state.derived.trade_war_changed(a, b);
         self.state.waypoints.clear();
         self.runtime
             .changes

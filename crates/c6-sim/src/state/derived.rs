@@ -738,19 +738,19 @@ impl GameState {
         self.touch_player(route.owner);
         self.refresh_endpoints(route.origin, route.destination);
     }
-    pub(super) fn refresh_posts(&mut self, city: CityId) {
-        self.derived_mut().floods = Default::default();
+    pub(super) fn refresh_posts(&mut self, city: CityId, player: PlayerId) {
+        self.derived_mut().floods.invalidate(player);
         self.touch_city(city);
         if let Some(c) = self.cities().get(city) {
             self.refresh_crossings(c.plot);
         }
     }
 
-    pub(super) fn update_map_tile(&mut self, p: PlotId) {
+    pub(super) fn update_map_tile(&mut self, p: PlotId, viewer: Option<PlayerId>) {
         let d = Arc::make_mut(&mut self.derived.values);
         d.touch_plot(p);
         d.economy = d.tick;
-        d.floods.tile(self.board.geometry(), p);
+        d.floods.tile(self.board.geometry(), p, viewer);
     }
     pub(super) fn resource_knowledge_changed(
         &mut self,
@@ -953,11 +953,17 @@ impl UnitIndex {
 }
 
 impl Cache {
+    // Only war closes a foreign city or deactivates a trading post.
+    pub(super) fn trade_war_changed(&mut self, a: PlayerId, b: PlayerId) {
+        let d = Arc::make_mut(&mut self.values);
+        d.floods.invalidate(a);
+        d.floods.invalidate(b);
+    }
+
     pub(super) fn relations(&mut self, a: PlayerId, b: PlayerId) {
         let d = Arc::make_mut(&mut self.values);
         d.advance();
         d.diplomacy = d.tick;
-        d.floods = Default::default();
         for id in [a, b] {
             if let Some(t) = d.player_tick.get_mut(id.index()) {
                 *t = d.tick;
