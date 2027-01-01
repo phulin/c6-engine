@@ -25,7 +25,9 @@ impl WorldMut<'_> {
         // captor through ReleaseUnits. The new tree initially targets the
         // capture plot, even if that is not a camp.
         if let Some(id) = g.tribe {
-            self.remove_tribe_expedition_member(id, captor, self.state.turn);
+            // A capture transfers control during execution, after the raid
+            // evaluated its roster. An empty team fails on its next update.
+            self.lose_raider(id, captor);
         }
         let destination = self.board().has_camp(origin).then_some(origin);
         self.state.placements.barbarian_sequence += 1;
@@ -299,7 +301,6 @@ impl WorldMut<'_> {
     }
 
     pub(super) fn leave_tribe(&mut self, id: TribeId, unit: UnitId) {
-        let speed = self.state.game_speed();
         let Some(t) = self.state.tribes.get_mut(id.index()) else {
             return;
         };
@@ -307,6 +308,12 @@ impl WorldMut<'_> {
         if t.scout == unit {
             t.scout = UnitId::NONE;
         }
+        self.lose_raider(id, unit);
+    }
+
+    fn lose_raider(&mut self, id: TribeId, unit: UnitId) {
+        let speed = self.state.game_speed();
+        let t = &mut self.state.tribes[id.index()];
         // Operation Pillage fails without units. Operation Move keeps
         // running with an empty team, both outbound and on the way home.
         let update = self.state.turn + u32::from(t.queue_checked == Some(self.state.turn));
