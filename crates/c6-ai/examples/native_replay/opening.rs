@@ -152,7 +152,7 @@ pub fn load(header: &Value, frame: &Value) -> Result<Simulator, String> {
     let r = state.rules();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.set_research(research_tree(w.state(), frame)?);
+    let tree = research_tree(w.state(), frame)?;
     w.set_climate_map_size(Some(MapSize::Small));
     for i in 0..17 {
         w.set_external_controller(c6_core::PlayerId::new(i), true);
@@ -285,8 +285,12 @@ pub fn load(header: &Value, frame: &Value) -> Result<Simulator, String> {
             )
         })
         .collect();
-    Simulator::from_map(state, roster, &starts, rng)
-        .map_err(|e| format!("invalid native opening {e:?}"))
+    // Map setup consumes the original tree draws before rolling player
+    // agendas. Restore the saved graph without shifting those rolls.
+    let mut sim = Simulator::from_map(state, roster, &starts, rng)
+        .map_err(|e| format!("invalid native opening {e:?}"))?;
+    sim.world_mut().set_research(tree);
+    Ok(sim)
 }
 
 /// These rolls precede the recorded gameplay RNG. All seats use the same
