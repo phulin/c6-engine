@@ -514,7 +514,7 @@ impl crate::WorldMut<'_> {
             return Transition::Wait;
         }
 
-        self.replan(route, &cursor);
+        let checked_origin = self.replan(route, &cursor);
         let steps = &route.steps;
         let Some(next) = steps.last() else {
             return Transition::Complete;
@@ -524,7 +524,7 @@ impl crate::WorldMut<'_> {
         }
         // MoveTo::Update tests GetPathFirstNode. After a replan, that
         // can be an enemy at this turn's stop (Windows 56, 503616).
-        if attacking && !next.unseen {
+        if !checked_origin && attacking && !next.unseen {
             let mode = self.attack_mode(&cursor);
             if let Ok(plan) =
                 crate::combat::prepare_unit_attack(self.state(), actor, unit, mode, next.plot)
@@ -539,6 +539,12 @@ impl crate::WorldMut<'_> {
         if (attacking || !route.resumed)
             && crate::combat::enemy_at(self.state(), &cursor, next.plot)
         {
+            // Update checked the origin before MoveTo generated this leg.
+            // Placement can admit the civilian into an enemy city and then
+            // reject its escort. No movement is debited on a failed Set.
+            if checked_origin && cursor.escort.is_some() {
+                movement::placement::place_valid_prefix(self, unit, next.plot);
+            }
             return Transition::Complete;
         }
         if locked {
@@ -550,7 +556,9 @@ impl crate::WorldMut<'_> {
             next => next,
         }
     }
-    fn replan(&mut self, route: &mut Route, cursor: &Unit) {
+    /// True when Update checked a one-node path and only Movement::MoveTo
+    /// saw the new first step (Windows 55, 2113072).
+    fn replan(&mut self, route: &mut Route, cursor: &Unit) -> bool {
         let Route {
             actor,
             destination,
@@ -585,9 +593,12 @@ impl crate::WorldMut<'_> {
             // path, so Movement::MoveTo retries the original goal. A
             // continuing move uses the single node directly (53, 956621).
             steps.clear();
-            if !second_check {
-                return self.wait_at_origin(cursor, steps);
+            if second_check {
+                self.route_to(cursor, destination, order, steps);
+                return true;
             }
+            self.wait_at_origin(cursor, steps);
+            return false;
         } else if steps
             .last()
             .is_some_and(|p| p.unseen && p.turn <= self.state().turn())
@@ -625,6 +636,7 @@ impl crate::WorldMut<'_> {
                 self.wait_at_origin(cursor, steps);
             }
         }
+        false
     }
 
     fn wait_at_origin(&self, cursor: &Unit, steps: &mut Vec<Waypoint>) {
