@@ -518,18 +518,23 @@ impl crate::WorldMut<'_> {
                 crate::combat::apply_unit_attack(self, plan);
                 return Transition::Complete;
             }
-            // IsEnemyAt excludes exposed civilians, just as ranged targeting
-            // does. A failed attack can still enter and capture a civilian.
-            if crate::combat::resolve_target_on_plot(
+        }
+        // IsEnemyAt also ends a non-attacking MoveTo when the next
+        // cached step reveals a defended city (Windows 54, 1660184).
+        // Ranged targeting excludes capturable civilians.
+        if (attacking
+            || !route.resumed
+                && self.state().rules().unit(cursor.kind).is_combat()
+                && self.state().rules().unit(cursor.kind).on_primary_layer())
+            && crate::combat::resolve_target_on_plot(
                 self.state(),
                 actor,
                 AttackMode::Ranged,
                 next.plot,
             )
             .is_some()
-            {
-                return Transition::Complete;
-            }
+        {
+            return Transition::Complete;
         }
         if locked {
             return Transition::Wait;
