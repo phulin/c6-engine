@@ -68,6 +68,8 @@ impl UnlockIndex {
                 .iter()
                 .map(|x| x.0)
                 .chain(d.production_civic.map(YieldRequirement::Civic))
+                .chain(d.housing_civic.map(YieldRequirement::Civic))
+                .chain(d.housing_tech.map(YieldRequirement::Tech))
                 .chain(
                     d.adjacency
                         .iter()

@@ -19,6 +19,8 @@ struct WorkArea {
     plots: Arc<[PlotId]>,
     jobs: BitMask64,
     tourism: BitMask64,
+    // Includes grants on plots outside the three working rings.
+    housing: i32,
 }
 
 // A district can be known under fog. Observers receive the latest value
@@ -419,9 +421,13 @@ impl GameState {
     fn install_tile(&mut self, p: PlotId, tile: economy::TileDerived) {
         if let Some(city) = self.board.city_owner(p) {
             let old = self.tile(p);
+            let housing = tile.housing - old.housing;
             let jobs = (old.jobs() != tile.jobs()).then_some(tile.jobs().is_some());
             if jobs.is_some() || old.tourism_site != tile.tourism_site {
                 self.update_work_area(city, p, jobs, tile.tourism_site);
+            }
+            if housing != 0 {
+                self.derived_mut().work_areas[city.index()].housing += housing;
             }
             if self.tile(p).renewable != tile.renewable {
                 self.renewable_site(city, p, tile.renewable);
@@ -747,6 +753,10 @@ impl GameState {
         self.derived().work_areas[id.index()].plots.iter().copied()
     }
 
+    pub(crate) fn improvement_housing(&self, id: CityId) -> i32 {
+        self.derived().work_areas[id.index()].housing
+    }
+
     pub(crate) fn job_sites(&self, id: CityId) -> impl Iterator<Item = PlotId> + '_ {
         let area = &self.derived().work_areas[id.index()];
         area.jobs.iter_ones().map(|i| area.plots[i])
@@ -847,6 +857,15 @@ impl GameState {
             }
         }
         if owner != former {
+            let housing = self.tile(plot).housing;
+            if housing != 0 {
+                if let Some(old) = former.filter(|&id| self.cities.get(id).is_some()) {
+                    self.derived_mut().work_areas[old.index()].housing -= housing;
+                }
+                if let Some(new) = owner {
+                    self.derived_mut().work_areas[new.index()].housing += housing;
+                }
+            }
             let jobs = self.tile(plot).jobs().is_some();
             let tourism = self.tile(plot).tourism_site;
             if jobs || tourism {
@@ -1805,6 +1824,7 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
             (
                 s.derived().parts[city.index()].as_ref().unwrap().amenities,
                 economy::opening_yields(s, city),
+                economy::city_housing(s, city),
                 economy::power::free_power(s, c),
                 *economy::luxuries::inventory(s, actor, false),
                 economy::district_sites(s, c, player).collect::<Vec<_>>(),

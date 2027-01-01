@@ -22,6 +22,7 @@ pub(crate) struct TileDerived {
     pub(crate) adjacent_terrain: u8,
     pub(crate) tourism_site: bool,
     pub(crate) renewable: bool,
+    pub(crate) housing: i32,
     pub(crate) appeal: i32,
     pub(super) adjacency: Yields,
     jobs: super::citizens::Jobs,
@@ -69,6 +70,9 @@ impl TileDerived {
         Self {
             adjacent_terrain: s.tile(p).adjacent_terrain,
             renewable: improvement.is_some_and(|d| d.renewable_power > 0),
+            housing: improvement
+                .filter(|_| !b.is_improvement_pillaged(p))
+                .map_or(0, |d| improvement_housing(s, p, d)),
             tourism_site: improvement.is_some_and(|d| {
                 d.appeal_tourism
                     || d.unconditional_culture_tourism
@@ -357,6 +361,37 @@ fn center_minimum(mut y: Yields) -> Yields {
     y
 }
 
+// Base half housing pools inside the working rings. Whole-point
+// improvement modifiers also apply beyond them.
+fn improvement_housing(s: &GameState, plot: PlotId, d: &c6_rules::ImprovementDef) -> i32 {
+    let Some(city) = s.board().city_owner(plot).and_then(|id| s.cities().get(id)) else {
+        return 0;
+    };
+    let mut value = 0;
+    if d.housing_hundredths != 0
+        && s.board().geometry().distance(city.plot, plot) <= CITY_WORK_RADIUS
+    {
+        value = d.housing_hundredths;
+    }
+    if let Some(p) = s.players().get(city.owner) {
+        if let Some((kind, amount)) = s
+            .rules()
+            .leader(p.leader)
+            .and_then(|l| l.improvement_housing)
+            && kind == d.kind
+        {
+            value += 100 * amount;
+        }
+        if d.housing_civic.is_some_and(|k| p.has_civic(k)) {
+            value += 100;
+        }
+        if d.housing_tech.is_some_and(|k| p.has_tech(k)) {
+            value += 100;
+        }
+    }
+    value
+}
+
 /// Housing total for `city_id` (in whole housing, floored from hundredths).
 pub fn city_housing(state: &GameState, city_id: CityId) -> i32 {
     let rules = state.rules();
@@ -402,70 +437,23 @@ pub fn city_housing(state: &GameState, city_id: CityId) -> i32 {
         .start_era()
         .opening()
         .settlement(city.first_city_at_founding);
-    let mut hundredths = water + 100 * (i32::from(city.engineers.housing) + start.housing);
-
-    for &plot in &city.territory {
-        if let Some(kind) = b.operating_wonder(plot) {
-            hundredths += rules.wonder(kind).housing * 100;
-        }
-    }
-    // Operating buildings.
-    for bi in city.buildings.iter_ones() {
-        if !city.pillaged_buildings.contains(bi) {
-            hundredths += rules.buildings[bi].housing.max(0) * 100;
-        }
-    }
-    // Operating districts.
-    for &did in &city.districts {
-        if let Some(d) = state.districts().get(did)
-            && d.completed
-            && !d.pillaged
-        {
-            let def = rules.district(d.kind);
-            hundredths += def.housing * 100;
-            if !def.appeal_housing.is_empty() {
+    let local = parts(state, city);
+    let mut hundredths = water
+        + state.improvement_housing(city_id)
+        + 100 * (i32::from(city.engineers.housing) + start.housing + local.structure_housing);
+    // Appeal changes independently of the district's operating status.
+    if local.appeal_housing {
+        for &did in &city.districts {
+            if let Some(d) = state.districts().get(did)
+                && d.completed
+                && !d.pillaged
+                && let bands = &rules.district(d.kind).appeal_housing
+                && !bands.is_empty()
+            {
                 let appeal = crate::progression::parks::appeal(state, d.plot);
-                if let Some((_, bonus)) = def
-                    .appeal_housing
-                    .iter()
-                    .find(|(minimum, _)| appeal >= *minimum)
-                {
+                if let Some((_, bonus)) = bands.iter().find(|(minimum, _)| appeal >= *minimum) {
                     hundredths += bonus * 100;
                 }
-            }
-        }
-    }
-    // Unpillaged improvements inside territory.
-    for &p in &city.territory {
-        if let Some(imp) = b.improvement(p)
-            && !b.is_improvement_pillaged(p)
-        {
-            let def = rules.improvement(imp);
-            if b.geometry().distance(city.plot, p) <= CITY_WORK_RADIUS {
-                hundredths += def.housing_hundredths;
-            }
-            // Improvement modifiers are whole housing, separate from
-            // the radius-limited, pooled half housing of ordinary farms.
-            if let Some((kind, amount)) = leader.and_then(|l| l.improvement_housing)
-                && imp == kind
-            {
-                hundredths += 100 * amount;
-            }
-            if def.housing_civic.is_some_and(|c| {
-                state
-                    .players()
-                    .get(city.owner)
-                    .is_some_and(|p| p.has_civic(c))
-            }) {
-                hundredths += 100;
-            }
-            if def.housing_tech.is_some_and(|tech| {
-                state
-                    .players()
-                    .get(city.owner)
-                    .is_some_and(|p| p.has_tech(tech))
-            }) {
-                hundredths += 100;
             }
         }
     }
@@ -671,6 +659,8 @@ pub(crate) struct CityParts {
     pub(crate) amenity_grants: i32,
     pub(crate) flat: Yields,
     fixed: Yields,
+    structure_housing: i32,
+    appeal_housing: bool,
     pub(crate) works: Yields,
     pub(crate) powered: bool,
     pub(crate) powered_amenities: i32,
@@ -708,10 +698,13 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
     let output = |p| plot_yields(state, p, Some(city.owner));
     let mut y = output(city.plot);
     let mut amenities = amenities::LocalAmenities::new(state);
+    let mut structure_housing = 0;
+    let mut appeal_housing = false;
 
     for &plot in &city.territory {
         amenities.add_plot(state, plot);
         if let Some(kind) = state.board().operating_wonder(plot) {
+            structure_housing += rules.wonder(kind).housing;
             amenities.base += rules.wonder(kind).amenities;
             y += rules.wonder(kind).yields;
         }
@@ -719,8 +712,9 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
     // Operating buildings.
     for bi in city.buildings.iter_ones() {
         if !city.pillaged_buildings.contains(bi) {
-            if rules.buildings[bi].regional.is_none() {
-                let b = &rules.buildings[bi];
+            let b = &rules.buildings[bi];
+            structure_housing += b.housing.max(0);
+            if b.regional.is_none() {
                 amenities.base += b.amenities;
                 amenities.powered += b.powered_amenities;
                 y += buildings::intrinsic(state, city, b);
@@ -776,7 +770,10 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
             {
                 amenities.base += 1;
             }
-            specialties += i32::from(rules.district(d.kind).specialty);
+            let district = rules.district(d.kind);
+            structure_housing += district.housing;
+            appeal_housing |= !district.appeal_housing.is_empty();
+            specialties += i32::from(district.specialty);
             // Buildings::GetYieldChange copies the full operating district
             // yield (base plus modified adjacency), before city modifiers.
             if matches!(role, Campus | IndustrialZone | Harbor) {
@@ -832,6 +829,8 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
         amenity_grants,
         flat,
         fixed: y,
+        structure_housing,
+        appeal_housing,
         works: crate::progression::works::owner_output(state, city).0,
         powered,
         powered_amenities,
