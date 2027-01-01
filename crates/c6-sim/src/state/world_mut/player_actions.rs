@@ -119,7 +119,10 @@ impl WorldMut<'_> {
         use c6_rules::{Channel::*, ModifierOp, TargetKind::*};
         let (new, remaining) = self.state.players.get(id).unwrap().loadout();
         // Moving a card can clear retained bonuses without changing the active sources.
-        let mut cities = retained != remaining;
+        let mut grants = false;
+        let mut output = false;
+        let mut power = false;
+        let mut sites = Vec::new();
         let (mut plots, mut units, mut trade) = (false, false, false);
         let rules = self.state.rules();
         let changes: Vec<_> = old
@@ -131,17 +134,25 @@ impl WorldMut<'_> {
             .collect();
         for &(row, _) in &changes {
             let m = &row.def;
-            match m.target {
-                Player => {}
-                City => cities = true,
-                Plot => plots = true,
-                Unit | Combat => units = true,
+            if m.target == City {
+                match m.channel {
+                    Amenities | GarrisonAmenities | YieldFlat => grants = true,
+                    LocalYieldPercent
+                    | YieldPercent
+                    | ProductionPerCitizenQ8
+                    | CityUnitProductionPercent => output = true,
+                    CityPower => power = true,
+                    BuildingYieldChange
+                    | BuildingYieldPercent
+                    | DistrictAdjacencyPercent
+                    | DistrictProductionYieldPercent
+                    | DistrictYieldFlat => sites.push(&m.predicate),
+                    _ => {}
+                }
             }
-            if matches!(m.op, ModifierOp::SetFlag(_)) {
-                cities = true;
-                units = true;
-            }
-            plots |= matches!(m.channel, Appeal | FeatureAppeal);
+            units |= matches!(m.target, Unit | Combat) || matches!(m.op, ModifierOp::SetFlag(_));
+            plots |= (m.target == Plot && m.channel == YieldFlat)
+                || matches!(m.channel, Appeal | FeatureAppeal);
             trade |= matches!(
                 m.channel,
                 TradeSent
@@ -166,8 +177,50 @@ impl WorldMut<'_> {
         if plots {
             self.state
                 .owned_yields(&self.state.players.get(id).unwrap().cities.clone());
-        } else if cities {
+        } else if retained != remaining {
             self.empire_income(id);
+        } else if !sites.is_empty() || power || grants || output {
+            for city in self.state.players.get(id).unwrap().cities.clone() {
+                // Test the site, not the entire predicate. Adjacency and
+                // population thresholds are evaluated by the yield calculation.
+                if sites.iter().any(|&predicate| {
+                    use c6_rules::Predicate::*;
+                    let site = match predicate {
+                        All(terms) => terms.first().unwrap_or(predicate),
+                        other => other,
+                    };
+                    match site {
+                        HasBuilding(_) => {
+                            crate::modifiers::Evaluation::for_city(self.state(), city).matches(site)
+                        }
+                        DistrictRole(role) => self
+                            .state
+                            .cities
+                            .get(city)
+                            .unwrap()
+                            .districts
+                            .iter()
+                            .any(|&id| {
+                                self.state.districts.get(id).is_some_and(|d| {
+                                    d.completed && rules.district(d.kind).role == *role
+                                })
+                            }),
+                        _ => true,
+                    }
+                }) {
+                    self.state.local_income(city);
+                    continue;
+                }
+                if power {
+                    self.state.power_changed(city);
+                }
+                if grants {
+                    self.state.city_grants_changed(city);
+                }
+                if output {
+                    self.state.refresh_output(city);
+                }
+            }
         }
         if trade {
             self.state.player_trade(id);

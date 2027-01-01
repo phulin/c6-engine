@@ -651,6 +651,8 @@ pub(crate) struct CityParts {
     pub(crate) regional_amenities: i32,
     pub(crate) project_amenities: i32,
     pub(crate) garrison_amenities: i32,
+    pub(crate) amenity_grants: i32,
+    pub(crate) flat: Yields,
     fixed: Yields,
     pub(crate) works: Yields,
     pub(crate) powered: bool,
@@ -662,7 +664,7 @@ pub(crate) struct CityParts {
 }
 impl CityParts {
     fn local(&self) -> Yields {
-        let mut y = self.fixed + self.works + self.regional;
+        let mut y = self.fixed + self.flat + self.works + self.regional;
         if self.powered {
             y += self.power_bonus;
         }
@@ -711,7 +713,6 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
 
     let ctx = Evaluation::for_city(state, city_id);
     let (flat, mut power_bonus) = ctx.city_flat_yields();
-    y += flat;
     let mut plant_copy = 0;
     let mut specialties = 0;
     // The population policy adjusts buildings independently of district
@@ -794,7 +795,8 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
 
     let powered = super::power::fully_powered(state, city);
     let powered_amenities = amenities.powered;
-    let (mut amenities, garrison_amenities) = amenities::local_amenities(state, city, amenities);
+    let (mut amenities, amenity_grants, garrison_amenities) =
+        amenities::local_amenities(state, city, amenities);
     if powered {
         amenities.non_luxury += powered_amenities;
     }
@@ -810,6 +812,8 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
         regional_amenities,
         project_amenities,
         garrison_amenities,
+        amenity_grants,
+        flat,
         fixed: y,
         works: crate::progression::works::owner_output(state, city).0,
         powered,

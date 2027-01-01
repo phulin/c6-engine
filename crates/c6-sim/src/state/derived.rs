@@ -455,6 +455,30 @@ impl GameState {
         }
     }
 
+    // Policy and suzerain grants stack with the existing building, plot
+    // and regional contributions. Their requirements are city-local.
+    pub(super) fn city_grants_changed(&mut self, id: CityId) {
+        use c6_rules::{Channel, TargetKind};
+        let ctx = crate::modifiers::Evaluation::for_city(self, id);
+        let flat = ctx.city_flat_yields().0;
+        let amenities = ctx.sum_i32(TargetKind::City, Channel::Amenities);
+        let garrison = ctx.sum_i32(TargetKind::City, Channel::GarrisonAmenities);
+        let Some(parts) = &mut self.derived_mut().parts[id.index()] else {
+            return;
+        };
+        if (flat, amenities, garrison)
+            != (parts.flat, parts.amenity_grants, parts.garrison_amenities)
+        {
+            let p = Arc::make_mut(parts);
+            p.amenities.non_luxury +=
+                amenities - p.amenity_grants + garrison - p.garrison_amenities;
+            p.amenity_grants = amenities;
+            p.garrison_amenities = garrison;
+            p.flat = flat;
+            self.refresh_output(id);
+        }
+    }
+
     pub(super) fn retainer_changed(&mut self, id: CityId) {
         let Some(Some(parts)) = self.derived().parts.get(id.index()) else {
             return;

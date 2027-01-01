@@ -1388,10 +1388,31 @@ impl<'a> WorldMut<'a> {
             }
             self.auckland_coast(id);
         }
-        self.empire_income(id);
+        use c6_rules::CityState::*;
+        let bonus = minor.and_then(|m| self.state.players.get(m)?.city_state);
+        match bonus {
+            None | Some(NanMadol | Vilnius) => self.empire_income(id),
+            Some(Geneva | Taruga) => self.state.player_output(id),
+            Some(Anshan | Kandy | Johannesburg | Muscat | Cardiff) => {
+                for city in self.state.players.get(id).unwrap().cities.clone() {
+                    match bonus {
+                        Some(Anshan | Kandy) => {
+                            if !self.state.cities.get(city).unwrap().works.is_empty() {
+                                self.state.works_changed(city);
+                            }
+                        }
+                        Some(Cardiff) => self.state.power_changed(city),
+                        _ => self.state.city_grants_changed(city),
+                    }
+                }
+            }
+            _ => {}
+        }
         self.state.player_trade(id);
         self.state.refresh_privileges(id);
-        self.state.regional_reach(id);
+        if matches!(bonus, None | Some(MexicoCity)) {
+            self.state.regional_reach(id);
+        }
     }
 
     fn patron_bonus(&mut self, patron: PlayerId, minor: PlayerId) {

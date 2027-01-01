@@ -49,7 +49,7 @@ pub(super) fn local_amenities(
     state: &GameState,
     city: &crate::state::City,
     local: LocalAmenities,
-) -> (Amenities, i32) {
+) -> (Amenities, i32, i32) {
     let rules = state.rules();
     let mut non_luxury = state
         .start_era()
@@ -114,9 +114,10 @@ pub(super) fn local_amenities(
     }
     let ctx = Evaluation::for_city(state, city.id);
     let garrison = ctx.sum_i32(TargetKind::City, Channel::GarrisonAmenities);
-    non_luxury += ctx.sum_i32(TargetKind::City, Channel::Amenities) + garrison;
+    let grants = ctx.sum_i32(TargetKind::City, Channel::Amenities);
+    non_luxury += grants + garrison;
     luxury += ctx.sum_i32(TargetKind::City, Channel::LuxuryAmenities);
-    (Amenities { non_luxury, luxury }, garrison)
+    (Amenities { non_luxury, luxury }, grants, garrison)
 }
 
 /// Scratch values collected during the existing city yield scans.
