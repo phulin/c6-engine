@@ -717,12 +717,21 @@ fn mission(
         {
             return Some(Command::Religion(ReligionOrder::SpreadReligion { unit }));
         }
-        // Keep the route to Rome even if a detour first increases hex distance.
-        let destination = v
-            .neighbors(target.plot)
-            .into_iter()
-            .filter(|q| !tried.contains(q))
-            .min_by_key(|&q| v.distance(q, u.plot))?;
+        // Cross the isthmus eastward, away from the raiders on the west
+        // coast. Once across, try the approaches to Rome in distance order.
+        let map = sim.state().board().geometry();
+        let destination = match map.coord(u.plot).x {
+            ..17 => map.plot_at(18, 12)?,
+            17..24 => map.plot_at(26, 12)?,
+            _ => v
+                .neighbors(target.plot)
+                .into_iter()
+                .filter(|q| !tried.contains(q))
+                .min_by_key(|&q| v.distance(q, u.plot))?,
+        };
+        if tried.contains(&destination) {
+            return None;
+        }
         tried.push(destination);
         return Some(Command::Movement(MovementOrder::MoveTo {
             unit,
