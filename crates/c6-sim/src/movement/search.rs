@@ -937,15 +937,13 @@ pub(super) fn run<const SINGLE: bool>(
         {
             return false;
         }
-        // IsValidLocation also rejects peaceful foreign units on the
-        // primary layer at an unseen stop (Windows 54, 1695320).
+        // Placement uses CAN_SEE_PLOT without MUST_BE_AT_WAR. A foreign
+        // unit blocks a non-attack stop even in fog (54, 1695320 and 56, 1730780).
         if profile.formations & c6_rules::UnitDef::PRIMARY != 0
             && !policy.ignore_stacking
             && state.units_at(goal).any(|id| {
                 state.units().get(id).is_some_and(|v| {
-                    v.owner != u.owner
-                        && !state.is_at_war(u.owner, v.owner)
-                        && state.rules().unit(v.kind).on_primary_layer()
+                    v.owner != u.owner && state.rules().unit(v.kind).on_primary_layer()
                 })
             })
         {

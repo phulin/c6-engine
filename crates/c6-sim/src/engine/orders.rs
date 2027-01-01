@@ -623,9 +623,13 @@ impl crate::WorldMut<'_> {
         let steps = &mut route.steps;
         let exploring = order.route.automated_exploration();
         let player = self.state().players().get(actor).unwrap();
-        let halt_on_contact = !exploring && player.kind != crate::state::PlayerKind::Barbarian;
         let tactical = player.computer_difficulty().is_some()
             || player.kind == crate::state::PlayerKind::CityState;
+        // An issued attack already identified the target. Losing and
+        // regaining sight en route does not cancel it (Windows 52, 1681021).
+        let halt_on_contact = !exploring
+            && player.kind != crate::state::PlayerKind::Barbarian
+            && !(tactical && order.route.attacking());
         let mut interrupted = false;
         let mut landed = false;
         for &step in segment {
