@@ -92,7 +92,7 @@ fn projections(out: &mut String, rows: &[&CompiledModifier]) {
     }}").unwrap();
 }
 
-fn emit_movement(out: &mut String, m: &CompiledModifier, bit: usize) {
+fn emit_movement(out: &mut String, m: &CompiledModifier, enabled: &str) {
     fn varies(p: &Predicate) -> bool {
         use Predicate::*;
         match p {
@@ -112,14 +112,18 @@ fn emit_movement(out: &mut String, m: &CompiledModifier, bit: usize) {
         let check = check.replace("self.", "site.");
         writeln!(
             out,
-            "if t.active.contains({bit}){{ for (i,v) in total.iter_mut().enumerate(){{
+            "if {enabled}{{ for (i,v) in total.iter_mut().enumerate(){{
             let site=Self{{movement:Some(MovementSite::ROWS[i]),..*self}};
             if {check}{{*v=v.saturating_add({n});}}
         }} }}"
         )
         .unwrap();
     } else {
-        writeln!(out,"if t.active.contains({bit}) && ({check}){{ for v in &mut total{{*v=v.saturating_add({n});}} }}").unwrap();
+        writeln!(
+            out,
+            "if {enabled} && ({check}){{ for v in &mut total{{*v=v.saturating_add({n});}} }}"
+        )
+        .unwrap();
     }
 }
 
@@ -140,12 +144,12 @@ pub(super) fn emit(
 
     for (i, layout) in layouts.iter().enumerate() {
         for &channel in &layout.rows {
-            let mut effects = dynamic
+            let effects: Vec<_> = dynamic
                 .iter()
                 .copied()
                 .filter(|(m, _)| m.def.target as usize == i && m.def.channel == channel)
-                .peekable();
-            let target = effects.peek().unwrap().0.def.target;
+                .collect();
+            let target = effects[0].0.def.target;
             let name = format!("{target:?}_{channel:?}").to_lowercase();
             let pattern = format!("(TargetKind::{target:?},Channel::{channel:?})");
             let split = target == TargetKind::City && channel == YieldFlat;
@@ -154,51 +158,86 @@ pub(super) fn emit(
             let mut sum = String::new();
             let mut income_body = String::new();
             let mut bonus = String::new();
-            for (m, bit) in effects {
-                let test = if target == TargetKind::City && fixed_source(m) {
-                    "true".into()
-                } else {
-                    requirements(m)
-                };
-                let enabled = format!("t.active.contains({bit})");
-                let guard = if test == "true" {
-                    enabled.clone()
-                } else {
-                    format!("{enabled} && ({test})")
-                };
-                if let Some(call) = contribution(m) {
-                    writeln!(installed, "if {guard}{{{call}}}").unwrap();
-                    writeln!(projected, "{}=>{{{call}}}", key(m)).unwrap();
-                }
-                if target == TargetKind::Unit && channel == MovementAllowance {
-                    emit_movement(&mut movement, m, bit);
-                }
-                if let Some(expr) = production(m) {
-                    let dest = if era_bonus(&m.def.predicate) {
-                        "era"
+            // One word load covers every guard in a block. Sparse channels
+            // skip up to sixteen source checks at once.
+            for block in effects.chunk_by(|a, b| a.1 / 16 == b.1 / 16) {
+                let word = block[0].1 / 64;
+                let mask = block
+                    .iter()
+                    .fold(0u64, |mask, (_, bit)| mask | 1 << (bit % 64));
+                let start = [
+                    installed.len(),
+                    sum.len(),
+                    income_body.len(),
+                    bonus.len(),
+                    movement.len(),
+                ];
+                for &(m, bit) in block {
+                    let test = if target == TargetKind::City && fixed_source(m) {
+                        "true".into()
                     } else {
-                        "total"
+                        requirements(m)
                     };
-                    writeln!(bonus, "if {guard}{{{dest}+={expr};}}").unwrap();
-                }
-                if let Some(expr) = scalar(m) {
-                    writeln!(sum, "if {guard}{{{expr}}}").unwrap();
-                } else if let Some(expr) = income(m) {
-                    if split && m.def.predicate == Predicate::CityPowered {
-                        writeln!(
-                            income_body,
-                            "if {enabled}{{{}}}",
-                            expr.replace("total+=", "powered+=")
-                        )
-                        .unwrap();
+                    let enabled = format!("active & {}u64 != 0", 1u64 << (bit % 64));
+                    let guard = if test == "true" {
+                        enabled.clone()
                     } else {
-                        writeln!(income_body, "if {guard}{{{expr}}}").unwrap();
+                        format!("{enabled} && ({test})")
+                    };
+                    if let Some(call) = contribution(m) {
+                        writeln!(installed, "if {guard}{{{call}}}").unwrap();
+                        writeln!(projected, "{}=>{{{call}}}", key(m)).unwrap();
                     }
-                } else {
-                    assert!(matches!(
-                        m.def.op,
-                        ModifierOp::GreatPersonPoints(..) | ModifierOp::ResourceGrant(..)
-                    ));
+                    if target == TargetKind::Unit && channel == MovementAllowance {
+                        emit_movement(&mut movement, m, &enabled);
+                    }
+                    if let Some(expr) = production(m) {
+                        let dest = if era_bonus(&m.def.predicate) {
+                            "era"
+                        } else {
+                            "total"
+                        };
+                        writeln!(bonus, "if {guard}{{{dest}+={expr};}}").unwrap();
+                    }
+                    if let Some(expr) = scalar(m) {
+                        writeln!(sum, "if {guard}{{{expr}}}").unwrap();
+                    } else if let Some(expr) = income(m) {
+                        if split && m.def.predicate == Predicate::CityPowered {
+                            writeln!(
+                                income_body,
+                                "if {enabled}{{{}}}",
+                                expr.replace("total+=", "powered+=")
+                            )
+                            .unwrap();
+                        } else {
+                            writeln!(income_body, "if {guard}{{{expr}}}").unwrap();
+                        }
+                    } else {
+                        assert!(matches!(
+                            m.def.op,
+                            ModifierOp::GreatPersonPoints(..) | ModifierOp::ResourceGrant(..)
+                        ));
+                    }
+                }
+                for (body, offset) in [
+                    &mut installed,
+                    &mut sum,
+                    &mut income_body,
+                    &mut bonus,
+                    &mut movement,
+                ]
+                .into_iter()
+                .zip(start)
+                {
+                    if body.len() == offset {
+                        continue;
+                    }
+                    let mut header = format!("let active=t.active[{word}].0;");
+                    if block.len() >= 4 {
+                        write!(header, "if active & {mask}u64 != 0 {{").unwrap();
+                        body.push('}');
+                    }
+                    body.insert_str(offset, &header);
                 }
             }
             if !installed.is_empty() {

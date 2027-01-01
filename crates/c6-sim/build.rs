@@ -159,7 +159,10 @@ fn main() {
     let mut flag_bits = 0;
     let mut live_flags = [0u64; c6_rules::RuleFlag::COUNT];
     let mut dynamic = Vec::new();
-    for &m in &rows {
+    // Keep each channel contiguous without changing order within a channel.
+    let mut by_channel = rows.clone();
+    by_channel.sort_by_key(|m| (m.def.target as usize, m.def.channel as usize));
+    for m in by_channel {
         let key = key(m);
         let d = &m.def;
         let t = &mut layouts[d.target as usize];

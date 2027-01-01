@@ -332,7 +332,7 @@ pub(super) struct Table {
     pub flags: [u8; RuleFlag::COUNT],
     pub experience_q8: i32,
     pub ability_bits: c6_core::BitMask64,
-    active: c6_core::BitSet,
+    active: Box<[c6_core::BitMask64]>,
     // One bit per contextual source in this target, one count per
     // channel to bypass its generated function when all bits are clear.
     counts: Box<[u16]>,
@@ -362,7 +362,7 @@ impl Table {
             flags: [0; RuleFlag::COUNT],
             experience_q8: 0,
             ability_bits: Default::default(),
-            active: c6_core::BitSet::new(layout.bits),
+            active: vec![c6_core::BitMask64::EMPTY; layout.bits.div_ceil(64)].into(),
             counts: vec![0; layout.channels].into(),
         };
         let leader = ctx.player.and_then(|p| p.leader);
@@ -468,11 +468,12 @@ impl Table {
     }
 
     fn change_row(&mut self, index: usize, bit: usize, add: bool) {
+        let word = &mut self.active[bit / 64];
         if add {
-            if self.active.insert(bit) {
+            if word.insert(bit % 64) {
                 self.counts[index] += 1;
             }
-        } else if self.active.remove(bit) {
+        } else if word.remove(bit % 64) {
             self.counts[index] -= 1;
         }
     }
