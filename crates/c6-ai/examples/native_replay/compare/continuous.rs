@@ -1964,6 +1964,10 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
                 let f = checkpoint(&a)?;
                 if let Some(out) = trace.as_mut() {
                     let state = run.sim.state();
+                    let balances: Vec<_> = state.players().iter().take(6).map(|(_, p)| {
+                        use c6_sim::state::income::TICK;
+                        (p.gold_precise() / TICK, p.faith_precise() / TICK)
+                    }).collect();
                     let ages: Vec<_> = state
                         .players()
                         .iter()
@@ -2004,7 +2008,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
                     writeln!(
                         out,
                         "{}",
-                        json!({"file":f.file,"workers":workers,"shores":shores,"ages":ages})
+                        json!({"file":f.file,"workers":workers,"shores":shores,"ages":ages,"balances":balances})
                     )?;
                 }
                 run.extra(&f)

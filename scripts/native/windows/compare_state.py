@@ -40,6 +40,31 @@ def workers(data, names):
         )
 
 
+def balances(data, seats):
+    # Treasury v10 is followed by the 59-entry resource table. Both
+    # balances use the DLL's original fixed-point ticks (256 per unit).
+    offsets = []
+    for match in re.finditer(re.escape(struct.pack("<ii", 59, -567604548)), data):
+        pos = match.start() - 44
+        version, gold, _, _, _, _, _, lo, hi, _, reserved = struct.unpack_from("<11i", data, pos)
+        if version == 10 and gold >= 0 and lo == hi == reserved == 0:
+            offsets.append((pos, gold))
+    if len(offsets) != len(seats):
+        raise ValueError(f"expected {len(seats)} treasuries, found {len(offsets)}")
+    for pos, gold in offsets[:6]:
+        # Religion v20 precedes Treasury. The intervening player
+        # components have variable length. Check the holy city coordinates.
+        for match in reversed(list(re.finditer(rb"\x14\0\0\0", data[pos - 18000:pos - 11000]))):
+            start = pos - 18000 + match.start()
+            faith, pantheon, religion, x, y = struct.unpack_from("<q4i", data, start + 4)
+            if (0 <= faith < 2**31 and (pantheon == -1 or abs(pantheon) > 100000)
+                    and 0 <= religion <= 5 and (x == y == -9999 or 0 <= x < 74 and 0 <= y < 46)):
+                yield gold, faith
+                break
+        else:
+            raise ValueError(f"missing Religion record before treasury at {pos}")
+
+
 def era_scores(data):
     # Eras v30 writes 64 variable-length PlayerChoices, then three
     # generations of 64 PlayerScores. Only the first is current.
@@ -83,6 +108,10 @@ def compare(run, trace):
             continue
         file = row["file"]
         data = read_save(run / file)
+        for seat, (expected, got) in enumerate(zip(balances(data, seats), row["balances"], strict=True)):
+            for kind, want, found in zip(("gold", "faith"), expected, got, strict=True):
+                if want != found:
+                    yield file, kind, seat, want, found
         for seat, (expected, got) in enumerate(zip(era_scores(data), row["ages"], strict=True)):
             if expected != tuple(got):
                 yield file, "age_score", seat, expected, got
