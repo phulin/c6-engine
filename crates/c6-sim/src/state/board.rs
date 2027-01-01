@@ -158,6 +158,7 @@ pub struct Board {
     pub(in crate::state) city_owner: Vec<CityId>,
     #[serde(with = "crate::state::sparse")]
     pub(in crate::state) district: Vec<DistrictId>,
+    pub(crate) retained_theater_adjacency: Vec<PlotId>,
     #[serde(with = "crate::state::sparse")]
     pub(in crate::state) improvement: Vec<ImprovementKind>,
     #[serde(with = "crate::state::sparse")]
@@ -230,6 +231,7 @@ impl Board {
             owner: vec![PlayerId::NONE; n],
             city_owner: vec![CityId::NONE; n],
             district: vec![DistrictId::NONE; n],
+            retained_theater_adjacency: Vec::new(),
             improvement: vec![ImprovementKind::NONE; n],
             improvement_owner: vec![PlayerId::NONE; n],
             mountain_changes: Vec::new(),

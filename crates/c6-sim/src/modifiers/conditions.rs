@@ -303,18 +303,30 @@ impl Evaluation<'_> {
             EcstaticCity => crate::economy::city_net_amenities(state, city?.id) >= 5,
             FestivalLuxury => {
                 let p = plot?;
-                b.resource(p)
-                    .is_some_and(|k| rules.resource(k).class == c6_rules::ResourceClass::Luxury)
-                    && b.geometry()
-                        .neighbors_raw(p)
-                        .into_iter()
-                        .filter_map(c6_core::PlotId::into_option)
-                        .any(|n| {
-                            b.improvement(n) == Some(c6_core::ImprovementKind::Chateau)
-                                || b.district(n)
-                                    .and_then(|id| state.districts().get(id))
-                                    .is_some_and(|d| d.kind == c6_core::DistrictKind::TheaterSquare)
-                        })
+                let res = rules.resource(b.resource(p)?);
+                let theater = c6_core::DistrictKind::TheaterSquare;
+                res.class == c6_rules::ResourceClass::Luxury
+                    && state.sees_resource(player?, res)
+                    && !b.is_improvement_pillaged(p)
+                    && b.improvement(p) == Some(res.improvement_on(b.terrain(p)))
+                    && (b.retained_theater_adjacency.contains(&p)
+                        || b.geometry()
+                            .neighbors_raw(p)
+                            .into_iter()
+                            .filter_map(c6_core::PlotId::into_option)
+                            .any(|n| {
+                                (b.improvement(n) == Some(c6_core::ImprovementKind::Chateau)
+                                    && !b.is_improvement_pillaged(n))
+                                    || b.district(n)
+                                        .and_then(|id| state.districts().get(id))
+                                        .is_some_and(|d| {
+                                            d.completed
+                                                && !d.pillaged
+                                                && (d.kind == theater
+                                                    || rules.district(d.kind).replaces
+                                                        == Some(theater))
+                                        })
+                            }))
             }
             AdjacentImprovement(kind) => b
                 .geometry()

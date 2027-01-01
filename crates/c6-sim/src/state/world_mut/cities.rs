@@ -1924,6 +1924,8 @@ impl WorldMut<'_> {
         let (city, plot) = (d.city, d.plot);
         let active = d.completed && !d.pillaged;
         let damaged = previous.active && d.pillaged;
+        let built_theater =
+            d.kind == c6_core::DistrictKind::TheaterSquare && d.completed && !previous.completed;
         if (active != previous.active || (d.completed && !previous.completed))
             && let Some(c) = self.state.cities.get(city)
         {
@@ -1932,6 +1934,9 @@ impl WorldMut<'_> {
                 .get_mut(c.owner)
                 .unwrap()
                 .refresh_specialties(city);
+        }
+        if built_theater {
+            self.clear_theater_adjacency();
         }
         if damaged {
             self.pillage_incident(plot);

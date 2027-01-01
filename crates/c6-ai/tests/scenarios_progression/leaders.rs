@@ -335,3 +335,36 @@ mod rome;
 
 mod mali;
 mod vietnam;
+
+// Windows 55. Paris's mercury mine gains culture when a neighboring
+// city's Theater Square completes and keeps it when that city is razed.
+#[test]
+fn magnificence_rechecks_theater_adjacency_before_removal() {
+    use c6_core::{DistrictKind, ImprovementKind, ResourceKind};
+    use c6_sim::state::ProductionItem;
+    scenario(&[PlayerKind::Major; 2], |w| {
+        w.set_leader(A, Some(Leader::Magnificence));
+        let city = found(w, A, 4);
+        let neighbor = found(w, B, 7);
+        let mine = plot(5);
+        let theater = |x| ProductionItem::District {
+            kind: DistrictKind::TheaterSquare,
+            plot: plot(x),
+        };
+        w.set_resource(mine, ResourceKind::Mercury);
+        w.set_improvement(mine, ImprovementKind::Mine);
+        let culture = |w: &WorldMut<'_>| economy::plot_yields(w.state(), mine, Some(A)).culture;
+        let base = culture(w);
+        economy::complete_item(w, neighbor, theater(6));
+        let id = w.state().board().district(plot(6)).unwrap();
+        assert_eq!(culture(w), base + 200);
+        w.set_district_completed(id, false);
+        assert_eq!(culture(w), base);
+        w.complete_district(id);
+        assert_eq!(culture(w), base + 200);
+        w.remove_district(id);
+        assert_eq!(culture(w), base + 200);
+        economy::complete_item(w, city, theater(3));
+        assert_eq!(culture(w), base);
+    });
+}

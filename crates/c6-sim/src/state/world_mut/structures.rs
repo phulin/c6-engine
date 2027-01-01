@@ -517,6 +517,9 @@ impl WorldMut<'_> {
         district.id = id;
         let city_id = district.city;
         let constructed = district.completed;
+        if constructed && district.kind == c6_core::DistrictKind::TheaterSquare {
+            self.clear_theater_adjacency();
+        }
         let plot = district.plot;
 
         let inserted = self.state.districts.insert(district);
@@ -579,7 +582,46 @@ impl WorldMut<'_> {
         self.remove_district_inner(id, true);
     }
 
+    // PlotAdjacentDistrictTypeMatches retests all its subjects when a
+    // Theater Square is built or destroyed. Destroy fires before clearing
+    // the plot, so adjacent luxuries can retain the bonus (55, Paris).
+    pub(super) fn clear_theater_adjacency(&mut self) {
+        let previous = std::mem::take(&mut self.state.board.retained_theater_adjacency);
+        if !previous.is_empty() {
+            self.state.refresh_territory(previous, &[]);
+        }
+    }
+
     fn remove_district_inner(&mut self, id: DistrictId, release_slot: bool) {
+        if let Some(d) = self.state.districts.get(id)
+            && d.kind == c6_core::DistrictKind::TheaterSquare
+        {
+            let plot = d.plot;
+            let active = d.completed && !d.pillaged;
+            self.clear_theater_adjacency();
+            if active {
+                for p in self
+                    .state
+                    .board
+                    .geometry()
+                    .neighbors_raw(plot)
+                    .into_iter()
+                    .filter_map(PlotId::into_option)
+                {
+                    let b = &self.state.board;
+                    if b.owner(p)
+                        .and_then(|id| self.state.players.get(id))
+                        .and_then(|p| p.leader)
+                        == Some(c6_rules::Leader::Magnificence)
+                        && b.resource(p).is_some_and(|r| {
+                            self.rules().resource(r).class == c6_rules::ResourceClass::Luxury
+                        })
+                    {
+                        self.state.board.retained_theater_adjacency.push(p);
+                    }
+                }
+            }
+        }
         let Some(d) = self.state.districts.remove(id) else {
             return;
         };
