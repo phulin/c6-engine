@@ -178,8 +178,8 @@ pub struct Board {
     /// CityPlots sets the center's domains when it acquires the plot.
     /// A canal can grant sea access later. Flooding a neighbor cannot.
     pub(in crate::state) sea_centers: BitSet,
-    /// A governor change alone does not update the plot's recorded appeal.
-    pub(in crate::state) forestry_sites: Vec<(PlotId, i32)>,
+    /// Plot appeal held until a tile update or citizen reassignment.
+    pub(in crate::state) recorded_appeal: Vec<(PlotId, i32)>,
     pub(in crate::state) wonder_sites: Vec<WonderSite>,
     /// Blasts erase the initial repair credit. A transfer restores it.
     pub(in crate::state) damaged_wonders: Vec<WonderDamage>,
@@ -252,7 +252,7 @@ impl Board {
             improvement_pillaged: BitSet::new(n),
             annexed_power: Vec::new(),
             sea_centers: BitSet::new(n),
-            forestry_sites: Vec::new(),
+            recorded_appeal: Vec::new(),
             wonder_sites: Vec::new(),
             damaged_wonders: Vec::new(),
             wonder: vec![WonderKind::NONE; n],

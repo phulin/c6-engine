@@ -973,6 +973,13 @@ impl WorldMut<'_> {
                     || matches!(m.channel, Channel::Appeal | Channel::FeatureAppeal)
             }) {
                 let cities = self.state.players.get(owner).unwrap().cities.clone();
+                // ChangeExtraAppeal changes the city immediately. Plots keep
+                // their last recorded value until their next appeal update.
+                if effects.iter().any(|m| m.channel == Channel::Appeal) {
+                    for &site in &cities {
+                        self.state.preserve_city_appeal(site);
+                    }
+                }
                 self.state.owned_yields(&cities);
             } else {
                 self.state.refresh_nearby_yields(plot);

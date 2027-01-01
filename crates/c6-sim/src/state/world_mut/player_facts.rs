@@ -511,7 +511,7 @@ impl WorldMut<'_> {
         };
         if forestry(&before) != forestry(&after) {
             for site in [forestry(&before), forestry(&after)].into_iter().flatten() {
-                self.state.preserve_forestry_appeal(site);
+                self.state.preserve_city_appeal(site);
             }
         }
         for (index, (old, new)) in before.posts.into_iter().zip(after.posts).enumerate() {

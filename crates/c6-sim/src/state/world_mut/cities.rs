@@ -5,7 +5,7 @@ use c6_core::{BitMask128, BitMask192, BuildingKind, DistrictKind, ReligionId};
 impl WorldMut<'_> {
     pub(crate) fn update_working_area_appeal(&mut self, id: CityId) {
         let b = &mut self.state.board;
-        if b.forestry_sites.is_empty() {
+        if b.recorded_appeal.is_empty() {
             return;
         }
         let Some(city) = self.state.cities.get(id) else {
@@ -14,7 +14,7 @@ impl WorldMut<'_> {
         // TryAssignAllWorkers updates the neighbors of every plot in
         // the working radius, even across a city or player boundary.
         let mut plots = Vec::new();
-        b.forestry_sites.retain(|&(p, _)| {
+        b.recorded_appeal.retain(|&(p, _)| {
             if b.geometry.distance(city.plot, p) > 4 {
                 return true;
             }

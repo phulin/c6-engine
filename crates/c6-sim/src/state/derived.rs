@@ -265,7 +265,7 @@ impl GameState {
             let i = p.index();
             let appeal = self
                 .board
-                .forestry_sites
+                .recorded_appeal
                 .iter()
                 .find_map(|&(plot, value)| (plot == p).then_some(value))
                 .unwrap_or_else(|| crate::progression::parks::calculate_appeal(self, p));
@@ -591,7 +591,7 @@ impl GameState {
         }
     }
 
-    pub(super) fn preserve_forestry_appeal(&mut self, site: CityId) {
+    pub(super) fn preserve_city_appeal(&mut self, site: CityId) {
         let Some(city) = self.cities().get(site) else {
             return;
         };
@@ -601,10 +601,10 @@ impl GameState {
         plots.dedup();
         for p in plots {
             let value = self.tile(p).appeal;
-            if !self.board.forestry_sites.iter().any(|&(q, _)| q == p)
+            if !self.board.recorded_appeal.iter().any(|&(q, _)| q == p)
                 && value != crate::progression::parks::calculate_appeal(self, p)
             {
-                self.board.forestry_sites.push((p, value));
+                self.board.recorded_appeal.push((p, value));
             }
         }
     }
@@ -615,7 +615,7 @@ impl GameState {
             return;
         }
         let b = &mut self.board;
-        b.forestry_sites
+        b.recorded_appeal
             .retain(|&(q, _)| b.geometry.distance(p, q) > 1);
         let plots = self
             .board()
