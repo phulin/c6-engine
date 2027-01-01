@@ -814,6 +814,19 @@ impl Run {
             }
             return Ok(());
         }
+        // ReturnLeviedMilitary replaces the borrowed units during
+        // an envoy or governor change. Their new handles first appear in FinishMoves.
+        if a["name"] == "finish_moves" && a["callers"].get(1).is_some_and(|site| site == "2ed308") {
+            let kind = a["unit_key"].as_str().ok_or("missing levy unit type")?;
+            if self.pending.is_some() {
+                return Err("overlapping levy return".into());
+            }
+            self.pending = Some((
+                a["event_index"].as_u64().ok_or("missing levy return")?,
+                Subject::ReturnedLevy(kind.to_owned()),
+            ));
+            return Ok(());
+        }
         // An AI claim is paid automatically when its points cross the
         // threshold during activation. Validate the resulting recruitment.
         if a["kind"] == "effect" {
@@ -867,19 +880,6 @@ impl Run {
             {
                 return Err("overlapping effects".into());
             }
-            return Ok(());
-        }
-        // ReturnLeviedMilitary replaces the borrowed units during
-        // an envoy change. Their new handles first appear in FinishMoves.
-        if a["name"] == "finish_moves" && a["callers"].get(1).is_some_and(|site| site == "2ed308") {
-            let kind = a["unit_key"].as_str().ok_or("missing levy unit type")?;
-            if self.pending.is_some() {
-                return Err("overlapping levy return".into());
-            }
-            self.pending = Some((
-                a["event_index"].as_u64().ok_or("missing levy return")?,
-                Subject::ReturnedLevy(kind.to_owned()),
-            ));
             return Ok(());
         }
         // XP2 recalls a trader inside the declaration, before resolving
