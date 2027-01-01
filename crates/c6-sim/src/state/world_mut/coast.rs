@@ -72,6 +72,13 @@ impl WorldMut<'_> {
                 self.state.board.inland_districts.push((owner, p));
             }
         }
+        if let Some(owner) = self.state.board.owner(plot)
+            && self
+                .state
+                .has_city_state_bonus(owner, c6_rules::CityState::Auckland)
+        {
+            self.state.board.inland_auckland.push((owner, plot));
+        }
         let b = &mut self.state.board;
         b.flooded.remove(plot.index());
         // The terrain requirement belongs to each building's existing

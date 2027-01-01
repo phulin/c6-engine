@@ -1138,6 +1138,15 @@ impl<'a> WorldMut<'a> {
             self.state.players.get(m).and_then(|p| p.city_state)
                 == Some(c6_rules::CityState::Auckland)
         }) {
+            if !self
+                .state
+                .has_city_state_bonus(id, c6_rules::CityState::Auckland)
+            {
+                self.state
+                    .board
+                    .inland_auckland
+                    .retain(|&(owner, _)| owner != id);
+            }
             self.auckland_coast(id);
         }
         self.empire_income(id);

@@ -107,6 +107,11 @@ impl Evaluation<'_> {
                         })
                 })
             }
+            ReceivesCityStateBonus(c6_rules::CityState::Auckland)
+                if plot.is_some_and(|p| state.board().inland_auckland.contains(&(owner, p))) =>
+            {
+                false
+            }
             ReceivesCityStateBonus(c6_rules::CityState::NanMadol)
                 if plot.is_some_and(|p| state.board().inland_districts.contains(&(owner, p))) =>
             {

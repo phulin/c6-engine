@@ -197,6 +197,8 @@ pub struct Board {
     pub(crate) submerged_land_domain: BitSet,
     /// Districts that were inland when Nan Madol attached, now next to a sunken tile.
     pub(crate) inland_districts: Vec<(PlayerId, PlotId)>,
+    /// Land when Auckland attached, now submerged.
+    pub(crate) inland_auckland: Vec<(PlayerId, PlotId)>,
     /// PlotTerrainTypeMatches returns NeverMet on land. Existing coast
     /// bonuses stay ineligible until the building or plot is reattached.
     pub(crate) excluded_coast_bonuses: Vec<(PlotId, c6_core::BuildingKind)>,
@@ -259,6 +261,7 @@ impl Board {
             submerged: BitSet::new(n),
             submerged_land_domain: BitSet::new(n),
             inland_districts: Vec::new(),
+            inland_auckland: Vec::new(),
             excluded_coast_bonuses: Vec::new(),
             river_mask: vec![0u8; n],
             floodplains: Vec::new(),
@@ -402,6 +405,7 @@ impl Board {
         self.excluded_coast_bonuses.retain(|&(plot, _)| plot != p);
         self.outside_improvements.retain(|&id| id != p);
         if self.owner[i] != owner {
+            self.inland_auckland.retain(|&(_, plot)| plot != p);
             self.inland_districts.retain(|&(_, plot)| plot != p);
             self.retained_adjacency.retain(|&(plot, _, _)| plot != p);
         }

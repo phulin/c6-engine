@@ -803,6 +803,7 @@ impl WorldMut<'_> {
                 b.owner[i] = owner;
                 b.city_owner[i] = id;
                 b.submerged_land_domain.remove(i);
+                b.inland_auckland.retain(|&(_, plot)| plot != p);
                 b.excluded_coast_bonuses.retain(|&(plot, _)| plot != p);
             }
             b.district[i] = district;
