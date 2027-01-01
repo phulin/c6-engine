@@ -1,6 +1,14 @@
 use super::*;
 use crate::state::ProductionItem as Item;
 impl Evaluation<'_> {
+    fn neighbors(&self, plot: PlotId) -> impl Iterator<Item = PlotId> {
+        self.state
+            .board()
+            .geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+    }
     fn unit_definition(&self) -> Option<&c6_rules::UnitDef> {
         let kind = self.target.or_else(|| self.unit.map(|u| u.kind))?;
         Some(self.state.rules().unit(kind))
@@ -135,7 +143,6 @@ impl Evaluation<'_> {
     }
     pub(super) fn combat_units_at_least(&self, n: u8) -> bool {
         let state = self.state;
-
         self.player.is_some_and(|p| {
             let count = usize::from(n);
             p.units
@@ -243,28 +250,46 @@ impl Evaluation<'_> {
         })
     }
     pub(super) fn recent_city_capture(&self, duration: u32) -> Option<bool> {
-        let recent = |turn, duration| crate::modifiers::recent(self.state.turn(), turn, duration);
-        Some(recent(self.player?.city_captured_turn, duration))
+        Some(recent(
+            self.state.turn(),
+            self.player?.city_captured_turn,
+            duration,
+        ))
     }
     pub(super) fn recent_liberation_war(&self) -> Option<bool> {
-        let recent = |turn, duration| crate::modifiers::recent(self.state.turn(), turn, duration);
-        Some(recent(self.player?.liberation_war_turn, 10))
+        Some(recent(
+            self.state.turn(),
+            self.player?.liberation_war_turn,
+            10,
+        ))
     }
     pub(super) fn recent_territorial_war(&self) -> Option<bool> {
-        let recent = |turn, duration| crate::modifiers::recent(self.state.turn(), turn, duration);
-        Some(recent(self.player?.territorial_war_turn, 10))
+        Some(recent(
+            self.state.turn(),
+            self.player?.territorial_war_turn,
+            10,
+        ))
     }
     pub(super) fn recent_surprise_war(&self) -> Option<bool> {
-        let recent = |turn, duration| crate::modifiers::recent(self.state.turn(), turn, duration);
-        Some(recent(self.player?.surprise_war_turn, 10))
+        Some(recent(
+            self.state.turn(),
+            self.player?.surprise_war_turn,
+            10,
+        ))
     }
     pub(super) fn recent_war_received(&self) -> Option<bool> {
-        let recent = |turn, duration| crate::modifiers::recent(self.state.turn(), turn, duration);
-        Some(recent(self.player?.war_received_turn, 10))
+        Some(recent(
+            self.state.turn(),
+            self.player?.war_received_turn,
+            10,
+        ))
     }
     pub(super) fn recent_city_liberation(&self) -> Option<bool> {
-        let recent = |turn, duration| crate::modifiers::recent(self.state.turn(), turn, duration);
-        Some(recent(self.player?.city_liberated_turn, 10))
+        Some(recent(
+            self.state.turn(),
+            self.player?.city_liberated_turn,
+            10,
+        ))
     }
     pub(crate) fn golden_dedication(&self, d: c6_rules::Dedication) -> bool {
         self.player
@@ -315,16 +340,19 @@ impl Evaluation<'_> {
     }
     pub(super) fn district_near_shallow_water(&self, kind: c6_core::DistrictKind) -> Option<bool> {
         let state = self.state;
-        let operating = |c| completed_districts(state, c).filter(|d| !d.pillaged);
         let is_kind =
             |actual, kind| actual == kind || state.rules().district(actual).replaces == Some(kind);
-        Some(operating(self.city?).any(|d| {
-            is_kind(d.kind, kind) && state.adjacent_terrain(d.plot, c6_rules::Terrain::Coast)
-        }))
+        Some(
+            completed_districts(state, self.city?)
+                .filter(|d| !d.pillaged)
+                .any(|d| {
+                    is_kind(d.kind, kind)
+                        && state.adjacent_terrain(d.plot, c6_rules::Terrain::Coast)
+                }),
+        )
     }
     pub(super) fn founder_worship_building(&self) -> Option<bool> {
         let state = self.state;
-
         Some({
             let c = self.city?;
             c.majority_religion()
@@ -368,7 +396,6 @@ impl Evaluation<'_> {
     }
     pub(super) fn foreign_continent_city(&self) -> Option<bool> {
         let state = self.state;
-
         Some({
             let c = self.city?;
             state.players().get(c.owner).is_some_and(|p| {
@@ -380,9 +407,9 @@ impl Evaluation<'_> {
     }
     pub(super) fn specialty_districts(&self, n: u8) -> Option<bool> {
         let state = self.state;
-        let operating = |c| completed_districts(state, c).filter(|d| !d.pillaged);
         Some({
-            operating(self.city?)
+            completed_districts(state, self.city?)
+                .filter(|d| !d.pillaged)
                 .filter(|d| state.rules().district(d.kind).specialty)
                 .take(n as usize)
                 .count()
@@ -403,7 +430,6 @@ impl Evaluation<'_> {
     }
     pub(super) fn no_specialty_district(&self) -> Option<bool> {
         let state = self.state;
-
         Some(
             !completed_districts(state, self.city?)
                 .any(|d| state.rules().district(d.kind).specialty),
@@ -411,27 +437,26 @@ impl Evaluation<'_> {
     }
     pub(super) fn river_holy_site(&self) -> Option<bool> {
         let state = self.state;
-        let operating = |c| completed_districts(state, c).filter(|d| !d.pillaged);
-        Some(operating(self.city?).any(|d| {
-            state.rules().district(d.kind).role == c6_rules::DistrictRole::HolySite
-                && state.board().has_any_river(d.plot)
-        }))
+        Some(
+            completed_districts(state, self.city?)
+                .filter(|d| !d.pillaged)
+                .any(|d| {
+                    state.rules().district(d.kind).role == c6_rules::DistrictRole::HolySite
+                        && state.board().has_any_river(d.plot)
+                }),
+        )
     }
     pub(crate) fn has_district(&self, kind: c6_core::DistrictKind) -> bool {
-        (|| {
-            let state = self.state;
-
-            let operating = |c| completed_districts(state, c).filter(|d| !d.pillaged);
-            let is_kind = |actual, kind| {
-                actual == kind || state.rules().district(actual).replaces == Some(kind)
-            };
-            Some(operating(self.city?).any(|d| is_kind(d.kind, kind)))
-        })()
-        .unwrap_or(false)
+        self.city.is_some_and(|city| {
+            completed_districts(self.state, city).any(|d| {
+                !d.pillaged
+                    && (d.kind == kind
+                        || self.state.rules().district(d.kind).replaces == Some(kind))
+            })
+        })
     }
     pub(super) fn has_world_wonder(&self) -> Option<bool> {
         let state = self.state;
-
         Some({
             let id = self.city?.id;
             state
@@ -452,28 +477,6 @@ impl Evaluation<'_> {
         let rules = state.rules();
         let b = state.board();
         let plot = self.plot;
-        let neighbors = |plot| {
-            b.geometry()
-                .neighbors_raw(plot)
-                .into_iter()
-                .filter_map(PlotId::into_option)
-        };
-        let active_district = |p| {
-            b.district(p)
-                .and_then(|id| state.districts().get(id))
-                .filter(|d| d.completed && !d.pillaged)
-        };
-        let adjacent_district = |p, kind| {
-            b.retained_adjacency
-                .iter()
-                .find(|&&(q, k, _)| q == p && k == kind)
-                .map(|x| x.2)
-                .unwrap_or_else(|| {
-                    neighbors(p)
-                        .filter_map(active_district)
-                        .any(|d| d.kind == kind || rules.district(d.kind).replaces == Some(kind))
-                })
-        };
         Some({
             let p = plot?;
             let res = rules.resource(b.resource(p)?);
@@ -482,8 +485,8 @@ impl Evaluation<'_> {
                 && state.sees_resource(self.player?, res)
                 && !b.is_improvement_pillaged(p)
                 && b.improvement(p) == Some(res.improvement_on(b.terrain(p)))
-                && (adjacent_district(p, theater)
-                    || neighbors(p).any(|n| {
+                && (self.adjacent_district(theater)?
+                    || self.neighbors(p).any(|n| {
                         b.improvement(n) == Some(c6_core::ImprovementKind::Chateau)
                             && !b.is_improvement_pillaged(n)
                     }))
@@ -607,91 +610,50 @@ impl Evaluation<'_> {
             crate::visibility::live_resource_report(self.state, self.player?, self.plot?).is_some(),
         )
     }
-    pub(super) fn nearby_friendly_unit(&self, k: c6_core::UnitKind) -> Option<bool> {
+    fn friendly_near(
+        &self,
+        center: PlotId,
+        skip_center: bool,
+        applies: impl Fn(&crate::state::Unit) -> bool,
+    ) -> bool {
         let state = self.state;
         let owner = self.owner();
-        Some({
-            // The Hoplite checks adjacency before attaching its strength bonus.
-            let center = self.combat.as_ref()?.defender_plot;
-            state
-                .board()
-                .geometry()
-                .neighborhood(center, 1)
-                .flat_map(|p| state.units_at(p))
-                .filter_map(|id| state.units().get(id))
-                .any(|u| {
-                    let applies = u.kind == k;
-                    applies
-                        && self.observer.is_none_or(|p| {
-                            p.id == u.owner || crate::visibility::sees_unit(state, p, u)
-                        })
-                        && (u.owner == owner
-                            || state.same_team(owner, u.owner)
-                            || state.living_allies(owner).any(|(ally, _)| ally == u.owner)
-                            || state.suzerain(u.owner) == Some(owner))
-                })
-        })
+        state
+            .board()
+            .geometry()
+            .neighborhood(center, 1)
+            .skip(usize::from(skip_center))
+            .flat_map(|p| state.units_at(p))
+            .filter_map(|id| state.units().get(id))
+            .any(|u| {
+                applies(u)
+                    && self.observer.is_none_or(|p| {
+                        p.id == u.owner || crate::visibility::sees_unit(state, p, u)
+                    })
+                    && (u.owner == owner
+                        || state.same_team(owner, u.owner)
+                        || state.living_allies(owner).any(|(ally, _)| ally == u.owner)
+                        || state.suzerain(u.owner) == Some(owner))
+            })
+    }
+    pub(super) fn nearby_friendly_unit(&self, k: c6_core::UnitKind) -> Option<bool> {
+        Some(self.friendly_near(self.combat.as_ref()?.defender_plot, false, |u| u.kind == k))
     }
     pub(super) fn adjacent_friendly_hoplite(&self) -> Option<bool> {
-        let state = self.state;
-        let owner = self.owner();
-
-        Some({
-            // The Hoplite checks adjacency before attaching its strength bonus.
-            let center = self.plot?;
-            state
-                .board()
-                .geometry()
-                .neighborhood(center, 1)
-                .skip(1)
-                .flat_map(|p| state.units_at(p))
-                .filter_map(|id| state.units().get(id))
-                .any(|u| {
-                    let applies = {
-                        u.kind == c6_core::UnitKind::GreekHoplite
-                            && self.unit.is_none_or(|subject| subject.id != u.id)
-                    };
-                    applies
-                        && self.observer.is_none_or(|p| {
-                            p.id == u.owner || crate::visibility::sees_unit(state, p, u)
-                        })
-                        && (u.owner == owner
-                            || state.same_team(owner, u.owner)
-                            || state.living_allies(owner).any(|(ally, _)| ally == u.owner)
-                            || state.suzerain(u.owner) == Some(owner))
-                })
-        })
+        Some(self.friendly_near(self.plot?, true, |u| {
+            u.kind == c6_core::UnitKind::GreekHoplite
+                && self.unit.is_none_or(|subject| subject.id != u.id)
+        }))
     }
     pub(super) fn near_friendly_religious_unit(&self) -> Option<bool> {
-        let state = self.state;
-        let owner = self.owner();
-
-        Some({
-            // The Hoplite checks adjacency before attaching its strength bonus.
-            let center = self.plot?;
-            state
-                .board()
-                .geometry()
-                .neighborhood(center, 1)
-                .flat_map(|p| state.units_at(p))
-                .filter_map(|id| state.units().get(id))
-                .any(|u| {
-                    let applies = state
-                        .rules()
-                        .unit(u.kind)
-                        .flags
-                        .ability_tags
-                        .matches(c6_rules::AbilityTags::RELIGIOUS_ALL);
-                    applies
-                        && self.observer.is_none_or(|p| {
-                            p.id == u.owner || crate::visibility::sees_unit(state, p, u)
-                        })
-                        && (u.owner == owner
-                            || state.same_team(owner, u.owner)
-                            || state.living_allies(owner).any(|(ally, _)| ally == u.owner)
-                            || state.suzerain(u.owner) == Some(owner))
-                })
-        })
+        Some(self.friendly_near(self.plot?, false, |u| {
+            self.state
+                .rules()
+                .unit(u.kind)
+                .flags
+                .ability_tags
+                .matches(c6_rules::AbilityTags::RELIGIOUS_ALL)
+        }))
     }
     pub(super) fn combat_near_friendly_territory(&self, radius: u16) -> Option<bool> {
         let state = self.state;
@@ -717,7 +679,6 @@ impl Evaluation<'_> {
     pub(super) fn near_park(&self, owned: bool) -> Option<bool> {
         let state = self.state;
         let owner = self.owner();
-
         Some({
             let center = self.plot?;
             state.parks().iter().any(|park| {
@@ -736,38 +697,20 @@ impl Evaluation<'_> {
     pub(super) fn adjacent_feature(&self, f: c6_rules::Feature) -> Option<bool> {
         let b = self.state.board();
         let plot = self.plot;
-        let neighbors = |plot| {
-            b.geometry()
-                .neighbors_raw(plot)
-                .into_iter()
-                .filter_map(PlotId::into_option)
-        };
-        Some(neighbors(plot?).any(|p| b.feature(p) == f))
+        Some(self.neighbors(plot?).any(|p| b.feature(p) == f))
     }
     pub(super) fn adjacent_natural_wonder(&self) -> Option<bool> {
         let b = self.state.board();
         let plot = self.plot;
-        let neighbors = |plot| {
-            b.geometry()
-                .neighbors_raw(plot)
-                .into_iter()
-                .filter_map(PlotId::into_option)
-        };
-        Some(neighbors(plot?).any(|p| b.natural_wonder(p).is_some()))
+        Some(self.neighbors(plot?).any(|p| b.natural_wonder(p).is_some()))
     }
     pub(super) fn adjacent_owned_wonder(&self) -> Option<bool> {
         let state = self.state;
         let b = state.board();
         let plot = self.plot;
-        let neighbors = |plot| {
-            b.geometry()
-                .neighbors_raw(plot)
-                .into_iter()
-                .filter_map(PlotId::into_option)
-        };
         Some({
             let plot = plot?;
-            neighbors(plot)
+            self.neighbors(plot)
                 .any(|p| b.owner(plot) == b.owner(p) && state.completed_wonder_at(p).is_some())
         })
     }
@@ -778,12 +721,6 @@ impl Evaluation<'_> {
         let state = self.state;
         let b = state.board();
         let plot = self.plot;
-        let neighbors = |plot| {
-            b.geometry()
-                .neighbors_raw(plot)
-                .into_iter()
-                .filter_map(PlotId::into_option)
-        };
         let active_district = |p| {
             b.district(p)
                 .and_then(|id| state.districts().get(id))
@@ -795,7 +732,7 @@ impl Evaluation<'_> {
                 .find(|&&(q, k, _)| q == p && k == kind)
                 .map(|x| x.2)
                 .unwrap_or_else(|| {
-                    neighbors(p).filter_map(active_district).any(|d| {
+                    self.neighbors(p).filter_map(active_district).any(|d| {
                         d.kind == kind || state.rules().district(d.kind).replaces == Some(kind)
                     })
                 })
@@ -881,14 +818,6 @@ impl Evaluation<'_> {
         let state = self.state;
         let rules = state.rules();
         let plot = self.plot;
-        let neighbors = |plot| {
-            state
-                .board()
-                .geometry()
-                .neighbors_raw(plot)
-                .into_iter()
-                .filter_map(PlotId::into_option)
-        };
         Some({
             let p = plot?;
             state
@@ -896,7 +825,7 @@ impl Evaluation<'_> {
                 .filter_map(|id| state.units().get(id))
                 .filter(|u| rules.unit(u.kind).on_primary_layer())
                 .any(|occupant| {
-                    neighbors(p)
+                    self.neighbors(p)
                         .flat_map(|n| state.units_at(n))
                         .filter_map(|id| state.units().get(id))
                         .filter(|u| {
@@ -1057,7 +986,6 @@ impl Evaluation<'_> {
         last: c6_rules::Era,
     ) -> bool {
         let state = self.state;
-
         self.target.is_some_and(|kind| {
             let d = state.rules().unit(kind);
             d.promotion_class == class
@@ -1098,18 +1026,12 @@ impl Evaluation<'_> {
     pub(super) fn combat_in_or_unit_adjacent_to_owned(&self) -> Option<bool> {
         let owner = self.owner();
         let plot = self.plot;
-        let neighbors = |plot| {
-            self.state
-                .board()
-                .geometry()
-                .neighbors_raw(plot)
-                .into_iter()
-                .filter_map(PlotId::into_option)
-        };
         Some({
             self.owner_at(self.combat.as_ref()?.defender_plot) == Some(owner)
                 || (self.owner_at(plot?) != Some(owner)
-                    && neighbors(plot?).any(|p| self.owner_at(p) == Some(owner)))
+                    && self
+                        .neighbors(plot?)
+                        .any(|p| self.owner_at(p) == Some(owner)))
         })
     }
     pub(super) fn combat_vs_stronger_unit(&self) -> Option<bool> {
@@ -1141,7 +1063,6 @@ impl Evaluation<'_> {
     }
     pub(super) fn attacker_on_defensive_improvement(&self) -> Option<bool> {
         let state = self.state;
-
         Some({
             let b = state.board();
             !b.is_improvement_pillaged(self.combat.as_ref()?.attacker_plot)
@@ -1161,70 +1082,42 @@ impl Evaluation<'_> {
     pub(super) fn defender_on_defensible_district(&self) -> Option<bool> {
         Some(self.combat_district(self.combat.as_ref()?.defender_plot, true))
     }
-    pub(super) fn international_route(&self) -> bool {
-        let owner = self.owner();
-        let plot = self.plot;
-        let partner = || {
-            plot.map_or(self.foreign_player.map(|p| p.id), |p| {
+    // A remembered quote supplies a partner without a live destination plot.
+    fn foreign_partner(&self) -> Option<PlayerId> {
+        self.plot
+            .map_or(self.foreign_player.map(|p| p.id), |p| {
                 self.state.board().owner(p)
             })
-        };
-        let foreign = || partner().filter(|&p| p != owner);
-        foreign().is_some()
+            .filter(|&p| p != self.owner())
+    }
+    pub(super) fn international_route(&self) -> bool {
+        self.foreign_partner().is_some()
     }
     pub(super) fn allied_route(&self) -> Option<bool> {
-        let state = self.state;
-        let owner = self.owner();
-        let plot = self.plot;
-        let partner = || {
-            plot.map_or(self.foreign_player.map(|p| p.id), |p| {
-                state.board().owner(p)
-            })
-        };
-        let foreign = || partner().filter(|&p| p != owner);
-        Some(state.diplomacy().get(owner, foreign()?).alliance)
+        Some(
+            self.state
+                .diplomacy()
+                .get(self.owner(), self.foreign_partner()?)
+                .alliance,
+        )
     }
     pub(super) fn suzerain_route(&self) -> Option<bool> {
-        let state = self.state;
+        let partner = self.foreign_partner()?;
         let owner = self.owner();
-        let plot = self.plot;
-        let partner = || {
-            plot.map_or(self.foreign_player.map(|p| p.id), |p| {
-                state.board().owner(p)
-            })
-        };
-        let foreign = || partner().filter(|&p| p != owner);
-        Some({
-            let partner = foreign()?;
-            state.suzerain(partner) == Some(owner) || state.suzerain(owner) == Some(partner)
-        })
+        Some(
+            self.state.suzerain(partner) == Some(owner)
+                || self.state.suzerain(owner) == Some(partner),
+        )
     }
     pub(super) fn city_state_route(&self) -> Option<bool> {
-        let state = self.state;
-        let owner = self.owner();
-        let plot = self.plot;
-        let partner = || {
-            plot.map_or(self.foreign_player.map(|p| p.id), |p| {
-                state.board().owner(p)
-            })
-        };
-        let foreign = || partner().filter(|&p| p != owner);
-        Some(state.players().get(foreign()?)?.kind == PlayerKind::CityState)
+        Some(self.state.players().get(self.foreign_partner()?)?.kind == PlayerKind::CityState)
     }
     pub(super) fn dominant_over_plot_owner(&self) -> Option<bool> {
-        let owner = self.owner();
-        let plot = self.plot;
-        let partner = || {
-            plot.map_or(self.foreign_player.map(|p| p.id), |p| {
-                self.state.board().owner(p)
-            })
-        };
-        let foreign = || partner().filter(|&p| p != owner);
         Some(
             self.player?
                 .tourism
                 .dominant_over
-                .contains(foreign()?.index()),
+                .contains(self.foreign_partner()?.index()),
         )
     }
     pub(super) fn trading_post_in_target(&self) -> bool {
