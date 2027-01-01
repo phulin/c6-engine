@@ -89,7 +89,7 @@ fn frontier() -> Frontier {
 }
 
 #[test]
-fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
+fn a_departed_courier_throttles_the_next_clan_and_its_job_expires_at_activation() {
     let Frontier {
         state: s,
         payer,
@@ -134,8 +134,14 @@ fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
         w.transfer_unit(builder, trader);
         w.remove_unit(scout);
         let t = &sim.state().tribes()[one.index()];
-        assert!(t.report.is_none());
+        assert!(t.scout.is_none());
+        assert_eq!(t.report.unwrap().city, city);
         assert_eq!(t.report_sequence, 1);
+        let args = (t.needed, t.scout_turns, t.military_count, t.military_turns);
+        sim.world_mut()
+            .set_tribe_recruitment_state(one, args.0, args.1, args.2, args.3, 0);
+        let t = &sim.state().tribes()[one.index()];
+        assert!(t.report.is_none());
         assert_eq!(t.incite_targets, [(trader, 1), (payer, 1)]);
         assert_eq!(
             sim.state().tribes()[two.index()].incite_targets,
