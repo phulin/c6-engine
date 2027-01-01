@@ -1,4 +1,5 @@
 use super::*;
+use c6_sim::{ResearchMode, ResearchSelection};
 use c6_core::TechKind;
 use c6_rules::Leader;
 use c6_sim::MovementOrder;
@@ -32,7 +33,6 @@ fn each_grant_uses_the_tree_at_its_callback_before_camps() {
     ] {
         assert!(p.has_tech(tech));
     }
-    assert!(p.research_reports.is_empty());
     assert_eq!(p.current_tech, Some(TechKind::AnimalHusbandry));
     assert_eq!(s.state().rng().gameplay.call_count(), 925);
     assert_eq!(s.state().camps().len(), 1);

@@ -50,7 +50,6 @@ fn globalization_and_robotics_vote_before_synthetic_technocracy() {
     let robotics = r.techs.iter().find(|t| t.key == "robotics").unwrap().kind;
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.clear_research_reports(me);
     w.grant_civic(me, civic("social_media"));
     w.grant_civic(me, CivicKind::CodeOfLaws);
     w.set_civic_queue(me, &[CivicKind::ForeignTrade, global, synthetic]);

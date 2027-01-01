@@ -12,7 +12,6 @@ pub(super) use effects::Analyses;
 mod preferences;
 mod queue;
 
-pub(super) use queue::barbarian;
 mod previews;
 mod scores;
 pub(super) use preferences::Preferences;

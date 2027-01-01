@@ -534,7 +534,6 @@ fn free_city_research_orders_survive_the_last_transfer_and_restore() {
         let s = sim.state();
         let p = s.players().get(B).unwrap();
         assert!(p.cities.is_empty() && p.units.is_empty());
-        assert!(p.research_reports.is_empty());
         if let Some(city) = home {
             // Both completions choose successors at the grant. With no
             // units or cities left, this seat needs no controller action.
@@ -586,7 +585,6 @@ fn free_city_research_orders_survive_the_last_transfer_and_restore() {
         sim.execute_decision(B, end).unwrap();
         assert_eq!(sim.state().active_player(), C);
         let p = sim.state().players().get(B).unwrap();
-        assert!(p.research_reports.is_empty());
         assert!(p.tech_queue().eq([queues.0]) && p.civic_queue().eq([queues.1]));
         assert!(sim.state().pending_capture().is_none());
     }

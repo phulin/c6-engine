@@ -77,9 +77,6 @@ impl Dispatch<'_> {
                 if let Some(edit) = edit {
                     w.set_tech_queue(actor, &edit);
                 }
-                if w.players().get(actor).unwrap().kind == crate::state::PlayerKind::Barbarian {
-                    w.clear_research_reports(actor);
-                }
             }
             Ok(())
         };

@@ -122,7 +122,6 @@ impl Simulator {
                     p.kind == PlayerKind::FreeCities
                         && p.cities.is_empty()
                         && p.units.is_empty()
-                        && p.research_reports.is_empty()
                         && p.current_tech.is_some()
                         && p.current_civic.is_some()
                 })

@@ -292,7 +292,6 @@ pub struct Player {
     /// Discoveries that trigger Upgrade Units, excluding initial grants.
     pub research_gains: u64,
     pub research_ballot: Option<Box<crate::state::research::Ballot>>,
-    pub research_reports: Vec<crate::state::research::Report>,
     pub repeated_techs: u32,
     pub repeated_civics: u32,
     pub current_tech: Option<TechKind>,
@@ -546,7 +545,6 @@ impl super::GameState {
             nalanda_reward: NalandaReward::default(),
             research_gains: 0,
             research_ballot: None,
-            research_reports: Vec::new(),
             repeated_techs: 0,
             repeated_civics: 0,
             current_tech: None,

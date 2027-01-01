@@ -22,22 +22,9 @@ impl Player {
         self.facts.techs.insert(tech.index());
     }
 
-    fn capture_research(&mut self, item: ResearchCompletion) {
+    fn record_discovery(&mut self) {
         if self.alive && self.kind == crate::state::PlayerKind::CityState {
             self.research_gains += 1;
-        }
-        if self.alive
-            && self.kind == crate::state::PlayerKind::Barbarian
-            && matches!(item, ResearchCompletion::Technology { .. })
-        {
-            let known = match item {
-                ResearchCompletion::Technology { .. } => self.facts.techs,
-                ResearchCompletion::Civic { .. } => self.facts.civics,
-            };
-            self.research_reports.push(crate::state::research::Report {
-                completion: item,
-                known,
-            });
         }
     }
 
@@ -50,10 +37,7 @@ impl Player {
     /// OnTechAdded sees the ownership mask before any nested grants.
     pub fn add_researched_tech(&mut self, kind: TechKind) {
         self.facts.techs.insert(kind.index());
-        self.capture_research(ResearchCompletion::Technology {
-            player: self.id,
-            tech: kind,
-        });
+        self.record_discovery();
     }
 
     /// SetResearchProgress returns from SetTech before reporting and
@@ -75,10 +59,7 @@ impl Player {
     /// OnCivicCompleted captures the minor's vote before any nested boosts.
     pub fn add_researched_civic(&mut self, kind: CivicKind, titles: u8) {
         self.facts.civics.insert(kind.index());
-        self.capture_research(ResearchCompletion::Civic {
-            player: self.id,
-            civic: kind,
-        });
+        self.record_discovery();
         if titles > 0 {
             self.set_governor_titles(self.governor_titles.saturating_add(titles));
         }

@@ -1068,11 +1068,6 @@ impl WorldMut<'_> {
         });
     }
 
-    pub fn clear_research_reports(&mut self, id: PlayerId) {
-        self.update_player_if_present(id, |p| {
-            p.research_reports.clear();
-        });
-    }
     pub fn add_free_luxury(&mut self, id: PlayerId, resource: ResourceKind, count: u8) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.free_luxuries.push((resource, count));
@@ -1162,7 +1157,6 @@ impl WorldMut<'_> {
     pub fn clear_turn_reports(&mut self, id: PlayerId) {
         self.update_player_if_present(id, |p| {
             p.training_reports.clear();
-            p.research_reports.clear();
         });
     }
     pub fn apply_unit_unlocks(&mut self, id: PlayerId, unlocks: &[c6_rules::Unlock]) {

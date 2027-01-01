@@ -1,6 +1,5 @@
 //! Mutations that coordinate multiple player fields or affect other stores.
 use super::{Player, PlayerId, WorldMut};
-use crate::state::reports::ResearchCompletion;
 use c6_core::{BitMask128, CityId, CivicKind, GovernmentKind, PolicyKind, ResourceKind, TechKind};
 use c6_core::{EntityId, Precise};
 mod moments;
@@ -93,9 +92,6 @@ impl WorldMut<'_> {
         let player = self.state.players.get_mut(id).unwrap();
         if player.alive != alive {
             player.alive = alive;
-            if !alive {
-                player.research_reports.clear();
-            }
             self.state.derived.relations(id, id);
             self.roster_influence(id);
             self.runtime.changes.roster_changed = true;

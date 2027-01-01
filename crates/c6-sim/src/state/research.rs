@@ -29,15 +29,6 @@ impl Node {
     }
 }
 
-/// State of the affected tree at OnTechAdded / OnCivicCompleted. A later
-/// boost in the same command may complete another node before the NPC acts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Report {
-    pub completion: crate::state::reports::ResearchCompletion,
-    #[serde(with = "words")]
-    pub known: BitMask128,
-}
-
 impl GameState {
     pub fn research(&self) -> Option<&Research> {
         self.research.as_ref()

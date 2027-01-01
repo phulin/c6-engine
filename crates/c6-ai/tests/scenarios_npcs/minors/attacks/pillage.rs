@@ -486,42 +486,18 @@ fn barbarian_campus_discovery_requeues_before_the_next_raid_without_refreshing_u
         })
     });
     let pillage = |unit| Command::Combat(CombatOrder::Pillage { unit });
-    sim.execute(C, pillage(units[0])).unwrap();
+    let before = sim.state().rng().gameplay.call_count();
+    let mut restored = Simulator::from_snapshot(sim.snapshot());
+    for run in [&mut sim, &mut restored] {
+        run.execute(C, pillage(units[0])).unwrap();
+    }
+    assert_eq!(sim.state(), restored.state());
     let p = sim.state().players().get(C).unwrap();
     assert!(p.has_tech(TechKind::Pottery));
     assert_eq!(p.science_overflow, 400);
-    assert!(p.current_tech.is_none());
-    assert_eq!(p.research_reports.len(), 1);
-    let snapshot = bincode::serialize(sim.state()).unwrap();
-    let mut restored = Simulator::from_snapshot(bincode::deserialize(&snapshot).unwrap());
+    // OnTechAdded draws the successor immediately, before the next order.
     let view = PlayerView::from_simulator(&sim, C).unwrap();
     let legal = view.iter_available_techs().collect::<Vec<_>>();
-    let mut driver = NpcDriver::new();
-    let decision = driver.decide_from_view(&view);
-    assert_eq!(decision.draw_count(), 1);
-    sim.validate_decision(C, &decision).unwrap();
-    assert_eq!(snapshot, bincode::serialize(sim.state()).unwrap());
-    assert!(
-        restored
-            .execute(
-                C,
-                Command::Progression(ProgressionOrder::ChooseTech {
-                    tech: TechKind::Pottery
-                })
-            )
-            .is_err()
-    );
-    let replay =
-        NpcDriver::new().decide_from_view(&PlayerView::from_simulator(&restored, C).unwrap());
-    assert_eq!(decision, replay);
-    assert_eq!(decision.command(), replay.command());
-    let before = sim.state().rng().gameplay.call_count();
-    sim.execute_decision(C, decision).unwrap();
-    restored.execute_decision(C, replay).unwrap();
-    assert_eq!(
-        bincode::serialize(sim.state()).unwrap(),
-        bincode::serialize(restored.state()).unwrap()
-    );
     assert_eq!(sim.state().rng().gameplay.call_count(), before + 1);
     assert!(
         sim.state()
@@ -532,12 +508,10 @@ fn barbarian_campus_discovery_requeues_before_the_next_raid_without_refreshing_u
             .is_zero()
     );
     let p = sim.state().players().get(C).unwrap();
-    assert!(p.research_reports.is_empty());
     let next = p.current_tech.unwrap();
     assert!(legal.contains(&next));
     sim.execute(C, pillage(units[1])).unwrap();
     let p = sim.state().players().get(C).unwrap();
     assert_eq!(p.tech_progress[next.index()], 3100);
     assert_eq!(p.science_overflow, 400);
-    assert!(p.research_reports.is_empty());
 }

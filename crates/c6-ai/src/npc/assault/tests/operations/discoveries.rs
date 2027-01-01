@@ -94,7 +94,6 @@ fn copied(
                 s.effective_envoys(QIN, minor)
             );
             let m = w.state().players().get(minor).unwrap();
-            assert!(m.research_reports.is_empty());
             assert_eq!(
                 m.tech_progress_precise(TechKind::Archery.index()),
                 i64::from(war.rules().tech(TechKind::Archery).cost - 1) * 100 * CENT
@@ -188,14 +187,6 @@ fn copied_progress_finishes_at_activation_then_requeues_and_refits_before_recrui
             assert!(log.len() < 100);
         }
         assert_eq!(upgrades, slingers, "{log:?}");
-        assert!(
-            sim.state()
-                .players()
-                .get(actor)
-                .unwrap()
-                .research_reports
-                .is_empty()
-        );
     }
 }
 
@@ -216,7 +207,6 @@ fn boosted_off_queue_civic_precedes_tech_even_with_both_fronts_intact() {
         assert_eq!(p.civic_queue().count(), 2);
         assert_eq!(p.current_civic, Some(CivicKind::ForeignTrade));
         assert_eq!(p.tech_queue().count(), 1);
-        assert!(p.research_reports.is_empty());
         npc.state
             .seat_mut(actor)
             .observe_refits(&PlayerView::from_simulator(&sim, actor).unwrap());

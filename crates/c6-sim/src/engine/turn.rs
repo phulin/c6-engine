@@ -172,7 +172,7 @@ impl Simulator {
         if w.state()
             .players()
             .get(actor)
-            .is_some_and(|p| !p.training_reports.is_empty() || !p.research_reports.is_empty())
+            .is_some_and(|p| !p.training_reports.is_empty())
         {
             w.clear_turn_reports(actor);
         }

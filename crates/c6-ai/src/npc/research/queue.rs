@@ -2,37 +2,6 @@
 //! carry their original first prerequisite through the completion. A fresh
 //! tree would replace it with a newly unlocked node and change the vote.
 use super::*;
-use c6_sim::{ResearchMode, ResearchSelection};
-/// Research::InitializeLists omits off-turn analysis for barbarians.
-/// QueueNextTech falls back independently for every OnTechAdded. All
-/// choices are exclusive, so only the surviving front reaches CreateCamps.
-pub(in crate::npc) fn barbarian(
-    v: &PlayerView<'_>,
-    rng: &mut c6_sim::DecisionDraws,
-) -> ProgressionOrder {
-    let mut selected = None;
-    let mut choices = Vec::new();
-    for report in &v.player().research_reports {
-        choices.clear();
-        choices.extend(v.rules().techs.iter().filter(|d| {
-            v.technology_node(d.kind)
-                .is_some_and(|n| n.available(report.known, false))
-        }));
-        choices.sort_unstable_by_key(|d| d.collection_index);
-        if !choices.is_empty() {
-            selected = Some(choices[rng.draw_index(choices.len())].kind);
-        }
-    }
-    ProgressionOrder::QueueTech {
-        selection: ResearchSelection::Path(
-            selected
-                .filter(|&t| !v.player().has_tech(t))
-                .into_iter()
-                .collect(),
-        ),
-        mode: ResearchMode::Exclusive,
-    }
-}
 
 impl MinorSeat {
     pub(in crate::npc) fn retry_research(

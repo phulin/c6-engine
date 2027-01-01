@@ -2,18 +2,6 @@
 use c6_core::{CityId, DistrictId, PlayerId, PlotId};
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ResearchCompletion {
-    Technology {
-        player: PlayerId,
-        tech: c6_core::TechKind,
-    },
-    Civic {
-        player: PlayerId,
-        civic: c6_core::CivicKind,
-    },
-}
-
 /// Improvements are stored in separate board layers but form one
 /// improvement-type check for a scouting unit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
