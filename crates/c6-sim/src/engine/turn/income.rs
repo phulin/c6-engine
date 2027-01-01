@@ -72,7 +72,6 @@ fn empire(w: &mut crate::WorldMut<'_>, actor: PlayerId) -> [i32; 64] {
     roster.clear();
     w.runtime_mut().scratch.opening = roster;
     progression::religion::settle_pressure(w, actor);
-    progression::religion::update_forecasts(w);
     progression::religion::check_pantheon_notification(w, actor);
     progression::great_people::settle_great_people(w, actor);
     diplomacy::influence_income(w, actor);

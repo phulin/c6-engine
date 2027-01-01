@@ -300,17 +300,15 @@ impl Majority {
 }
 
 /// Finish RecomputeFollowers after the city-change subscribers. Even
-/// NO_RELIGION has an initiation bit and sends both cache updates.
+/// NO_RELIGION has an initiation bit.
 pub(crate) fn report_followers(w: &mut WorldMut<'_>, city: CityId, majority: Option<ReligionId>) {
     let Some(c) = w.state().cities().get(city) else {
         return;
     };
-    let plot = c.plot;
     let row = majority.unwrap_or(ReligionId::NONE);
     if !c.initiated(row) {
         w.set_city_initiated(city, row);
     }
-    super::forecast::invalidate_nearby(w, plot);
 }
 
 pub fn building_cost(

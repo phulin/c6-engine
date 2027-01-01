@@ -35,7 +35,7 @@ pub use orders::{
 pub mod quests;
 mod religion;
 pub mod research;
-pub use religion::{CityFaith, InheritedReligion, NextReligion, ReligionProgress};
+pub use religion::{CityFaith, InheritedReligion, ReligionProgress};
 mod sparse;
 mod tribes;
 pub use tribes::{

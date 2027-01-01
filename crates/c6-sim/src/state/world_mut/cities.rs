@@ -534,10 +534,6 @@ impl WorldMut<'_> {
         self.update_city(id, |city| city.next_culture_plot = value);
     }
 
-    pub fn set_city_next_religion(&mut self, id: CityId, value: crate::state::NextReligion) {
-        self.update_city(id, |city| city.next_religion = value);
-    }
-
     pub fn set_city_orbital_speed(&mut self, id: CityId, value: u16) {
         self.update_city(id, |city| city.orbital_speed = value);
     }

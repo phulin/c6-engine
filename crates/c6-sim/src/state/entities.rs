@@ -900,7 +900,6 @@ pub struct City {
     pub faiths: Vec<crate::state::CityFaith>,
     /// Updated with pressure and population before conversion effects run.
     pub majority: Option<ReligionId>,
-    pub next_religion: crate::state::NextReligion,
     pub inherited_religion: crate::state::InheritedReligion,
 }
 
@@ -997,7 +996,6 @@ impl City {
             foreign_routes_passing_through: 0,
             faiths: Vec::new(),
             majority: None,
-            next_religion: Default::default(),
             inherited_religion: Default::default(),
         }
     }

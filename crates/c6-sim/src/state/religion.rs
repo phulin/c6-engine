@@ -53,19 +53,6 @@ impl crate::state::Religion {
     }
 }
 
-/// Saved city panel estimate. A pending update clears the displayed religion
-/// and is resolved at the next player's religion pass.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum NextReligion {
-    Pending,
-    #[default]
-    None,
-    Conversion {
-        religion: ReligionId,
-        turns: i32,
-    },
-}
-
 const PER_CITIZEN: i32 = 50 * 256;
 const FOUNDING: i32 = 200 * 256;
 

@@ -26,8 +26,6 @@ pub fn religious_healing(
         Some((id, amount.min(crate::state::Unit::MAX_HP - target.hp)))
     })
 }
-mod forecast;
-pub(crate) use forecast::update_forecasts;
 mod pressure;
 pub use pressure::{city_pressure_q8, settle_pressure};
 
