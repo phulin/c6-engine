@@ -926,7 +926,10 @@ impl Run {
                 .into());
             }
             return match name {
-                "selected" if self.sim.state().phase() == Phase::Starting || a["step"] == 0 => {
+                "selected"
+                    if matches!(self.sim.state().phase(), Phase::Starting | Phase::Finished)
+                        || a["step"] == 0 =>
+                {
                     Ok(())
                 }
                 "activate" if a["step"] == 0 => Ok(()),

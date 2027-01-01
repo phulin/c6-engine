@@ -25,7 +25,7 @@ impl Dispatch<'_> {
         if s.phase() == Phase::Finished {
             if matches!(command, Command::OneMoreTurn) && s.can_extend_game(actor) {
                 if let Some(sim) = self.commit() {
-                    sim.world_mut().set_phase(Phase::Decisions);
+                    sim.world_mut().resume_after_victory();
 
                     if sim.state.congress().agenda.is_empty() {
                         sim.finish_command(false);

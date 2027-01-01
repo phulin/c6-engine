@@ -74,6 +74,8 @@ pub(in crate::state) struct VictoryOrder {
     /// remaining team. A revival only registers the restored team.
     pub(in crate::state) sole_survivor: Option<c6_core::TeamId>,
     pub(in crate::state) returned: Vec<c6_core::TeamId>,
+    // An AI controller finishes its turn before the game pauses at handoff.
+    pub(in crate::state) pause_at_handoff: bool,
     pub(in crate::state) first: Option<crate::state::Victory>,
 }
 

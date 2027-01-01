@@ -7,7 +7,35 @@ impl WorldMut<'_> {
     pub fn set_victory(&mut self, victory: Victory) {
         self.state.victory_order.first = None;
         self.state.victory = Some(victory);
-        self.state.phase = Phase::Finished;
+        let actor = self.state.active_player();
+        if self.state.external_controller(actor)
+            && self
+                .state
+                .players()
+                .get(actor)
+                .is_some_and(|p| p.human_difficulty.is_none())
+        {
+            self.state.victory_order.pause_at_handoff = true;
+        } else {
+            self.state.phase = Phase::Finished;
+        }
+    }
+
+    pub(crate) fn select_next_player(&mut self, player: PlayerId) {
+        self.set_active_player(player);
+        self.state.phase = if self.state.victory_order.pause_at_handoff {
+            Phase::Finished
+        } else {
+            Phase::Starting
+        };
+    }
+
+    pub(crate) fn resume_after_victory(&mut self) {
+        self.state.phase = if std::mem::take(&mut self.state.victory_order.pause_at_handoff) {
+            Phase::Starting
+        } else {
+            Phase::Decisions
+        };
     }
 
     /// Remove the defeated seat before publishing the player destruction

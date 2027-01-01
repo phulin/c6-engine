@@ -42,7 +42,7 @@ impl Simulator {
                     && !self.state.revived_this_turn(id)
             });
         if let Some(next_player) = next {
-            self.select_player(next_player);
+            self.world_mut().select_next_player(next_player);
             return;
         }
         if !self.state.players().iter().any(|(_, p)| p.alive) {
@@ -85,14 +85,8 @@ impl Simulator {
         if self.state.phase() != Phase::Finished
             && let Some(first) = first
         {
-            self.select_player(first);
+            self.world_mut().select_next_player(first);
         }
-    }
-
-    fn select_player(&mut self, player: PlayerId) {
-        let mut w = self.world_mut();
-        w.set_active_player(player);
-        w.set_phase(Phase::Starting);
     }
 
     /// Run one selected player's opening. An eliminated player may yield
@@ -157,4 +151,34 @@ fn player_handoff_precedes_opening_and_can_be_saved() {
         resumed.state().rng().gameplay,
         normal.state().rng().gameplay
     );
+}
+
+#[test]
+fn external_ai_closes_a_won_turn_before_pausing_at_the_next_opening() {
+    use crate::{
+        Command, MatchConfig,
+        state::{Victory, VictoryKind},
+    };
+    let mut sim = Simulator::new_stock(MatchConfig::default()).unwrap();
+    let actor = sim.state().active_player();
+    let result = Victory {
+        winner: actor,
+        turn: sim.state().turn(),
+        kind: VictoryKind::Science,
+    };
+    let mut w = sim.world_mut();
+    w.set_human_difficulty(actor, None);
+    w.set_external_controller(actor, true);
+    w.set_victory(result);
+    assert_eq!(sim.state().victory(), Some(result));
+    sim.step(actor, Command::ForceEndTurn).unwrap();
+    let next = sim.state().active_player();
+    assert_ne!(next, actor);
+    assert_eq!(sim.state().phase(), Phase::Finished);
+    let mut sim = Simulator::from_snapshot(sim.state().clone());
+    sim.step(actor, Command::OneMoreTurn).unwrap();
+    assert_eq!(sim.state().phase(), Phase::Starting);
+    sim.activate_selected().unwrap();
+    assert_eq!(sim.state().active_player(), next);
+    assert_eq!(sim.state().victory(), Some(result));
 }
