@@ -79,11 +79,6 @@ pub(super) fn install(r: &mut Ruleset) {
         ),
         (
             TargetKind::Player,
-            Channel::ForeignPressurePercent,
-            ModifierOp::AddPercent(25),
-        ),
-        (
-            TargetKind::Player,
             Channel::SpyTimePercent,
             ModifierOp::AddPercent(-50),
         ),

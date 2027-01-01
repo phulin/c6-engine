@@ -205,7 +205,6 @@ channels! {
         (City, PerCoastalWonder(_))
     ],
     TourismPerFeature: Flat,
-    ForeignPressurePercent: Percent,
     ConquestPopulationPercent: Percent,
     StockpileCapacity: Flat,
     ResourceExtraction: Flat [

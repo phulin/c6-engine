@@ -1,5 +1,5 @@
 //! A table belongs to a player, city or individual unit. It never captures a
-//! particular fight, work, production order or trade partner.
+//! particular fight, production order or trade partner.
 use super::*;
 use crate::progression::great_people::military::CommandGroup;
 use c6_core::UnitId;
@@ -415,13 +415,36 @@ impl Table {
         self.experience_q8 += q8(new) - q8(old);
     }
 
+    // These city effects need individual rows for source attribution and Q8
+    // rounding, but none of their requirements depend on the current query.
+    fn fixed_sources(channel: Channel) -> bool {
+        matches!(
+            channel,
+            Channel::GreatPersonFlat | Channel::SpaceProductionPercent
+        )
+    }
+
     fn eligible(ctx: &Evaluation, m: &CompiledModifier) -> bool {
+        // Reject inactive empire grants before retaining plot and order tests.
+        if m.def.target == TargetKind::Plot
+            && let Predicate::All(parts) = &m.def.predicate
+        {
+            return parts.iter().all(|p| {
+                !matches!(
+                    p,
+                    Predicate::GoldenDedication(_) | Predicate::InWonderCity(_)
+                ) || ctx.matches(p)
+            });
+        }
         // Check city-wide prerequisites once, before retaining any
-        // per-district, per-work or per-order conditions. A retained
+        // per-district or per-order conditions. A retained
         // district bonus can override HasDistrict after a transfer.
         if m.def.target == TargetKind::City
             && let Some(city) = ctx.city
         {
+            if Self::fixed_sources(m.def.channel) {
+                return ctx.requirements(m);
+            }
             let major = ctx.player.unwrap().kind == PlayerKind::Major;
             match &m.def.predicate {
                 Predicate::All(parts)
@@ -429,7 +452,9 @@ impl Table {
                         Predicate::CityStatePlayer | Predicate::CityStateOfCategory(_) => {
                             ctx.player.unwrap().kind != PlayerKind::CityState
                         }
+                        Predicate::InWonderCity(_) => !ctx.matches(p),
                         Predicate::HasBuilding(_)
+                        | Predicate::GoldenDedication(_)
                         | Predicate::HasTech(_)
                         | Predicate::Retired(_)
                         | Predicate::EstablishedPromotion(_)
@@ -449,6 +474,11 @@ impl Table {
                     return false;
                 }
                 Predicate::MajorHandicap { .. } if !major => return false,
+                Predicate::InWonderCity(_) | Predicate::Retired(_) | Predicate::HasCivic(_)
+                    if m.def.channel == Channel::TourismFlat =>
+                {
+                    return ctx.requirements(m);
+                }
                 _ => {}
             }
         }
@@ -606,7 +636,10 @@ impl Table {
         ctx: &'s Evaluation<'a>,
         channel: Channel,
     ) -> impl Iterator<Item = &'static CompiledModifier> + use<'s, 'a> {
-        self.rows(channel).filter(move |m| ctx.requirements(m))
+        self.rows(channel).filter(move |m| {
+            (m.def.target == TargetKind::City && Self::fixed_sources(channel))
+                || ctx.requirements(m)
+        })
     }
 }
 

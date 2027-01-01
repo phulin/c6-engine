@@ -236,6 +236,7 @@ fn pressure_for_owner(
         hypothetical = nearby(state, city);
         &hypothetical
     };
+    let destination = state.board().owner(city.plot);
     for &(id, dist) in neighbors {
         let source = state.cities().get(id).unwrap();
         let other = source.owner;
@@ -255,7 +256,7 @@ fn pressure_for_owner(
         {
             continue;
         }
-        let mut ctx = Evaluation::for_player(state, other);
+        let ctx = Evaluation::for_player(state, other);
         let rejected = city
             .identity
             .rejected
@@ -297,10 +298,11 @@ fn pressure_for_owner(
         let mut raw = i64::from(strength) * i64::from(source.population);
         // The preview reassigns the target only for grouping sources.
         // Dominance still checks the actual owner of the destination plot.
-        if other != city.owner {
-            ctx.plot = Some(city.plot);
-            let bonus = ctx.sum_i32(TargetKind::Player, Channel::ForeignPressurePercent);
-            raw = raw * i64::from(100 + bonus) / 100;
+        if other != city.owner
+            && destination
+                .is_some_and(|id| id != other && p.tourism.dominant_over.contains(id.index()))
+        {
+            raw = raw * 125 / 100;
         }
         // A failed nuclear emergency can outweigh a Dark Age city's
         // pressure. XP2 discards nonpositive sources before distance.
