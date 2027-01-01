@@ -39,7 +39,7 @@ struct Run {
     controller: Arc<Recorded>,
     pending: Option<(u64, Subject)>,
     delayed_moves: BTreeSet<UnitId>,
-    upgraded_moves: BTreeSet<UnitId>,
+    departed_moves: BTreeSet<UnitId>,
 }
 
 impl Run {
@@ -182,7 +182,7 @@ impl Run {
         if actor == seat(63) {
             self.finish_raids(actor)?;
         }
-        self.upgraded_moves.clear();
+        self.departed_moves.clear();
         if !self.delayed_moves.is_empty() {
             return Err("uncleared move on a delayed unit".into());
         }
@@ -1151,7 +1151,7 @@ impl Run {
                     .get(&(actor, number(a, "unit")?))
                     .ok_or("unknown cancellation")?;
                 if name == "cancel_move"
-                    && (self.delayed_moves.remove(&unit) || self.upgraded_moves.remove(&unit))
+                    && (self.delayed_moves.remove(&unit) || self.departed_moves.remove(&unit))
                 {
                     return Ok(());
                 }
@@ -1475,13 +1475,17 @@ impl Run {
                         before,
                         a["unit_key"].as_str().ok_or("unit key")?,
                     )?;
-                    let replacing = self.delayed_moves.remove(&id);
+                    let inherited = self.departed_moves.remove(&id);
+                    let replacing = self.delayed_moves.remove(&id) || inherited;
                     if before["queue"] != usize::from(replacing)
                         || before["front"] != if replacing { 19 } else { -1 }
                     {
                         return Err("unexpected prior order on a delayed unit".into());
                     }
                     let mut expected = before.clone();
+                    if inherited {
+                        expected["activity"] = json!("6b25012e");
+                    }
                     if number(before, "moves")? == 0 {
                         self.delayed_moves.insert(id);
                         expected["queue"] = json!(1);
@@ -1502,17 +1506,22 @@ impl Run {
                 } else {
                     // The controller may clear the old roster slot before cleanup.
                     // The successor never inherits this move.
-                    if a["type_key"] == "UNITCOMMAND_UPGRADE"
-                        && before["front"] == 19
-                        && before["queue"] == 1
-                        && self.sim.state().units().get(id).is_some_and(|u| {
+                    let departing = match &order {
+                        Command::Unit(c6_sim::UnitOrder::MergeUnits { reinforcement, .. }) => {
+                            Some(*reinforcement)
+                        }
+                        _ if a["type_key"] == "UNITCOMMAND_UPGRADE" => Some(id),
+                        _ => None,
+                    };
+                    if let Some(unit) = departing
+                        && self.sim.state().units().get(unit).is_some_and(|u| {
                             matches!(
                                 u.orders.kind(),
                                 Some(c6_sim::state::UnitOperation::MoveTo { .. })
                             )
                         })
                     {
-                        self.upgraded_moves.insert(id);
+                        self.departed_moves.insert(unit);
                     }
                     self.issue(actor, order)?;
                     None
@@ -1674,7 +1683,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
         works: HashMap::new(),
         pending: None,
         delayed_moves: BTreeSet::new(),
-        upgraded_moves: BTreeSet::new(),
+        departed_moves: BTreeSet::new(),
         schedule: Default::default(),
         spies: HashMap::new(),
         controller: Recorded::new(rows),
