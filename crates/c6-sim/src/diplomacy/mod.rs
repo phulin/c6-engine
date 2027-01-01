@@ -184,7 +184,18 @@ pub fn influence_per_turn(state: &crate::state::GameState, actor: PlayerId) -> O
                 })
                 .count() as i32
         });
-    let points = gov.map_or(0, |g| g.influence as i32) + bonus + ally_bonus;
+    // STAVE_CHURCH_INFLUENCEPOINTS applies once per operating church
+    // for the Varangian persona, before the government multiplier.
+    let churches = if p.leader == Some(c6_rules::Leader::HaraldVarangian) {
+        p.cities
+            .iter()
+            .filter_map(|&id| state.cities().get(id))
+            .filter(|c| c.has_operating_building(c6_core::BuildingKind::StaveChurch))
+            .count() as i32
+    } else {
+        0
+    };
+    let points = gov.map_or(0, |g| g.influence as i32) + bonus + ally_bonus + churches;
     // Monarchy also multiplies policy, building and alliance influence.
     // Keep the half point in the same hundredths account as the threshold.
     let percent = ctx.sum_i32(

@@ -20,6 +20,25 @@ fn minor(w: &mut WorldMut<'_>, pid: PlayerId, kind: CityState) {
 }
 
 #[test]
+fn only_varangian_harald_earns_influence_per_operating_stave_church() {
+    scenario(&[Major, Major], |w| {
+        let first = found(w, A, 2);
+        let second = found(w, A, 7);
+        w.set_leader(A, Some(Leader::Harald));
+        let income = |w: &WorldMut<'_>| c6_sim::diplomacy::influence_per_turn(w.state(), A).unwrap();
+        let base = income(w);
+        for city in [first, second] {
+            w.add_city_building(city, BuildingKind::StaveChurch);
+        }
+        assert_eq!(income(w), base);
+        w.set_leader(A, Some(Leader::HaraldVarangian));
+        assert_eq!(income(w), base + 200);
+        w.pillage_building(second, BuildingKind::StaveChurch);
+        assert_eq!(income(w), base + 100);
+    });
+}
+
+#[test]
 fn tamar_stacks_with_first_real_envoy_for_shared_foreign_majority_only() {
     let rules = stock_rules();
     let (mut sim, second) = scenario(&[Major, Major, Minor, Major], |w| {
