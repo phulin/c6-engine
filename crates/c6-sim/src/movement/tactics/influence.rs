@@ -16,13 +16,16 @@ pub(super) struct ThreatMap {
     actor: PlayerId,
     mode: Influence,
     branch: u64,
+    topology: u64,
     entries: Vec<Threat>,
     sum: Vec<u32>,
+    marked: c6_core::BitSet,
 }
 struct Threat {
     unit: Unit,
     tick: u64,
     power: u16,
+    range: u32,
     sets_one: bool,
     tiles: Vec<PlotId>,
     guards: Vec<PlotId>,
@@ -95,11 +98,13 @@ impl SpatialQueries<'_> {
             .iter()
             .position(|m| m.actor == actor && m.mode == mode)
             .map(|i| maps.swap_remove(i))
-            .filter(|m| m.branch == derived.branch())
+            .filter(|m| m.branch == derived.branch() && m.topology == derived.map.topology())
             .unwrap_or_else(|| ThreatMap {
                 actor,
                 mode,
                 branch: derived.branch(),
+                topology: derived.map.topology(),
+                marked: c6_core::BitSet::new(g.plot_count()),
                 entries: Vec::new(),
                 sum: vec![0; g.plot_count()],
             });
@@ -196,6 +201,7 @@ impl SpatialQueries<'_> {
             if let Some(i) = old.iter().position(|e| e.unit.id == u.id) {
                 let e = old.swap_remove(i);
                 if e.unit == u
+                    && e.range == range
                     && (e.sets_one || e.power == power)
                     && derived.diplomacy <= e.tick
                     && derived.player_tick[u.owner.index()] <= e.tick
@@ -221,6 +227,10 @@ impl SpatialQueries<'_> {
             let mobile =
                 !stopped && d.domain != Domain::Air && self.threat_origins(&u, true, target);
             let sets_one = exposure || capture && range > 0;
+            // Firing disks overlap heavily. Collect their union once per
+            // unit, retaining the distinct coastal raid contribution below.
+            let marked = &mut map.marked;
+            marked.clear();
             let mut tiles = Vec::new();
             let mut movable_land = Vec::new();
             let mut raid_targets = Vec::new();
@@ -242,6 +252,9 @@ impl SpatialQueries<'_> {
                     crate::modifiers::has_ability(s, unit, c6_rules::RuleFlag::ConductCoastalRaid);
 
                 let mut add = |p: PlotId| {
+                    if !marked.insert(p.index()) {
+                        return;
+                    }
                     if exposure {
                         // A shot at a friendly city or intact Encampment hits
                         // its defenses, leaving a civilian inside sheltered
@@ -256,9 +269,7 @@ impl SpatialQueries<'_> {
                                 unit.owner == actor && r.unit(unit.kind).is_combat()
                             })
                         }) {
-                            if !ranged_guards.contains(&p) {
-                                ranged_guards.push(p);
-                            }
+                            ranged_guards.push(p);
                         } else {
                             tiles.push(p);
                         }
@@ -416,8 +427,9 @@ impl SpatialQueries<'_> {
             if !guarded.is_empty() {
                 tiles.retain(|p| !guarded.contains(p));
             }
-            tiles.sort_unstable();
-            tiles.dedup();
+            if capture && range > 0 {
+                tiles.retain(|p| marked.insert(p.index()));
+            }
             movable_land.sort_unstable();
             movable_land.dedup();
             // Movable tiles are excluded from the ranged set. Only the
@@ -432,25 +444,36 @@ impl SpatialQueries<'_> {
                 map.sum[p.index()] += u32::from(power);
             }
             guarded.extend(ranged_guards);
-            let mut footprint = vec![plot];
-            footprint.extend_from_slice(&tiles);
-            footprint.extend_from_slice(&guarded);
-            if mobile {
-                footprint.extend(self.scratch.paths.results.iter().map(|a| a.plot));
-            }
             // Include blocked approaches and the neighbouring controllers.
-            for i in 0..footprint.len() {
-                footprint.extend(
-                    g.neighbors_raw(footprint[i])
-                        .into_iter()
-                        .filter(|p| p.is_some()),
-                );
+            // Expand each distinct source once, even when it is both a
+            // legal stop and a projected target.
+            marked.clear();
+            let mut footprint = Vec::new();
+            let stops = if mobile {
+                self.scratch.paths.results.as_slice()
+            } else {
+                &[]
+            };
+            for p in std::iter::once(plot)
+                .chain(tiles.iter().copied())
+                .chain(guarded.iter().copied())
+                .chain(stops.iter().map(|a| a.plot))
+            {
+                if marked.insert(p.index()) {
+                    footprint.push(p);
+                }
             }
-            footprint.sort_unstable();
-            footprint.dedup();
+            for i in 0..footprint.len() {
+                for n in g.neighbors_raw(footprint[i]) {
+                    if n.is_some() && marked.insert(n.index()) {
+                        footprint.push(n);
+                    }
+                }
+            }
             map.entries.push(Threat {
                 unit: u,
                 tick: derived.tick,
+                range,
                 power,
                 sets_one,
                 tiles,

@@ -409,8 +409,14 @@ impl Simulator {
         if self.state.external_controller(actor)
             && matches!(player_kind, PlayerKind::Major | PlayerKind::CityState)
         {
-            let mut q = crate::movement::SpatialQueries::new(&self.state, actor);
-            self.state.initial_danger = Some(q.observed_influence().into_boxed_slice());
+            let mut q = crate::movement::SpatialQueries::with_scratch(
+                &self.state,
+                actor,
+                std::mem::take(&mut self.runtime.spatial),
+            );
+            let danger = q.take_observed_influence();
+            self.runtime.spatial = q.into_scratch(None);
+            self.state.initial_danger = Some(danger.into_boxed_slice());
         }
         self.resume_orders(actor);
 
