@@ -2759,3 +2759,27 @@ fn portal_cost_includes_the_directional_river_crossing() {
         );
     }
 }
+
+// Windows 52, 1616819 and 1619920. SubmergeTile refreshes the plot
+// domain while the tile is still land, before setting coast terrain.
+#[test]
+fn submerged_land_retains_its_domain_until_annexed() {
+    let mut state = tactical_board();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let owner = PlayerId::new(0);
+    let [home, start, coast] = [49, 51, 52].map(PlotId::new);
+    let settler = spawn_unit(&mut w, owner, UnitKind::Settler, home, None);
+    let city = crate::lifecycle::apply_found_city(&mut w, owner, settler, home, String::new());
+    w.grant_tech(owner, TechKind::Shipbuilding);
+    let unit = spawn_unit(&mut w, owner, UnitKind::AtCrew, start, None);
+    w.set_lowland(coast, crate::state::climate::Lowland::OneMeter);
+    w.submerge_lowland(coast);
+    w.set_terrain(coast, Terrain::Coast, false);
+    let step = |s: &GameState| prepare_directed_step(s, owner, unit, coast, false).unwrap();
+    let before = step(w.state());
+    assert_eq!(before.cost, Mp::ONE);
+    assert!(!before.next_embarked);
+    w.claim_plot_for_city(city, coast);
+    assert!(step(w.state()).next_embarked);
+}

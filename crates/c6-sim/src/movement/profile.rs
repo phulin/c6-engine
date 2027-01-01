@@ -34,7 +34,7 @@ pub(super) struct TileNav {
     rivers: u8,
     cliffs: u8,
     unfinished_shores: Option<bool>,
-    claimed_water: bool,
+    shore_domain: Option<Domain>,
     pub(super) polder: bool,
 }
 
@@ -106,7 +106,7 @@ impl TileNav {
             route,
             polder: false,
             unfinished_shores: None,
-            claimed_water: false,
+            shore_domain: None,
             rivers: rivers | (bridge as u8) * BRIDGE | (canal as u8) * CANAL,
             cliffs: cliffs
                 | match district_shores {
@@ -141,7 +141,13 @@ impl TileNav {
                 }),
         )
         .with_landmark(b.landmark(p));
-        tile.claimed_water = tile.water() && b.city_owner(p).is_some();
+        if tile.water() {
+            tile.shore_domain = if b.submerged_land_domain.contains(p.index()) {
+                Some(Domain::Land)
+            } else {
+                b.city_owner(p).map(|_| Domain::Sea)
+            };
+        }
         tile.unfinished_shores = district
             .filter(|d| !d.completed)
             .map(|d| r.district(d.kind).free_embark);
@@ -222,7 +228,8 @@ impl TileNav {
         self.bits & (MOUNTAIN | ICE) != 0
     }
     pub fn land(self) -> bool {
-        !self.blocked() && (!self.water() || self.bridge())
+        !self.blocked()
+            && (!self.water() || self.bridge() || self.shore_domain == Some(Domain::Land))
     }
     pub fn sea(self) -> bool {
         !self.blocked() && (self.water() || self.rivers & CANAL != 0)
@@ -565,9 +572,8 @@ impl Member {
         if self.denied(edge) {
             return Err(MoveError::ClosedBorders);
         }
-        let bridge = self.domain == Domain::Land && to.bridge();
-        let water = to.water() && !bridge;
-        let next_embarked = self.domain == Domain::Land && water;
+        let next_embarked = self.embarked_at(to);
+        let water = self.domain == Domain::Sea && to.water() || next_embarked;
         let transition = self.domain == Domain::Land && next_embarked != embarked;
         match self.domain {
             Domain::Air => return Err(MoveError::Impassable),
@@ -612,8 +618,20 @@ impl Member {
     // claimed water along the same path (Windows 53, 708767).
     #[inline]
     pub(in crate::movement) fn prices_shore(&self, edge: Edge) -> bool {
-        edge.from.water() != edge.to.water()
-            && !(self.started_embarked && (edge.from.claimed_water || edge.to.claimed_water))
+        if edge.from.water() == edge.to.water() {
+            return false;
+        }
+        let water = if edge.from.water() {
+            edge.from
+        } else {
+            edge.to
+        };
+        let domain = if self.started_embarked {
+            Domain::Sea
+        } else {
+            self.domain
+        };
+        water.shore_domain != Some(domain)
     }
 
     #[inline(always)]

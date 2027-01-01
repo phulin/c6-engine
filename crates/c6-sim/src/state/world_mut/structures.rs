@@ -772,6 +772,7 @@ impl WorldMut<'_> {
                 city.territory.push(p);
                 b.owner[i] = owner;
                 b.city_owner[i] = id;
+                b.submerged_land_domain.remove(i);
             }
             b.district[i] = district;
             b.wonder[i] = wonder;

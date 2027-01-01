@@ -78,7 +78,9 @@ pub(crate) fn relocate_prefix(w: &mut WorldMut<'_>, id: UnitId, to: PlotId, pref
     let count = prefix.unwrap_or(usize::MAX);
     let s = w.state();
     let group = s.escort_group(id);
-    let water = s.board().terrain(to).is_water() && !infrastructure::bridge(s, to);
+    let water = s.board().terrain(to).is_water()
+        && !s.board().submerged_land_domain.contains(to.index())
+        && !infrastructure::bridge(s, to);
     let turns = fortification(s, to);
     let from = w.unit(id).plot;
     w.place_formation_prefix(id, to, count);
@@ -359,6 +361,7 @@ pub(super) fn permitted(s: &GameState, u: &Unit, member: &Member, p: PlotId) -> 
     }
     if def.domain == Domain::Land
         && b.terrain(p).is_water()
+        && !b.submerged_land_domain.contains(p.index())
         && !member.can_embark
         && !infrastructure::bridge(s, p)
     {

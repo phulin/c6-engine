@@ -42,6 +42,7 @@ impl WorldMut<'_> {
         }
         b.flooded.remove(plot.index());
         b.submerged.insert(plot.index());
+        b.submerged_land_domain.insert(plot.index());
         self.map_changed(plot, true);
     }
 
