@@ -978,6 +978,39 @@ fn entering_known_water_from_an_unexplored_coast_costs_one() {
     assert_eq!((path[2].turn, path[2].remaining), (0, Mp::ONE));
 }
 
+// Windows 54, 526394. Norway's scout starts with three land moves.
+// The one-point exit charge is added on top of the control-zone cost.
+#[test]
+fn shore_exit_cost_can_delay_entry_into_a_control_zone() {
+    let actor = PlayerId::new(0);
+    let [start, shore, goal, enemy] = [51, 52, 53, 54].map(PlotId::new);
+    for controlled in [false, true] {
+        let mut state = tactical_board();
+        let mut context = SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
+        for i in 0..108 {
+            if !(51..=54).contains(&i) {
+                w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+            }
+        }
+        w.set_terrain(shore, Terrain::Coast, false);
+        w.set_terrain(goal, Terrain::Coast, false);
+        w.set_leader(actor, Some(c6_rules::Leader::HaraldVarangian));
+        w.grant_tech(actor, TechKind::Shipbuilding);
+        let unit = spawn_unit(&mut w, actor, UnitKind::Scout, start, None);
+        if controlled {
+            spawn_unit(&mut w, PlayerId::new(1), UnitKind::Warrior, enemy, None);
+        }
+        crate::visibility::survey_world(&mut w, actor);
+        crate::visibility::refresh_all(&mut w);
+        w.set_plot_visible(actor, enemy, true);
+        let mut query = SpatialQueries::new(w.state(), actor);
+        let path = query.ordered(unit, goal, Policy::MOVE).unwrap();
+        assert_eq!(path[0].plot, shore);
+        assert_eq!(path[1].turn, u32::from(controlled));
+    }
+}
+
 // Windows 52, 426292. An archer that started embarked has already
 // disembarked by the time it reaches the edge of the explored area.
 #[test]

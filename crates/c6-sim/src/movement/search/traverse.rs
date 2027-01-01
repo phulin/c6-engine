@@ -24,11 +24,11 @@ impl Crossing<'_> {
             self.from.remaining
         }
     }
-    fn affordable(&self, q: &Query<'_>, initial: bool, available: Mp) -> bool {
+    fn affordable(&self, q: &Query<'_>, initial: bool, available: Mp, cost: Mp) -> bool {
         let full = initial && if self.split { q.landing_start } else { q.fresh };
         (!self.split || !self.from.remaining.is_zero())
             && !available.is_zero()
-            && (available >= self.step.cost + self.from.exit_cost || full)
+            && (available >= cost || full)
     }
 
     #[inline]
@@ -224,7 +224,6 @@ impl Query<'_> {
                 || edge.occupants.defender(cross.active.formations)
                 || cross.active.lead.stack == c6_rules::UnitDef::RELIGIOUS
                     && edge.occupants.foreign_religious());
-        let cost = cross.step.cost + a.exit_cost;
         if attack {
             if initial && available.is_zero() {
                 // A new operation in ZoC can still test the adjacent
@@ -245,15 +244,6 @@ impl Query<'_> {
             }
         }
 
-        let now = cross.affordable(self, initial, available);
-        if now {
-            if cross.after_first && a.turn == 0 {
-                return None;
-            }
-        } else if !a.can_stop || self.bound.is_some_and(|n| a.turn + 1 >= n) {
-            return None;
-        }
-
         // Orders check the starting domain even after crossing a shore.
         let water = self.profile.lead.started_embarked;
         let slowed = (order.revealed.contains(a.plot.index())
@@ -265,6 +255,23 @@ impl Query<'_> {
                 self.nav
                     .destination_exempts(self.geom, &self.profile, to, water, goal)
             });
+        // CalculateMovementPoints adds the previous shore's exit cost
+        // after the control zone consumes the remaining moves. Windows
+        // 54, 526394 therefore needs another turn for the second tile.
+        let cost = if lock {
+            cross.step.cost.max(available)
+        } else {
+            cross.step.cost
+        } + a.exit_cost;
+        let now = cross.affordable(self, initial, available, cost);
+        if now {
+            if cross.after_first && a.turn == 0 {
+                return None;
+            }
+        } else if !a.can_stop || self.bound.is_some_and(|n| a.turn + 1 >= n) {
+            return None;
+        }
+
         let exhaust = lock && !cross.active.moving_members().any(|m| m.projects_attack);
         let mp = if now {
             available
@@ -326,7 +333,8 @@ impl Query<'_> {
             return;
         };
         let available = cross.available();
-        let now = cross.affordable(self, label.parent == NONE, available);
+        let cost = cross.step.cost + a.exit_cost;
+        let now = cross.affordable(self, label.parent == NONE, available, cost);
         if SINGLE && !now {
             return;
         }
@@ -346,7 +354,6 @@ impl Query<'_> {
             lock
         }) && !cross.active.moving_members().any(|m| m.projects_attack);
         if now {
-            let cost = step.cost + a.exit_cost;
             if SINGLE && self.ranged_influence && cost >= available {
                 return;
             }
