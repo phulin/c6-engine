@@ -105,7 +105,24 @@ pub(super) fn activate_queue(w: &mut WorldMut<'_>, id: TribeId) {
     if !t.alive || t.queue_checked == Some(turn) {
         return;
     }
+    // Operation Attack City checks the objective plot each tick. A
+    // captured city still qualifies. A razed city ends the assault, but
+    // the camp sees the occupied slot through this activation.
+    let s = w.state();
+    let failed = t.expedition.as_ref().is_some_and(|e| {
+        e.assault
+            && matches!(e.progress, ExpeditionProgress::AtTarget { .. })
+            && s.city_at_plot(e.target.plot).is_none()
+            && !s.board()
+                .district(e.target.plot)
+                .and_then(|d| s.districts().get(d))
+                .is_some_and(|d| s.rules().district(d.kind).defensible)
+    });
     let start = w.take_queued_tribe_assault(id, turn);
+    if failed {
+        w.cancel_tribe_expedition(id);
+        w.set_tribe_last_recruit(id, Some(turn));
+    }
     if let Some((target, assault)) = start {
         launch(w, id, refresh_target(w.state(), target), assault);
     }
