@@ -651,7 +651,7 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
             let water = node.at.embarked || q.profile.lead.domain == c6_rules::Domain::Sea;
             cached_arrival(q, node.at, p, water, node.parent == NONE, Mp::ONE, Mp::MAX).map(
                 |(mut at, mp)| {
-                    if node.water_stop {
+                    if node.water_stop && node.at.remaining.is_zero() {
                         at.remaining = Mp::ZERO;
                     }
                     // Both endpoints are unknown. Outside exploration, the
@@ -971,7 +971,9 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                     };
                     step
                 };
-                if water_stop {
+                // A formation without embarkation has a zero sea refill.
+                // Crossing the frontier still spends the current balance.
+                if water_stop && departure.remaining.is_zero() {
                     at.remaining = Mp::ZERO;
                 }
                 if planning {

@@ -1030,6 +1030,24 @@ fn builder_move_pays_to_embark_on_the_first_unknown_coast() {
     assert_eq!((step.embarked, step.remaining), (true, Mp::ZERO));
 }
 
+// Windows 58, 417968. Before Shipbuilding, the sea refill is zero.
+// A missionary still has its remaining land movement at the frontier.
+#[test]
+fn unknown_water_preserves_the_current_budget_before_shipbuilding() {
+    let mut state = tactical_board();
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let actor = PlayerId::new(0);
+    let unit = spawn_unit(&mut w, actor, UnitKind::Missionary, PlotId::new(51), None);
+    let coast = PlotId::new(52);
+    w.set_terrain(coast, Terrain::Coast, false);
+    w.set_plot_visible(actor, coast, false);
+    w.set_plot_discovered(actor, coast, false);
+    let mut q = SpatialQueries::new(w.state(), actor);
+    let step = q.ordered(unit, coast, Policy::PROJECTED).unwrap()[0];
+    assert_eq!((step.turn, step.remaining), (0, Mp::from_whole(3)));
+}
+
 // Windows 53, 490015. The unseen corridor starts on land and ends
 // at sea. The step back into known water costs one, not an embarkation.
 #[test]
