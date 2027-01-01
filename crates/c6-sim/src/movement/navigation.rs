@@ -446,7 +446,8 @@ impl Layer {
                 }
                 // An observed threat estimate must not inspect the border
                 // enforcement of an unrelated, unmet third party.
-                let known = observer.is_none_or(|o| o == id || s.diplomacy().has_met(o, id));
+                let known =
+                    observer.is_none_or(|o| o == actor || o == id || s.diplomacy().has_met(o, id));
                 if !known || super::borders::can_enter(s, actor, Some(id)) {
                     self.open.insert(id.index());
                 }
