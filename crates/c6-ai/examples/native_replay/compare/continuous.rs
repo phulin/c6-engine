@@ -25,6 +25,7 @@ enum Subject {
     Unit(UnitId, Option<(i64, bool)>),
     DelayedMove(Value),
     NestedUnit(UnitId),
+    OpeningRebase(UnitId),
     ReturnedLevy(String),
     Spy(spies::Call),
 }
@@ -171,7 +172,7 @@ impl Run {
             // result is read. Later rolls are checked at their own rows.
             && (u64::from(cursor.call_count()) < expected
                 || u64::from(cursor.call_count()) > expected
-                    && !matches!(self.pending, Some((_, Subject::NestedUnit(_) | Subject::ReturnedLevy(_)))))
+                    && !matches!(self.pending, Some((_, Subject::NestedUnit(_) | Subject::ReturnedLevy(_) | Subject::OpeningRebase(_)))))
         {
             return Err(format!("expected {expected} draws, got {}", cursor.call_count()).into());
         }
@@ -1025,7 +1026,14 @@ impl Run {
             let actor = seat(number(a, "owner")?);
             let target = seat(number(a, "choice")?);
             let state = self.sim.state();
+            // UpdateSuzerain attempts peace with every hostile minor.
+            // CanMakePeaceWith rejects the call while its patron is an enemy.
+            let veto = a["flag"] == 0
+                && state
+                    .suzerain(target)
+                    .is_some_and(|patron| state.is_at_war(actor, patron));
             if state.is_at_war(actor, target)
+                && !veto
                 && !(state.diplomacy().get(actor, target).war_changed_turn == state.turn()
                     && self.controller.redeclared(a))
             {
@@ -1099,7 +1107,12 @@ impl Run {
                 .pending
                 .replace((
                     a["event_index"].as_u64().ok_or("missing effect")?,
-                    Subject::NestedUnit(id),
+                    if a["phase"] == "opening" && a["callers"].get(2).is_some_and(|v| v == "379a5e")
+                    {
+                        Subject::OpeningRebase(id)
+                    } else {
+                        Subject::NestedUnit(id)
+                    },
                 ))
                 .is_some()
             {
@@ -1137,6 +1150,18 @@ impl Run {
             }
             let (id, request) = match subject {
                 Subject::NestedUnit(id) => (id, None),
+                Subject::OpeningRebase(id) => {
+                    // Disabled airfields evacuate before the opening movement refresh.
+                    // Check the exhaustion and the refreshed budget independently.
+                    let mut sample: Sample = serde_json::from_value(a["after"].clone())?;
+                    let state = self.sim.state();
+                    if sample.moves != 0 || state.flight(id).is_none_or(|f| f.patrol.is_some()) {
+                        return Err("invalid automatic rebase".into());
+                    }
+                    sample.moves =
+                        c6_core::MovementPoints::from_whole(number(&a["after"], "max_moves")?).q8();
+                    return self.check(id, &sample);
+                }
                 Subject::ReturnedLevy(kind) => return self.sample(&a["after"], &kind).map(|_| ()),
                 Subject::DelayedMove(expected) => {
                     if a["starts"] != json!([]) || a["after"] != expected {
