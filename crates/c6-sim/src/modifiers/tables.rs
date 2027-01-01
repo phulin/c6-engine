@@ -445,14 +445,17 @@ impl Table {
 
     fn eligible(ctx: &Evaluation, m: &CompiledModifier) -> bool {
         // Reject inactive empire grants before retaining plot and order tests.
-        if m.def.target == TargetKind::Plot
+        if matches!(m.def.target, TargetKind::Plot | TargetKind::Player)
             && let Predicate::All(parts) = &m.def.predicate
         {
-            return parts.iter().all(|p| {
-                !matches!(
-                    p,
-                    Predicate::GoldenDedication(_) | Predicate::InWonderCity(_)
-                ) || ctx.matches(p)
+            return parts.iter().all(|p| match p {
+                Predicate::GoldenDedication(_) => ctx.matches(p),
+                Predicate::InWonderCity(_) if m.def.target == TargetKind::Plot => ctx.matches(p),
+                // Inland exceptions still need the queried plot.
+                Predicate::ReceivesCityStateBonus(k @ c6_rules::CityState::Auckland) => {
+                    ctx.state.has_city_state_bonus(ctx.owner(), *k)
+                }
+                _ => true,
             });
         }
         // Check city-wide prerequisites once, before retaining any
