@@ -1157,19 +1157,21 @@ pub(super) fn run<const SINGLE: bool>(
     let capacity = maximum
         .max(remaining)
         .max(land_remaining.unwrap_or(Mp::ZERO));
-    // Choose once, outside the search loop. An unescorted unit without a
-    // commander has no split balance and its terrain allowances are final.
-    let solo = q.profile.escort[0].is_none() && q.commanders.is_empty();
+    // Ordered paths refill from path_base. The lead's personal balance
+    // still gets commander bonuses in lead_refill. Reach and A* also
+    // need those bonuses when calculating the formation allowance.
+    let unescorted = q.profile.escort[0].is_none();
+    let solo = unescorted && q.commanders.is_empty();
     if let Some(mode) = projection {
         if let Some(g) = goal
             && !s.connectivity.can_reach(&q, start, g)
         {
             return false;
         }
-        let found = if !solo {
+        let found = if !unescorted {
             ordered::walk::<false, false>(&q, s, origin, &mode)
         } else {
-            test && ordered::probe(&q, s, origin, &mode)
+            test && solo && ordered::probe(&q, s, origin, &mode)
                 || ordered::walk::<true, false>(&q, s, origin, &mode)
         };
         if !found {
