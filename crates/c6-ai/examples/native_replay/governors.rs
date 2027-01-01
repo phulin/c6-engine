@@ -104,7 +104,7 @@ pub fn resolve(sim: &Simulator, cities: &Cities, kind: &str, a: &Event) -> Resul
         "APPOINT_GOVERNOR" => Call::Issue(Order::AppointGovernor { governor: g }),
         "appoint_governor" => Call::Check("appointed", json!(true), json!(p.has_governor(g))),
         "promote_governor" | "PROMOTE_GOVERNOR" => {
-            let i = field(0x6d4bd4ea, a.promotion)? as usize;
+            let i = field(0x6d4bd4ea, a.operation()?.promotion)? as usize;
             if governor(i / 6)? != g {
                 return Err("invalid governor promotion".into());
             }
@@ -123,8 +123,8 @@ pub fn resolve(sim: &Simulator, cities: &Cities, kind: &str, a: &Event) -> Resul
             }
         }
         "ASSIGN_GOVERNOR" | "assign_governor" => {
-            let raw = field(0x0483191c, a.city_owner)?;
-            let local = field(0xe5f2cf9b, a.city)? as u32;
+            let raw = field(0x0483191c, a.operation()?.city_owner)?;
+            let local = field(0xe5f2cf9b, a.operation()?.city)? as u32;
             // AssignGovernor ignores an invalid target. Its instance hook
             // precedes CanAssignGovernor even on duplicates and neutralization.
             if raw == -1 && local == u32::MAX {

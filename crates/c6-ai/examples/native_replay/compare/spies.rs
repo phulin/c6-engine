@@ -108,7 +108,7 @@ impl Run {
             operation: None,
             rejected: None,
         };
-        if a.kind == Kind::Effect {
+        if matches!(a.kind, Kind::Effect(_)) {
             // Automation has already spent the movement in EndTurn.
             call.slot = *self
                 .spies
@@ -120,7 +120,12 @@ impl Run {
             }
             call.slot = self.bind_spy(a.before()?)?;
             if a.name.as_deref() == Some("unit_operation") {
-                call.operation = Some(a.handler.ok_or("missing handler")?.try_into()?);
+                call.operation = Some(
+                    a.operation()?
+                        .handler
+                        .ok_or("missing handler")?
+                        .try_into()?,
+                );
             }
             let order = orders::spy(&self.sim, call.slot, a).ok_or("unknown spy order")?;
             match self.sim.step(owner, order) {
@@ -137,13 +142,17 @@ impl Run {
         Ok(())
     }
 
-    pub(super) fn spy_return(&mut self, call: Call, a: &Event) -> Result<()> {
+    pub(super) fn spy_return(
+        &mut self,
+        call: Call,
+        a: &crate::archive::ArchivedOutcome,
+    ) -> Result<()> {
         let after = a.after.as_deref();
         let spy = self.agent(call.owner, call.slot);
         if let Some(handler) = call.operation {
             let starts = a.starts.as_deref().ok_or("missing spy starts")?;
             if let Some(before) = call.rejected {
-                if !starts.is_empty() || !a.after()?.matches(&before) {
+                if !starts.is_empty() || !a.sample()?.matches(&before) {
                     return Err("sim rejected a spy operation that changed native state".into());
                 }
                 return Ok(());
@@ -152,8 +161,8 @@ impl Run {
                 spy.is_some_and(|agent| agent.station.is_some_and(|s| s.assignment.is_some()));
             let queued = started || spy.is_some_and(|agent| agent.pending_travel);
             if starts.len() != usize::from(started)
-                || a.after()?.front != Some(if queued { handler as i32 } else { -1 })
-                || a.after()?.queue != Some(u32::from(queued))
+                || a.sample()?.front != Some(if queued { handler as i32 } else { -1 })
+                || a.sample()?.queue != Some(u32::from(queued))
             {
                 return Err(format!(
                     "expected spy operation {handler}, got {after:?} with starts {starts:?}"
@@ -169,7 +178,7 @@ impl Run {
                 Err("expected spy removal".into())
             };
         }
-        let row = a.after()?;
+        let row = a.sample()?;
         if (seat(row.owner), row.id) != (call.owner, call.native) {
             return Err("wrong spy result".into());
         }

@@ -39,26 +39,26 @@ pub(super) fn is_input(row: &Event) -> bool {
         Some("request_promise" | "answer_promise")
     ) || matches!(
         row.kind,
-        Kind::Reaction | Kind::Review | Kind::Input | Kind::ReactionEnd | Kind::Action
-    ) || row.kind == Kind::Draw && row.source.as_deref() == Some("controller")
+        Kind::Reaction | Kind::Review | Kind::Input | Kind::ReactionEnd | Kind::Action(_)
+    ) || matches!(&row.kind,Kind::Draw(d) if d.source=="controller")
 }
 
 // Promises issued inside another operation are tagged as effects but
 // still require controller input. Keep preceding observations for comparison.
 fn observation(row: &Event, previous: Option<&Event>) -> bool {
-    match row.kind {
-        Kind::Effect
-        | Kind::Grant
+    match &row.kind {
+        Kind::Effect(_)
+        | Kind::Grant { .. }
         | Kind::Selection
         | Kind::Unlock
-        | Kind::WorkCreated
-        | Kind::Draw => !is_input(row),
+        | Kind::WorkCreated(_)
+        | Kind::Draw(_) => !is_input(row),
         Kind::Phase => {
             row.owner == Some(63) && matches!(row.name.as_deref(), Some("controller" | "closed"))
         }
         Kind::Clear => row.phase.as_deref() == Some("opening"),
         // Capture or suzerainty can trigger diplomacy before a controller choice.
-        Kind::Action => {
+        Kind::Action(_) => {
             trader_recall(row)
                 || automatic_peace(row)
                 || row.name.as_deref() == Some("declare_war")
@@ -69,9 +69,9 @@ fn observation(row: &Event, previous: Option<&Event>) -> bool {
         }
         // A callback can follow an automated unit update within the same
         // closing phase. Keep both halves for comparison after the callback.
-        Kind::Result => previous.is_some_and(|start| {
-            (start.kind == Kind::Effect || trader_recall(start))
-                && row.action.as_ref().copied().map(u64::from) == Some(start.event_index)
+        Kind::Result(result) => previous.is_some_and(|start| {
+            (matches!(start.kind, Kind::Effect(_)) || trader_recall(start))
+                && result.action == start.event_index
         }),
         _ => false,
     }
@@ -140,7 +140,7 @@ impl Recorded {
         let t = self.tape.lock().unwrap();
         let same_request = |r: &Event| {
             if let Some(parent) = peace.parent_action.as_ref().copied() {
-                return r.kind == Kind::Effect && r.parent_action == Some(parent);
+                return matches!(r.kind, Kind::Effect(_)) && r.parent_action == Some(parent);
             }
             r.step == peace.step
                 && r.name.as_deref() == Some("declare_war")
@@ -246,14 +246,16 @@ impl Recorded {
         }
         let matches = match signal {
             Signal::CivicCompleted(kind) => {
-                begin.kind == Kind::Review
+                matches!(begin.kind, Kind::Review)
                     && !begin.civic.is_none()
                     && civic(
                         actions.state(),
                         begin.civic.as_deref().ok_or("missing civic")?,
                     )? == kind
             }
-            Signal::GovernmentSlotsChanged => begin.kind == Kind::Review && begin.civic.is_none(),
+            Signal::GovernmentSlotsChanged => {
+                matches!(begin.kind, Kind::Review) && begin.civic.is_none()
+            }
             Signal::TechnologyAdded(kind) => {
                 begin.name.as_deref() == Some("tech_added")
                     && key(begin.key.as_deref().ok_or("missing tech")?)
@@ -322,24 +324,26 @@ impl Recorded {
                     ))
                     .map_err(|e| format!("policy review {scope}: {e:?}"))?;
             }
-            if row.kind == Kind::Draw && row.source.as_deref() == Some("controller") {
+            if let Kind::Draw(d) = &row.kind
+                && d.source == "controller"
+            {
                 let cursor = actions.state().rng().gameplay;
-                if actor == seat(63) && row.purpose.as_deref() == Some("BT Research Choice") {
-                    if cursor.call_count() != row.draw.ok_or("missing draw")? + 1 {
+                if actor == seat(63) && d.purpose == "BT Research Choice" {
+                    if cursor.call_count() != d.draw + 1 {
                         return Err("missing automatic research roll".into());
                     }
                     continue;
                 }
-                if row.seed != Some(cursor.seed()) || row.draw != Some(cursor.call_count()) {
+                if d.seed != cursor.seed() || d.draw != cursor.call_count() {
                     return Err(format!("wrong controller draw at {cursor:?}").into());
                 }
-                actions.draw(row.bound.ok_or("missing bound")?);
+                actions.draw(d.bound);
                 continue;
             }
             if seat(row.owner.ok_or("missing owner")?) != actor {
                 return Err("wrong reaction actor".into());
             }
-            if row.kind == Kind::ReactionEnd {
+            if matches!(row.kind, Kind::ReactionEnd) {
                 return Ok(());
             }
             let s = actions.state();

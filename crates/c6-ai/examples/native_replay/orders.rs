@@ -63,7 +63,7 @@ pub fn city(
     city: CityId,
     request: &Event,
 ) -> Option<Command> {
-    let p = request.parameters.as_deref();
+    let p = request.operation().ok()?.parameters.as_deref();
     Some(match request.type_key.as_deref()? {
         "CITYCOMMAND_RANGE_ATTACK" => {
             use combat::strikes::Site;
@@ -74,8 +74,22 @@ pub fn city(
                 return None;
             };
             let origin = coordinate(
-                request.origin_x.as_ref().copied()?.try_into().ok()?,
-                request.origin_y.as_ref().copied()?.try_into().ok()?,
+                request
+                    .operation()
+                    .ok()?
+                    .origin_x
+                    .as_ref()
+                    .copied()?
+                    .try_into()
+                    .ok()?,
+                request
+                    .operation()
+                    .ok()?
+                    .origin_y
+                    .as_ref()
+                    .copied()?
+                    .try_into()
+                    .ok()?,
             )
             .ok()?;
             let site = if origin == sim.cities().get(city)?.plot {
@@ -175,7 +189,7 @@ pub fn unit(
     unit: UnitId,
     request: &Event,
 ) -> Option<Command> {
-    let p = request.parameters.as_deref();
+    let p = request.operation().ok()?.parameters.as_deref();
     let target = || {
         coordinate(
             p?.x.as_ref().copied()?.try_into().ok()?,
@@ -404,7 +418,7 @@ pub fn unit(
 pub fn spy(sim: &Simulator, spy: u16, a: &Event) -> Option<Command> {
     use c6_rules::Mission;
     use c6_sim::espionage::Order;
-    let p = a.parameters.as_deref();
+    let p = a.operation().ok()?.parameters.as_deref();
     Some(Command::Espionage(match a.type_key.as_deref()? {
         "UNITCOMMAND_DELETE" => Order::Disband { spy },
         "UNITCOMMAND_PROMOTE" => Order::Promote {

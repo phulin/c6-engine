@@ -72,7 +72,7 @@ pub fn restore(w: &mut WorldMut<'_>, f: &Frame) -> Result<()> {
 // The isolated check uses that callback's own civic as a prerequisite.
 // The subsequent completion report also covers players without a callback.
 pub fn unlock(sim: &mut Simulator, a: &Event) -> Result<()> {
-    let review = a.kind == Kind::Review;
+    let review = matches!(a.kind, Kind::Review);
     let name = key((if review {
         a.civic.as_deref()
     } else {

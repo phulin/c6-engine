@@ -6,7 +6,7 @@ use rkyv::{Archive, Serialize};
 use serde::Deserialize;
 use std::{fs::File, io::Write, path::Path, sync::Arc};
 
-const MAGIC: &[u8; 8] = b"C6XP2\0\0\x01";
+const MAGIC: &[u8; 8] = b"C6XP2\0\0\x02";
 
 #[derive(Archive, Serialize, Deserialize)]
 #[archive(check_bytes)]
@@ -136,6 +136,7 @@ pub struct Checkpoint {
 
 #[derive(Archive, Serialize, Deserialize, Default)]
 #[archive(check_bytes)]
+#[archive_attr(derive(Debug))]
 pub struct Parameters {
     pub wire: Option<String>,
     pub item: Option<String>,
@@ -186,31 +187,101 @@ pub struct Ballot {
 
 #[derive(Archive, Serialize, Deserialize)]
 #[archive(check_bytes)]
-#[archive_attr(derive(Debug, PartialEq, Eq, Copy, Clone))]
-#[serde(rename_all = "snake_case")]
+#[archive_attr(derive(Debug))]
+pub struct Operation {
+    pub before: Option<Box<Unit>>,
+    pub parameters: Option<Box<Parameters>>,
+    pub handler: Option<i32>,
+    pub append: Option<i32>,
+    pub mode: Option<i32>,
+    pub hash: Option<String>,
+    #[serde(default, deserialize_with = "fields")]
+    pub fields: Vec<(u32, i64)>,
+    pub processed_at: Option<u32>,
+    pub city: Option<i64>,
+    pub city_owner: Option<i64>,
+    pub promotion: Option<i64>,
+    pub origin_x: Option<i64>,
+    pub origin_y: Option<i64>,
+    pub items: Option<Vec<Item>>,
+}
+
+#[derive(Archive, Serialize, Deserialize)]
+#[archive(check_bytes)]
+#[archive_attr(derive(Debug))]
+pub struct Outcome {
+    pub action: u64,
+    pub after: Option<Box<Unit>>,
+    pub starts: Option<Vec<u64>>,
+}
+
+impl ArchivedOutcome {
+    pub fn sample(&self) -> Result<&ArchivedUnit> {
+        self.after
+            .as_deref()
+            .ok_or_else(|| "missing unit result".into())
+    }
+}
+
+#[derive(Archive, Serialize, Deserialize)]
+#[archive(check_bytes)]
+#[archive_attr(derive(Debug))]
+pub struct Draw {
+    pub seed: u32,
+    pub draw: u32,
+    pub bound: u32,
+    pub purpose: String,
+    pub source: String,
+}
+
+#[derive(Archive, Serialize, Deserialize)]
+#[archive(check_bytes)]
+#[archive_attr(derive(Debug))]
+pub struct Work {
+    pub building: u32,
+    pub creator: u32,
+    pub work: u32,
+    pub x: u32,
+    pub y: u32,
+}
+
+// Keep the large operation payload out of the fixed stride of the timeline.
+#[derive(Archive, Serialize, Deserialize)]
+#[archive(check_bytes)]
+#[archive_attr(derive(Debug))]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Kind {
     Frame,
-    Draw,
+    Draw(Draw),
     Phase,
     Selection,
-    Action,
-    Result,
+    Action(Box<Operation>),
+    Result(Outcome),
     Input,
     Reaction,
     ReactionEnd,
     Unlock,
     Clear,
     Review,
-    WorkCreated,
-    Grant,
-    Effect,
-    Congress,
-    Footer,
+    WorkCreated(Work),
+    Grant {
+        titles: u32,
+    },
+    Effect(Box<Operation>),
+    Congress {
+        ballots: Vec<Ballot>,
+    },
+    Footer {
+        winner: u32,
+        frames: u32,
+        condition: String,
+    },
 }
 
 #[derive(Archive, Serialize, Deserialize)]
 #[archive(check_bytes)]
 pub struct Event {
+    #[serde(flatten)]
     pub kind: Kind,
     pub event_index: u64,
     pub turn: u32,
@@ -227,49 +298,16 @@ pub struct Event {
     pub calls: Option<u32>,
     pub scope: Option<u32>,
     pub parent_action: Option<u32>,
-    pub action: Option<u32>,
     pub choice: Option<i64>,
     pub arg: Option<i64>,
     pub flag: Option<i32>,
-    pub handler: Option<i32>,
-    pub append: Option<i32>,
-    pub mode: Option<i32>,
-    pub hash: Option<String>,
-    pub before: Option<Box<Unit>>,
-    pub after: Option<Box<Unit>>,
-    pub starts: Option<Vec<u64>>,
-    pub parameters: Option<Box<Parameters>>,
     #[serde(default)]
     pub callers: Vec<String>,
-    #[serde(default, deserialize_with = "fields")]
-    pub fields: Vec<(u32, i64)>,
-    pub processed_at: Option<u32>,
-    pub city: Option<i64>,
-    pub city_owner: Option<i64>,
-    pub promotion: Option<i64>,
-    pub origin_x: Option<i64>,
-    pub origin_y: Option<i64>,
-    pub seed: Option<u32>,
-    pub draw: Option<u32>,
-    pub bound: Option<u32>,
-    pub purpose: Option<String>,
-    pub source: Option<String>,
-    pub building: Option<i64>,
-    pub creator: Option<i64>,
-    pub work: Option<i64>,
-    pub x: Option<i64>,
-    pub y: Option<i64>,
-    pub titles: Option<u32>,
     pub topic: Option<String>,
     pub target: Option<i64>,
     pub requester: Option<i64>,
     pub answer: Option<i64>,
     pub accept: Option<bool>,
-    pub items: Option<Vec<Item>>,
-    pub ballots: Option<Vec<Ballot>>,
-    pub winner: Option<u32>,
-    pub frames: Option<u32>,
-    pub condition: Option<String>,
 }
 
 fn fields<'de, D: serde::Deserializer<'de>>(
@@ -287,21 +325,29 @@ fn fields<'de, D: serde::Deserializer<'de>>(
 }
 
 impl ArchivedEvent {
+    pub fn operation(&self) -> Result<&ArchivedOperation> {
+        match &self.kind {
+            ArchivedKind::Action(op) | ArchivedKind::Effect(op) => Ok(op),
+            _ => Err(format!("expected operation at {}", self.event_index).into()),
+        }
+    }
     pub fn field(&self, key: u32) -> Option<i64> {
-        self.fields.iter().find(|f| f.0 == key).map(|f| f.1)
+        self.operation()
+            .ok()?
+            .fields
+            .iter()
+            .find(|f| f.0 == key)
+            .map(|f| f.1)
     }
     pub fn before(&self) -> Result<&ArchivedUnit> {
-        self.before
+        self.operation()?
+            .before
             .as_deref()
             .ok_or_else(|| "missing unit sample".into())
     }
-    pub fn after(&self) -> Result<&ArchivedUnit> {
-        self.after
-            .as_deref()
-            .ok_or_else(|| "missing unit result".into())
-    }
     pub fn params(&self) -> Result<&ArchivedParameters> {
-        self.parameters
+        self.operation()?
+            .parameters
             .as_deref()
             .ok_or_else(|| "missing parameters".into())
     }

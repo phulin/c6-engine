@@ -354,7 +354,10 @@ pub fn interval(
     let results: HashMap<_, _> = actions
         .iter()
         .enumerate()
-        .filter_map(|(i, a)| Some((u64::from(a.action.as_ref().copied()?), i)))
+        .filter_map(|(i, a)| match &a.kind {
+            Kind::Result(o) => Some((o.action, i)),
+            _ => None,
+        })
         .collect();
     let mut predicted = HashMap::new();
     let mut research = BTreeSet::new();
@@ -377,21 +380,20 @@ pub fn interval(
         if i < consumed {
             continue;
         }
-        if a.kind == Kind::Unlock || a.kind == Kind::Review && a.civic.is_some() {
+        if matches!(a.kind, Kind::Unlock) || matches!(a.kind, Kind::Review) && a.civic.is_some() {
             super::government::unlock(&mut sim, a)?;
             continue;
         }
-        if a.kind == Kind::Grant {
+        if let Kind::Grant { titles } = a.kind {
             let actor = seat(a.owner.ok_or("title recipient")?);
-            sim.world_mut()
-                .add_governor_titles(actor, a.titles.ok_or("title count")? as u8);
+            sim.world_mut().add_governor_titles(actor, titles as u8);
             continue;
         }
         let governor = super::governors::kind(a);
         if governor.is_none()
             && !matches!(
                 a.kind,
-                Kind::Action | Kind::Phase | Kind::Clear | Kind::Input
+                Kind::Action(_) | Kind::Phase | Kind::Clear | Kind::Input
             )
         {
             continue;
@@ -441,13 +443,15 @@ pub fn interval(
         // A side record can share an index with the following unit call.
         let call = by_event
             .get(&event)
-            .filter(|_| a.before.is_some())
+            .filter(|_| a.before().is_ok())
             .map(|&i| &calls[i]);
-        if a.kind == Kind::Phase {
+        if matches!(a.kind, Kind::Phase) {
             continue;
         }
         let choice = matches!(name, "research" | "civic" | "next_civic");
-        if (call.is_none() && !choice) || (name == "unit_operation" && a.append != Some(0)) {
+        if (call.is_none() && !choice)
+            || (name == "unit_operation" && a.operation()?.append != Some(0))
+        {
             report.count("commands").unsupported += 1;
             *report.unsupported.entry(kind.into()).or_default() += 1;
             continue;
@@ -470,7 +474,10 @@ pub fn interval(
                     return Err(format!("wrong result at {event}").into());
                 }
                 if let Some(after) = &c.after {
-                    let row = result.after()?;
+                    let Kind::Result(o) = &result.kind else {
+                        unreachable!()
+                    };
+                    let row = o.sample()?;
                     report.check(
                         "recording",
                         event,
@@ -514,7 +521,10 @@ pub fn interval(
         }
         let result = if name == "unit_operation" {
             sim.submit_operation(actor, cmd).map(|started| {
-                if let Some(starts) = returned.and_then(|r| r.starts.as_deref()) {
+                if let Some(starts) = returned.and_then(|r| match &r.kind {
+                    Kind::Result(o) => o.starts.as_deref(),
+                    _ => None,
+                }) {
                     report.check(
                         "operation_start",
                         event,

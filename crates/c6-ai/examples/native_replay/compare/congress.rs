@@ -96,11 +96,15 @@ fn matches(s: &GameState, target: Target, ballot: &crate::archive::ArchivedBallo
 }
 
 impl Run {
-    pub(super) fn congress(&mut self, row: &Event) -> Result<()> {
-        for ballot in row.ballots.as_deref().ok_or("missing ballots")? {
+    pub(super) fn congress(
+        &mut self,
+        turn: u32,
+        ballots: &[crate::archive::ArchivedBallot],
+    ) -> Result<()> {
+        for ballot in ballots {
             let actor = seat(ballot.owner);
             let state = self.sim.state();
-            if state.turn() != row.turn || state.active_player() != actor {
+            if state.turn() != turn || state.active_player() != actor {
                 return Err(format!(
                     "expected {actor:?} to vote, got {:?} on turn {}",
                     state.active_player(),

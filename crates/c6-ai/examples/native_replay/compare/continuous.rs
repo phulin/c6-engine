@@ -618,7 +618,12 @@ impl Run {
         let mut terms = Terms::default();
         let mut joint_signers = [false; 2];
         let mut allies = [false; 2];
-        for item in row.items.as_deref().ok_or("missing working deal")? {
+        for item in row
+            .operation()?
+            .items
+            .as_deref()
+            .ok_or("missing working deal")?
+        {
             let from = seat(item.from);
             let to = seat(item.to);
             let give = from == actor && to == target;
@@ -796,26 +801,21 @@ impl Run {
         self.issue(target, Command::Deal(Order::Accept { from: actor }))
     }
 
-    fn draw(&mut self, a: &Event) -> Result<()> {
-        let seed = a.seed.ok_or("missing seed")?;
-        let count = a.draw.ok_or("missing draw")?;
-        let bound = a.bound.ok_or("missing bound")? as usize;
+    fn draw(&mut self, a: &crate::archive::ArchivedDraw) -> Result<()> {
+        let seed = a.seed;
+        let count = a.draw;
         let cursor = self.sim.state().rng().gameplay;
         // Gameplay rolls belong to the enclosing command. The controller
         // owns only its own tie breaks, never a roll nested in game logic.
-        if a.source.as_deref() == Some("controller") {
+        if a.source == "controller" {
             if (cursor.seed(), cursor.call_count()) != (seed, count) {
                 return Err(format!("controller draw {seed}/{count} at {cursor:?}").into());
             }
-            self.sim.world_mut().draw_gameplay(bound as u32);
-        } else if a.source.as_deref() != Some("gameplay") {
+            self.sim.world_mut().draw_gameplay(a.bound);
+        } else if a.source != "gameplay" {
             return Err("unknown draw source".into());
         } else if cursor.call_count() <= count {
-            return Err(format!(
-                "missing gameplay draw {} at {count}",
-                a.purpose.as_deref().unwrap_or_default()
-            )
-            .into());
+            return Err(format!("missing gameplay draw {} at {count}", a.purpose).into());
         }
         Ok(())
     }
@@ -837,20 +837,17 @@ impl Run {
 
     // Bind the native handle to a work independently created by the sim.
     // Its identity survives swaps, theft and the loss of its original city.
-    fn bind_work(&mut self, a: &Event) -> Result<()> {
-        let plot = coordinate(
-            a.x.ok_or("missing x")?.try_into()?,
-            a.y.ok_or("missing y")?.try_into()?,
-        )?;
+    fn bind_work(&mut self, a: &Event, work: &crate::archive::ArchivedWork) -> Result<()> {
+        let plot = coordinate(work.x, work.y)?;
         let (_, city) = self
             .sim
             .state()
             .city_at_plot(plot)
             .ok_or("missing Great Work city")?;
-        let venue = self.venue(a.building.ok_or("missing building")?.try_into()?)?;
+        let venue = self.venue(work.building)?;
         let owner = seat(a.owner.ok_or("missing owner")?);
-        let creator = a.creator.ok_or("missing creator")?.try_into()?;
-        let id = a.work.ok_or("missing work")?.try_into()?;
+        let creator = work.creator;
+        let id = work.work;
         let mut candidates = city
             .works
             .iter()
@@ -894,7 +891,8 @@ impl Run {
         // RemoveGreatWork can fail after a trade. In that case Windows
         // acknowledges the request immediately, with no move signal.
         let work = source.works.iter().find(|w| w.identity() == Some(identity));
-        let moved = u64::from(a.processed_at.ok_or("missing processed_at")?) > a.event_index + 1;
+        let moved = u64::from(a.operation()?.processed_at.ok_or("missing processed_at")?)
+            > a.event_index + 1;
         let from = match (work, moved) {
             (None, false) => return Ok(()),
             (Some(work), true) if work.slot.venue == venue => work.slot,
@@ -925,7 +923,7 @@ impl Run {
             )
             .into());
         }
-        if a.kind == Kind::Grant {
+        if let Kind::Grant { titles } = a.kind {
             // The command or activation has already awarded these titles.
             let actor = seat(a.owner.ok_or("missing owner")?);
             let available = self
@@ -935,22 +933,22 @@ impl Run {
                 .get(actor)
                 .ok_or("missing grant recipient")?
                 .governor_titles;
-            if u32::from(available) < a.titles.ok_or("missing titles")? {
+            if u32::from(available) < titles {
                 return Err(format!("missing governor title grant for {actor:?}").into());
             }
             return Ok(());
         }
-        if a.kind == Kind::WorkCreated {
-            return self.bind_work(a);
+        if let Kind::WorkCreated(work) = &a.kind {
+            return self.bind_work(a, work);
         }
-        if a.kind == Kind::Congress {
-            return self.congress(a);
+        if let Kind::Congress { ballots } = &a.kind {
+            return self.congress(a.turn, ballots);
         }
-        if a.kind == Kind::Draw {
-            return self.draw(a);
+        if let Kind::Draw(draw) = &a.kind {
+            return self.draw(draw);
         }
 
-        if a.kind == Kind::Phase {
+        if matches!(a.kind, Kind::Phase) {
             let actor = seat(a.owner.ok_or("missing owner")?);
             let name = a.name.as_deref().ok_or("missing phase")?;
             if name == "closed" {
@@ -1025,7 +1023,9 @@ impl Run {
                 Call::UnknownCity => return Err("unknown governor post".into()),
                 Call::Check(..) | Call::Ignored => (),
             }
-            if a.name.as_deref() == Some("player_operation") && a.processed_at.is_none() {
+            if a.name.as_deref() == Some("player_operation")
+                && a.operation()?.processed_at.is_none()
+            {
                 return Err("missing governor execution report".into());
             }
             return Ok(());
@@ -1107,7 +1107,7 @@ impl Run {
         }
         // An AI claim is paid automatically when its points cross the
         // threshold during activation. Validate the resulting recruitment.
-        if a.kind == Kind::Effect {
+        if matches!(a.kind, Kind::Effect(_)) {
             let actor = seat(a.owner.ok_or("missing owner")?);
             if matches!(a.name.as_deref(), Some("delegation" | "embassy")) {
                 let host = seat(a.choice.ok_or("missing choice")?.try_into()?);
@@ -1192,9 +1192,9 @@ impl Run {
         if a.phase.as_deref() != Some("closing") && a.phase.as_deref() != Some("world") {
             self.cursor(a)?;
         }
-        if a.kind == Kind::Result {
+        if let Kind::Result(outcome) = &a.kind {
             let (event, subject) = self.pending.take().ok_or("unexpected unit result")?;
-            if a.action.as_ref().copied().map(u64::from) != Some(event) {
+            if outcome.action != event {
                 return Err("mispaired result".into());
             }
             let (id, request) = match subject {
@@ -1202,7 +1202,7 @@ impl Run {
                 Subject::OpeningRebase(id) => {
                     // Disabled airfields evacuate before the opening movement refresh.
                     // Check the exhaustion and the refreshed budget independently.
-                    let sample = a.after()?;
+                    let sample = outcome.sample()?;
                     let mut want = sample.values();
                     let state = self.sim.state();
                     if sample.moves != 0 || state.flight(id).is_none_or(|f| f.patrol.is_some()) {
@@ -1216,18 +1216,22 @@ impl Run {
                     );
                     return self.check(id, sample, want);
                 }
-                Subject::ReturnedLevy(kind) => return self.sample(a.after()?, &kind).map(|_| ()),
+                Subject::ReturnedLevy(kind) => {
+                    return self.sample(outcome.sample()?, &kind).map(|_| ());
+                }
                 Subject::DelayedMove(expected) => {
-                    if a.starts.as_deref() != Some(&[][..]) || !a.after()?.matches(&expected) {
+                    if outcome.starts.as_deref() != Some(&[][..])
+                        || !outcome.sample()?.matches(&expected)
+                    {
                         return Err("move on a delayed unit started or changed the unit".into());
                     }
                     return Ok(());
                 }
-                Subject::Spy(call) => return self.spy_return(call, a),
+                Subject::Spy(call) => return self.spy_return(call, outcome),
                 Subject::Unit(id, request) => (id, request),
             };
             if let Some((handler, started)) = request {
-                let starts = a.starts.as_deref().ok_or("missing operation trace")?;
+                let starts = outcome.starts.as_deref().ok_or("missing operation trace")?;
                 if started == starts.is_empty() {
                     return Err(format!(
                         "operation start expected {}, got {started}",
@@ -1244,27 +1248,27 @@ impl Run {
                         .ok_or("unstarted operation removed unit")?;
                     let queued = u.has_pending_operation();
                     let front = if queued { handler } else { -1 };
-                    if a.after()?.queue != Some(u32::from(queued))
-                        || a.after()?.front != Some(front as i32)
+                    if outcome.sample()?.queue != Some(u32::from(queued))
+                        || outcome.sample()?.front != Some(front as i32)
                     {
                         return Err(format!(
                             "expected front {}, got {front}",
-                            a.after()?.front.ok_or("missing front")?
+                            outcome.sample()?.front.ok_or("missing front")?
                         )
                         .into());
                     }
                 }
             }
-            if a.after.is_none() {
+            if outcome.after.is_none() {
                 return if self.sim.state().units().get(id).is_none() {
                     Ok(())
                 } else {
                     Err("expected unit removal".into())
                 };
             }
-            return self.check(id, a.after()?, a.after()?.values());
+            return self.check(id, outcome.sample()?, outcome.sample()?.values());
         }
-        if a.kind == Kind::Unlock {
+        if matches!(a.kind, Kind::Unlock) {
             let actor = seat(a.owner.ok_or("missing owner")?);
             let player = self.sim.state().players().get(actor).unwrap();
             let r = self.sim.rules();
@@ -1286,7 +1290,7 @@ impl Run {
         }
         if !matches!(
             a.kind,
-            Kind::Action | Kind::Selection | Kind::Input | Kind::Clear
+            Kind::Action(_) | Kind::Selection | Kind::Input | Kind::Clear
         ) {
             return Err(format!("unhandled {:?}", a.kind).into());
         }
@@ -1310,7 +1314,7 @@ impl Run {
             .into());
         }
         // Progress notifications must never select or replace research.
-        if a.kind == Kind::Selection {
+        if matches!(a.kind, Kind::Selection) {
             let civic = civic(s, a.key.as_deref().ok_or("missing key")?)?;
             return if player.current_civic == Some(civic)
                 || player.civic_progress_precise(civic.index()) > 0
@@ -1409,7 +1413,7 @@ impl Run {
                     camp,
                     deal: c6_rules::barbarians::ClanDeal::Bribe,
                 });
-                let processed = a.processed_at;
+                let processed = a.operation()?.processed_at;
                 match self.sim.step(actor, command) {
                     Ok(()) if processed.is_some() => Ok(()),
                     Ok(()) => Err("native declined the clan bribe".into()),
@@ -1424,7 +1428,7 @@ impl Run {
                 }
             }
             "player_operation" => {
-                if a.processed_at.is_none() {
+                if a.operation()?.processed_at.is_none() {
                     return Err("missing player operation execution".into());
                 }
                 if a.type_key.as_deref() == Some("SET_ESCAPE_ROUTE") {
@@ -1459,7 +1463,7 @@ impl Run {
                     Some("CITYCOMMAND_DESTROY" | "CITYCOMMAND_RANGE_ATTACK")
                 ) =>
             {
-                let local = a.city.ok_or("missing city")?.try_into()?;
+                let local = a.operation()?.city.ok_or("missing city")?.try_into()?;
                 let city = if a.type_key.as_deref() == Some("CITYCOMMAND_DESTROY") {
                     // A captured city receives a new local ID before its first save.
                     let city = s.pending_capture().ok_or("no pending capture")?.city;
@@ -1486,7 +1490,10 @@ impl Run {
             {
                 let city = *self
                     .cities
-                    .get(&(actor, a.city.ok_or("missing city")?.try_into()?))
+                    .get(&(
+                        actor,
+                        a.operation()?.city.ok_or("missing city")?.try_into()?,
+                    ))
                     .ok_or("unknown purchasing city")?;
                 let plot = coordinate(
                     a.params()?.x.ok_or("missing x")?.try_into()?,
@@ -1497,7 +1504,10 @@ impl Run {
             "city_command" if a.type_key.as_deref() == Some("CITYCOMMAND_SET_FOCUS") => {
                 let city = *self
                     .cities
-                    .get(&(actor, a.city.ok_or("missing city")?.try_into()?))
+                    .get(&(
+                        actor,
+                        a.operation()?.city.ok_or("missing city")?.try_into()?,
+                    ))
                     .ok_or("unknown focus city")?;
                 // SetFocus v1, zero modifiers, directive Favor, yield Food.
                 let enabled = match a.params()?.wire.as_deref() {
@@ -1534,7 +1544,10 @@ impl Run {
             "slot_policy" | "government" => self.issue(actor, policy_command(s, actor, a)?),
             "deal" => self.deal(actor, a),
             "production_clear" => {
-                let city = self.city(actor, a.city.ok_or("missing city")?.try_into()?)?;
+                let city = self.city(
+                    actor,
+                    a.operation()?.city.ok_or("missing city")?.try_into()?,
+                )?;
                 let s = self.sim.state();
                 for index in (0..s.cities().get(city).ok_or("lost city")?.queue.len()).rev() {
                     self.issue(
@@ -1549,7 +1562,7 @@ impl Run {
                 orders::research(self.sim.state(), a).ok_or("unknown research")?,
             ),
             "unit_operation" | "unit_command" | "finish_moves" => {
-                if name == "unit_operation" && a.append != Some(0) {
+                if name == "unit_operation" && a.operation()?.append != Some(0) {
                     return Err("unsupported appended unit operation".into());
                 }
                 if a.unit_key.as_deref() == Some("UNIT_SPY") {
@@ -1566,11 +1579,11 @@ impl Run {
                 // Manager::Add clears a replacement queue before looking
                 // up its handler. NO_OPERATION therefore can cancel a move.
                 if name == "unit_operation"
-                    && a.handler == Some(-1)
-                    && a.hash.as_deref() == Some("00000000")
-                    && a.parameters.is_none()
-                    && a.mode == Some(0)
-                    && a.append == Some(0)
+                    && a.operation()?.handler == Some(-1)
+                    && a.operation()?.hash.as_deref() == Some("00000000")
+                    && a.operation()?.parameters.is_none()
+                    && a.operation()?.mode == Some(0)
+                    && a.operation()?.append == Some(0)
                 {
                     let before = a.before()?;
                     let unit = self.sim.state().units().get(id).ok_or("missing unit")?;
@@ -1672,8 +1685,8 @@ impl Run {
                     && a.type_key.as_deref() == Some("UNITOPERATION_MOVE_TO")
                     && before.x == -9999
                     && before.y == -9999
-                    && a.handler == Some(19)
-                    && a.append == Some(0)
+                    && a.operation()?.handler == Some(19)
+                    && a.operation()?.append == Some(0)
                     && self.sim.state().units().get(id).is_none()
                 {
                     self.check_delayed(
@@ -1710,7 +1723,10 @@ impl Run {
                         .sim
                         .submit_operation(actor, order)
                         .map_err(|e| format!("{e:?}"))?;
-                    Some((i64::from(a.handler.ok_or("missing handler")?), started))
+                    Some((
+                        i64::from(a.operation()?.handler.ok_or("missing handler")?),
+                        started,
+                    ))
                 } else {
                     // The controller may clear the old roster slot before cleanup.
                     // The successor never inherits this move.
@@ -1741,7 +1757,10 @@ impl Run {
                 if a.type_key.as_deref() == Some("CITYOPERATION_BUILD")
                     || a.type_key.as_deref() == Some("CITYCOMMAND_PURCHASE") =>
             {
-                let city = self.city(actor, a.city.ok_or("missing city")?.try_into()?)?;
+                let city = self.city(
+                    actor,
+                    a.operation()?.city.ok_or("missing city")?.try_into()?,
+                )?;
                 let name = a.params()?.item.as_deref().ok_or("unknown build")?;
                 let r = self.sim.rules();
                 let item = if name.starts_with("UNIT_") {
@@ -1891,7 +1910,12 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
     let (header, start, tech, civic) = data.setup.as_ref().ok_or("missing opening")?;
     let mut saves = data.checkpoints.iter();
     let first = saves.next().ok_or("missing first checkpoint")?;
-    if first.row != 0 || data.events.first().is_none_or(|e| e.kind != Kind::Frame) {
+    if first.row != 0
+        || data
+            .events
+            .first()
+            .is_none_or(|e| !matches!(e.kind, Kind::Frame))
+    {
         return Err("missing opening frame".into());
     }
     let mut sim = opening::load(header, start)?;
@@ -1922,8 +1946,15 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
     while let Some((i, _)) = run.controller.next()? {
         let a = &data.events[i];
         if terminal {
-            if a.kind != Kind::Footer
-                || a.frames != Some(frame_count)
+            let Kind::Footer {
+                winner,
+                frames,
+                condition: expected,
+            } = &a.kind
+            else {
+                return Err("missing footer".into());
+            };
+            if *frames != frame_count
                 || run.controller.next()?.is_some()
                 || saves.next().is_some()
                 || run.pending.is_some()
@@ -1945,10 +1976,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
                 Score => "score",
                 LastStanding => "default",
             };
-            if a.condition.as_deref() != Some(condition)
-                || a.turn != v.turn
-                || seat(a.winner.ok_or("missing winner")?) != v.winner
-            {
+            if expected.as_str() != condition || a.turn != v.turn || seat(*winner) != v.winner {
                 return Err(format!("unexpected victory {v:?}, expected {a}").into());
             }
             println!(
@@ -1957,7 +1985,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
             );
             return Ok(());
         }
-        let frame = if a.kind == Kind::Frame {
+        let frame = if matches!(a.kind, Kind::Frame) {
             let f = saves.next().ok_or("missing checkpoint")?;
             if f.row as usize != i || f.step != a.step || f.turn != a.turn {
                 return Err("wrong checkpoint".into());
@@ -1974,7 +2002,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
             run.step(a)
         };
         if let Some(out) = trace.as_mut()
-            && a.kind == Kind::Phase
+            && matches!(a.kind, Kind::Phase)
             && a.name.as_deref() == Some("activate")
             && result.is_ok()
             && let Some(map) = run.sim.state().initial_danger()
