@@ -125,6 +125,7 @@ pub(crate) struct Derived {
     pub(crate) envoys: Vec<Arc<envoys::Schedule>>,
     pub(crate) providers: Vec<Vec<regional::Provider>>,
     recipients: Vec<Vec<CityId>>,
+    structures: Vec<Arc<economy::Structures>>,
     pub(crate) parts: Vec<Option<Arc<crate::economy::CityParts>>>,
     pub(crate) assignments: Vec<Option<Arc<economy::citizens::Assignment>>>,
     pub(crate) effects: crate::modifiers::Effects,
@@ -419,13 +420,31 @@ impl GameState {
         }
     }
 
-    fn install_tile(&mut self, p: PlotId, tile: economy::TileDerived) {
+    fn install_tile(&mut self, p: PlotId, tile: economy::TileDerived) -> bool {
+        let mut worked = false;
         if let Some(city) = self.board.city_owner(p) {
             let old = self.tile(p);
             let housing = tile.housing - old.housing;
             let old_site = old.site;
             let jobs = (old.jobs() != tile.jobs()).then_some(tile.jobs().is_some());
-            if jobs.is_some() || old.tourism_site != tile.tourism_site {
+            let tourism_changed = old.tourism_site != tile.tourism_site;
+            let delta = tile.worker_yields() - old.worker_yields();
+            if delta != c6_core::Yields::ZERO
+                && let Some(c) = self.cities().get(city)
+                && p != c.plot
+            {
+                let workers = c.worked_plots.iter().filter(|&&q| p == q).count();
+                if workers > 0
+                    && let Some(parts) = &mut self.derived_mut().parts[city.index()]
+                {
+                    worked = true;
+                    let parts = Arc::make_mut(parts);
+                    for _ in 0..workers {
+                        parts.worked += delta;
+                    }
+                }
+            }
+            if jobs.is_some() || tourism_changed {
                 self.update_work_area(city, p, jobs, tile.tourism_site);
             }
             if housing != 0 {
@@ -442,14 +461,77 @@ impl GameState {
             }
         }
         Arc::make_mut(&mut self.derived_mut().tiles)[p.index()] = tile;
+        worked
     }
 
-    fn refresh_parts(&mut self, id: CityId) {
+    // Building and district rows read the installed effects and plot yields.
+    // Neither calculation reads the structure totals it updates.
+    pub(super) fn building_income(&mut self, id: CityId, kind: c6_core::BuildingKind) {
+        let mut sites = std::mem::take(&mut self.derived_mut().structures);
+        if let Some(c) = self.cities().get(id) {
+            Arc::make_mut(&mut sites[id.index()]).building_changed(self, c, kind);
+        }
+        self.derived_mut().structures = sites;
+        self.local_income(id);
+    }
+
+    pub(super) fn forget_district_income(&mut self, city: CityId, id: c6_core::DistrictId) {
+        let mut sites = std::mem::take(&mut self.derived_mut().structures);
+        Arc::make_mut(&mut sites[city.index()]).remove_district(self, id);
+        self.derived_mut().structures = sites;
+    }
+
+    pub(super) fn district_income(&mut self, id: CityId) {
+        let mut sites = std::mem::take(&mut self.derived_mut().structures);
+        if let Some(c) = self.cities().get(id) {
+            Arc::make_mut(&mut sites[id.index()]).districts_changed(self, c);
+        }
+        self.derived_mut().structures = sites;
+        self.local_income(id);
+    }
+
+    // Changes of ownership, religion or city-wide policy can affect every
+    // building and district in the city, even without a tile edit.
+    pub(super) fn reprice_structures(&mut self, id: CityId) {
+        let mut sites = std::mem::take(&mut self.derived_mut().structures);
+        if let Some(c) = self.cities().get(id) {
+            Arc::make_mut(&mut sites[id.index()]).reprice(self, c);
+        }
+        self.derived_mut().structures = sites;
+        self.refresh_city_totals(id, true);
+    }
+
+    fn refresh_city_totals(&mut self, id: CityId, include_works: bool) {
         let Some(city) = self.cities().get(id) else {
             return;
         };
-        let local = economy::build_parts(self, city);
-        self.derived_mut().parts[id.index()] = Some(Arc::new(local));
+        let prior = self.derived().parts[id.index()].as_deref();
+        let works = if let Some(p) = prior
+            && !include_works
+        {
+            p.works
+        } else {
+            crate::progression::works::owner_output(self, city).0
+        };
+        let worked = prior.map_or_else(
+            || economy::worked(self, city, &city.worked_plots),
+            |p| p.worked,
+        );
+        let mut local = economy::city_totals(
+            self,
+            city,
+            &self.derived().structures[id.index()],
+            worked,
+            works,
+        );
+        let slot = &mut self.derived_mut().parts[id.index()];
+        if let Some(parts) = slot {
+            local.output = parts.output;
+            *Arc::make_mut(parts) = local;
+        } else {
+            *slot = Some(Arc::new(local));
+        }
+        self.touch_city(id);
         // Happiness predicates read the installed amenity totals.
         self.refresh_output(id);
     }
@@ -554,8 +636,7 @@ impl GameState {
     }
 
     pub(super) fn local_income(&mut self, id: CityId) {
-        self.touch_city(id);
-        self.refresh_parts(id);
+        self.refresh_city_totals(id, false);
     }
 
     pub(super) fn queue_changed(&mut self, id: CityId) {
@@ -722,7 +803,7 @@ impl GameState {
         }
         for i in 0..self.cities().slot_count() {
             let id = CityId::from_index(i);
-            self.refresh_parts(id);
+            self.reprice_structures(id);
             self.refresh_route_total(id);
         }
     }
@@ -743,6 +824,7 @@ impl GameState {
         d.work_areas[id.index()] = WorkArea::default();
         d.renewable_sites[id.index()].clear();
         d.frontiers[id.index()].clear();
+        d.structures[id.index()] = Default::default();
         d.parts[id.index()] = None;
         d.assignments[id.index()] = None;
         d.war_targets[id.index()] = WarTarget::default();
@@ -820,6 +902,7 @@ impl GameState {
         d.advance();
         d.city_tick.resize(count, 0);
         d.renewable_sites.resize_with(count, Vec::new);
+        d.structures.resize_with(count, Default::default);
         d.parts.resize(count, None);
         d.assignments.resize(count, None);
         d.war_targets.resize_with(count, WarTarget::default);
@@ -988,7 +1071,10 @@ impl GameState {
                 self.mark_territory(&mut plots, c);
             }
         }
-        self.refresh_territory(plots, cities);
+        plots.sort_unstable();
+        plots.dedup();
+        self.refresh_appeal(&plots);
+        self.plot_income(plots.into_iter(), cities, true, true);
     }
 
     pub(super) fn regional_reach(&mut self, id: PlayerId) {
@@ -1012,7 +1098,7 @@ impl GameState {
         plots.sort_unstable();
         plots.dedup();
         self.refresh_appeal(&plots);
-        self.plot_income(plots.into_iter(), cities, true);
+        self.plot_income(plots.into_iter(), cities, true, false);
     }
 
     fn plot_income(
@@ -1020,10 +1106,12 @@ impl GameState {
         plots: impl Iterator<Item = PlotId>,
         cities: &[CityId],
         structural: bool,
+        empire: bool,
     ) {
         // Structural edits can change fixed output independently of jobs
         // (e.g. an aqueduct's geothermal amenity across the border).
         let mut affected: Vec<_> = cities.iter().map(|&id| (id, true)).collect();
+        let mut sites = std::mem::take(&mut self.derived_mut().structures);
         for p in plots {
             if self.board().owner(p).is_none() {
                 continue;
@@ -1032,14 +1120,11 @@ impl GameState {
             let old = self.tile(p);
             let changed = tile != *old;
             let site_changed = tile.site != old.site;
-            let delta = tile.worker_yields() - old.worker_yields();
-            if changed {
-                self.install_tile(p, tile);
-            }
+            let worked = changed && self.install_tile(p, tile);
             let Some(id) = self.board().city_owner(p) else {
                 continue;
             };
-            if cities.contains(&id) || (!structural && !changed) {
+            if (!structural && !changed) || (empire && cities.contains(&id)) {
                 continue;
             }
             let Some(c) = self.cities().get(id) else {
@@ -1054,20 +1139,22 @@ impl GameState {
                             .board()
                             .improvement(p)
                             .is_some_and(|k| self.rules().improvement(k).water_amenity)));
-            if !fixed {
-                let workers = c.worked_plots.iter().filter(|&&q| q == p).count();
-                if changed {
-                    self.touch_city(id);
-                }
-                if delta == c6_core::Yields::ZERO || workers == 0 {
-                    continue;
-                }
-                if let Some(parts) = &mut self.derived_mut().parts[id.index()] {
-                    let parts = Arc::make_mut(parts);
-                    for _ in 0..workers {
-                        parts.worked += delta;
-                    }
-                }
+            if let Some(d) = self
+                .board()
+                .district(p)
+                .and_then(|i| self.districts().get(i))
+                && d.city == id
+            {
+                Arc::make_mut(&mut sites[id.index()]).district(self, c, d);
+            }
+            if cities.contains(&id) {
+                continue;
+            }
+            if changed {
+                self.touch_city(id);
+            }
+            if !fixed && !worked {
+                continue;
             }
             if let Some((_, full)) = affected.iter_mut().find(|(other, _)| *other == id) {
                 *full |= fixed;
@@ -1075,8 +1162,11 @@ impl GameState {
                 affected.push((id, fixed));
             }
         }
+        self.derived_mut().structures = sites;
         for (city, full) in affected {
-            if full {
+            if empire && cities.contains(&city) {
+                self.reprice_structures(city);
+            } else if full {
                 self.local_income(city);
             } else {
                 self.refresh_output(city);
@@ -1163,6 +1253,7 @@ impl GameState {
             plots.iter().copied().filter_map(PlotId::into_option),
             &[],
             false,
+            false,
         );
     }
 
@@ -1199,7 +1290,7 @@ impl GameState {
         // Public Transport reads Neighborhood appeal independently of
         // adjacency, so a district appeal change needs fixed output too.
         let district_changed = self.refresh_appeal(&plots);
-        self.plot_income(plots.into_iter(), &[], district_changed);
+        self.plot_income(plots.into_iter(), &[], district_changed, false);
     }
 
     fn nearby_tiles(&mut self, p: PlotId) -> Vec<PlotId> {
@@ -1250,7 +1341,7 @@ impl GameState {
             })
             .collect();
         for id in affected {
-            self.refresh_parts(id);
+            self.reprice_structures(id);
         }
     }
     // The lead is independent of peace, alliances and Congress. Keep those
@@ -1334,7 +1425,7 @@ impl GameState {
         if let Some(city) = self.cities().get(origin)
             && self.has_city_state_bonus(city.owner, c6_rules::CityState::Singapore)
         {
-            self.refresh_parts(origin);
+            self.local_income(origin);
         }
         for city in [origin, destination] {
             if self.derived().trade.at(city).is_empty() {
@@ -1527,6 +1618,7 @@ impl GameState {
         self.plot_income(
             plots.into_iter().filter_map(PlotId::into_option),
             &[],
+            false,
             false,
         );
     }
@@ -1852,6 +1944,7 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
         assert_eq!(s.derived().surveyed, fresh.derived().surveyed);
         assert_eq!(s.derived().trade_tiles, fresh.derived().trade_tiles);
         assert_eq!(s.derived().work_areas, fresh.derived().work_areas);
+        assert_eq!(s.derived().structures, fresh.derived().structures);
         for (id, c) in s.cities().iter() {
             let expected = s.city_plots(id).filter(|&p| {
                 p != c.plot && s.board().city_owner(p) == Some(id) && s.tile(p).jobs().is_some()
@@ -2052,5 +2145,23 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
     w.clear_active_policies(actor);
     check(w.state());
     w.clear_city_queue(city);
+    check(w.state());
+
+    w.remove_improvement(plot);
+    w.set_city_worked_plots(city, vec![]);
+    let capital = w.cities().get(city).unwrap().districts[0];
+    let mut campus = *w.state().districts().get(capital).unwrap();
+    campus.kind = c6_core::DistrictKind::Campus;
+    campus.plot = plot;
+    let district = w.insert_district(campus);
+    check(w.state());
+    w.add_city_building(city, BuildingKind::Library);
+    check(w.state());
+    w.set_district_pillaged(district, true);
+    check(w.state());
+    w.set_district_pillaged(district, false);
+    check(w.state());
+    w.remove_city_building(city, BuildingKind::Library);
+    w.remove_district(district);
     check(w.state());
 }

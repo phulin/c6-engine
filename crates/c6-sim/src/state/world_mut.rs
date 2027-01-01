@@ -1346,7 +1346,7 @@ impl<'a> WorldMut<'a> {
                     if adjacency {
                         self.state.district_adjacencies(city);
                     }
-                    self.state.local_income(city);
+                    self.state.reprice_structures(city);
                 }
             }
         }
@@ -1630,7 +1630,7 @@ impl WorldMut<'_> {
             return;
         };
         for city in p.cities.clone() {
-            self.state.local_income(city);
+            self.state.reprice_structures(city);
         }
     }
 

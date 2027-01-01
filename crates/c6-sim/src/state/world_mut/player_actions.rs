@@ -90,7 +90,7 @@ impl WorldMut<'_> {
             for source in sources {
                 p.retain_specialty_requirement(city, source, threshold);
             }
-            self.state.local_income(city);
+            self.state.reprice_structures(city);
         }
     }
 
@@ -213,7 +213,7 @@ impl WorldMut<'_> {
                         _ => true,
                     }
                 }) {
-                    self.state.local_income(city);
+                    self.state.reprice_structures(city);
                     continue;
                 }
                 if grants {
@@ -859,7 +859,7 @@ impl WorldMut<'_> {
     ) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.set_policy_adjacency(city, card, value);
-            self.state.local_income(city);
+            self.state.reprice_structures(city);
         }
     }
     pub fn change_reserved_resource(&mut self, id: PlayerId, resource: ResourceKind, delta: i32) {
@@ -1243,7 +1243,7 @@ impl WorldMut<'_> {
     ) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.retain_specialty_requirement(city, source, threshold);
-            self.state.local_income(city);
+            self.state.reprice_structures(city);
         }
     }
     pub fn change_influence_points(&mut self, id: PlayerId, delta: i32) {

@@ -38,7 +38,7 @@ impl WorldMut<'_> {
             for city in cities {
                 self.state
                     .city_effects_changed(&[city], CityChange::Religion);
-                self.state.local_income(city);
+                self.state.reprice_structures(city);
                 self.state.refresh_route_total(city);
             }
         }
@@ -99,7 +99,7 @@ impl WorldMut<'_> {
                 self.state.envoy_thresholds(owner);
             }
             self.state.city_effects_changed(&[id], CityChange::Religion);
-            self.state.local_income(id);
+            self.state.reprice_structures(id);
             self.state.refresh_route_total(id);
         } else if self.state.players.get(owner).is_some_and(|p| {
             matches!(
@@ -109,7 +109,7 @@ impl WorldMut<'_> {
         }) {
             // Dharma counts minority faiths even if the majority did not change.
             self.state.city_effects_changed(&[id], CityChange::Religion);
-            self.state.local_income(id);
+            self.state.reprice_structures(id);
         } else {
             self.state.touch_city(id);
         }
@@ -136,7 +136,7 @@ impl WorldMut<'_> {
         if self.state.cities.get(id).unwrap().majority_religion() != before {
             self.pressure_changed(id, before);
         } else {
-            self.state.local_income(id);
+            self.state.district_income(id);
         }
         self.state.refresh_city_trade(id);
     }

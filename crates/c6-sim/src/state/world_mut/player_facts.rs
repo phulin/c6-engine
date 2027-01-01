@@ -87,7 +87,7 @@ impl WorldMut<'_> {
                     self.state.tile_output(&plots);
                 }
                 if row.city_modifiers {
-                    self.state.local_income(city);
+                    self.state.reprice_structures(city);
                 } else if !plots.is_empty() {
                     self.state.refresh_workers(city);
                 }
@@ -141,7 +141,7 @@ impl WorldMut<'_> {
                 }
                 if !plots.is_empty() {
                     self.state.tile_output(&plots);
-                    self.state.local_income(city);
+                    self.state.reprice_structures(city);
                 } else if crate::modifiers::resource_plots(
                     self.state,
                     self.cities().get(city).unwrap(),
@@ -149,7 +149,7 @@ impl WorldMut<'_> {
                 .any(|p| revealed(p) && b.improvement(p).is_some())
                 {
                     // An improved foreign deposit can share the local city ID.
-                    self.state.local_income(city);
+                    self.state.reprice_structures(city);
                 }
                 if local {
                     self.state.refresh_city_trade(city);
@@ -598,7 +598,7 @@ impl WorldMut<'_> {
                             .collect();
                         self.state.tile_output(&plots);
                     }
-                    self.state.local_income(site);
+                    self.state.reprice_structures(site);
                     self.state.refresh_city_trade(site);
                 }
             }

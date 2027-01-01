@@ -249,7 +249,7 @@ impl WorldMut<'_> {
         let c = self.state.cities.get_mut(id).unwrap();
         if c.erased_follower_yields != erased {
             c.erased_follower_yields = erased;
-            self.state.local_income(id);
+            self.state.reprice_structures(id);
         }
     }
 
@@ -470,7 +470,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.erased_building_cards = value;
         }
-        self.state.local_income(id);
+        self.state.reprice_structures(id);
     }
 
     pub fn set_city_erased_building_percent(
@@ -481,7 +481,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.erased_building_percent = value;
         }
-        self.state.local_income(id);
+        self.state.district_income(id);
     }
 
     pub fn set_city_erased_consulate_faith(&mut self, id: CityId, value: i32) {
@@ -739,7 +739,7 @@ impl WorldMut<'_> {
                 city.building_eras.push((kind, era));
             }
         }
-        self.state.local_income(id);
+        self.state.building_income(id, kind);
     }
 
     pub fn add_city_building_plot(
@@ -1055,6 +1055,7 @@ impl WorldMut<'_> {
         } else {
             Vec::new()
         };
+        self.state.refresh_workers(id);
         self.state
             .city_effects_changed(&[id], c6_rules::modifier::CityChange::Religion);
         self.state.owned_yields(&[id]);
@@ -1386,7 +1387,7 @@ impl WorldMut<'_> {
                 c.building_plots.retain(|&(k, _)| k != kind);
             }
         }
-        self.state.local_income(id);
+        self.state.reprice_structures(id);
     }
     pub fn remove_city_district_dependencies(&mut self, id: CityId, dependent: BitMask128) {
         self.update_city(id, |c| {
@@ -1494,7 +1495,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.works.extend(works);
         }
-        self.state.local_income(id);
+        self.state.works_changed(id);
     }
 
     pub fn initiate_city_majority(&mut self, id: CityId) -> Option<ReligionId> {

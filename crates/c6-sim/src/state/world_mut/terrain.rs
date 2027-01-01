@@ -158,6 +158,17 @@ impl WorldMut<'_> {
             preserve(self, Edit::Feature(plot));
         }
         self.state.refresh_nearby_yields(plot);
+        if old != feature
+            && let Some(city) = self.board().city_owner(plot)
+            && let Some(owner) = self.board().owner(plot)
+            && let Some(player) = self.state.players().get(owner)
+            && self
+                .rules()
+                .leader(player.leader)
+                .is_some_and(|l| !l.building_feature_yields.is_empty())
+        {
+            self.state.reprice_structures(city);
+        }
         let b = self.board();
         if (old == Feature::Ice) != (feature == Feature::Ice)
             || (b.feature_danger(plot, old) > 0) != (b.feature_danger(plot, feature) > 0)

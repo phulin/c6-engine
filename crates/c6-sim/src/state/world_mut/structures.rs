@@ -77,7 +77,7 @@ impl WorldMut<'_> {
                         .collect();
                     self.state.tile_output(&sites);
                 }
-                self.state.local_income(city);
+                self.state.building_income(city, kind);
             }
             if district.role == DistrictRole::HolySite
                 || def.modifiers.iter().any(|m| {
@@ -766,6 +766,7 @@ impl WorldMut<'_> {
             .board
             .inland_districts
             .retain(|&(_, p)| p != d.plot);
+        self.state.forget_district_income(d.city, id);
         self.forget_district_grants(id);
         self.remove_reactors(|r| r.plot == d.plot);
         for site in &mut self.state.board.wonder_sites {
@@ -961,9 +962,13 @@ impl WorldMut<'_> {
                 c.pending_renewables
                     .retain(|&s| s != RenewableSource::Improvement(plot));
                 c.territory.retain(|&p| p != plot);
+                let worked = c.worked_plots.contains(&plot);
                 c.worked_plots.retain(|&p| p != plot);
                 c.locked_plots.retain(|&p| p != plot);
                 self.runtime.changes.supply.insert(c.owner.index());
+                if worked {
+                    self.state.refresh_workers(old);
+                }
             }
         }
         // XP2 attributes a park to the owner of its southern base tile.
@@ -1029,6 +1034,7 @@ impl WorldMut<'_> {
             owner.refresh_specialties(site.city);
         }
         self.state.war_sites_changed(site.city);
+        self.state.local_income(site.city);
         Some(site)
     }
 

@@ -8,8 +8,10 @@ use c6_rules::{Channel, TargetKind};
 
 pub(super) mod buildings;
 mod districts;
+mod structures;
 pub(crate) use districts::adjacency_tourism;
 pub use districts::district_output;
+pub(crate) use structures::Structures;
 mod income;
 pub use buildings::{building_output, building_output_before_happiness};
 pub use income::{IncomeQ8, research_turns};
@@ -705,127 +707,23 @@ pub(crate) fn worked(s: &GameState, c: &crate::state::City, workers: &[PlotId]) 
     }
     y
 }
-pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityParts {
+pub(crate) fn city_totals(
+    state: &GameState,
+    city: &crate::state::City,
+    structures: &Structures,
+    worked: Yields,
+    works: Yields,
+) -> CityParts {
     let rules = state.rules();
     let city_id = city.id;
-    let output = |p| plot_yields(state, p, Some(city.owner));
     let land = state.land_income(city_id);
-    let mut y = output(city.plot) + land.wonders;
-    let (mut base, mut powered_amenities) = (0, 0);
-    let mut maintenance = CityMaintenance::default();
-    let mut structure_housing = land.housing;
-    let mut appeal_housing = false;
-    // Operating buildings.
-    for bi in city.buildings.iter_ones() {
-        let b = &rules.buildings[bi];
-        if city.pillaged_buildings.contains(bi) {
-            if !b.blocks_coastal_flooding {
-                maintenance.damaged += b.maintenance;
-            }
-        } else {
-            if b.blocks_coastal_flooding {
-                maintenance.barriers += 1;
-            } else {
-                maintenance.buildings += b.maintenance;
-            }
-            structure_housing += b.housing.max(0);
-            if b.regional.is_none() {
-                base += b.amenities;
-                powered_amenities += b.powered_amenities;
-                y += buildings::intrinsic(state, city, b);
-            }
-        }
-    }
-
+    let mut y = plot_yields(state, city.plot, Some(city.owner)) + land.wonders + structures.yields;
     let ctx = Evaluation::for_city(state, city_id);
     let (flat, mut power_bonus) = ctx.city_flat_yields();
-    let mut plant_copy = 0;
-    let mut specialties = 0;
-    // HasDistrict and AreAllPillaged may refer to different instances.
-    // Charge once per qualifying kind, report every intact completion.
-    let mut completed = c6_core::BitMask64::EMPTY;
-    let mut intact = c6_core::BitMask64::EMPTY;
-    // The population policy adjusts buildings independently of district
-    // damage. A pillaged district supplies no adjacency for the second tier.
-    for &did in &city.districts {
-        if let Some(d) = state.districts().get(did) {
-            if !d.pillaged {
-                intact.insert(d.kind.index());
-            }
-            if !d.completed {
-                continue;
-            }
-            completed.insert(d.kind.index());
-            let mut ctx = Evaluation::for_city(state, city_id);
-            ctx.plot = Some(d.plot);
-            let (raw, adj) = if d.pillaged {
-                (Yields::ZERO, Yields::ZERO)
-            } else {
-                districts::output(d, ctx)
-            };
-            let role = rules.district(d.kind).role;
-            use c6_rules::DistrictRole::*;
-            let boost = buildings::policy_percent(ctx, role, raw);
-            if boost != 0 {
-                for bi in city
-                    .buildings
-                    .iter_ones()
-                    .filter(|&i| !city.pillaged_buildings.contains(i))
-                {
-                    let b = &rules.buildings[bi];
-                    if rules.district(b.district).role == role {
-                        y += buildings::policy_bonus(state, &ctx, b, boost, &mut power_bonus);
-                    }
-                }
-            }
-            if d.pillaged {
-                continue;
-            }
-            if role == Aqueduct
-                && state
-                    .board()
-                    .geometry()
-                    .neighbors_raw(d.plot)
-                    .into_iter()
-                    .any(|p| {
-                        p.is_some()
-                            && state.board().feature(p) == c6_rules::Feature::GeothermalFissure
-                    })
-            {
-                base += 1;
-            }
-            let district = rules.district(d.kind);
-            maintenance.reported_districts += district.maintenance;
-            structure_housing += district.housing;
-            appeal_housing |= !district.appeal_housing.is_empty();
-            specialties += i32::from(district.specialty);
-            // Buildings::GetYieldChange copies the full operating district
-            // yield (base plus modified adjacency), before city modifiers.
-            if matches!(role, Campus | IndustrialZone | Harbor) {
-                use c6_rules::DistrictCopy::*;
-                for i in city.buildings.iter_ones() {
-                    let b = &rules.buildings[i];
-                    if let Some(copy) = &b.district_copy
-                        && rules.district(b.district).role == role
-                        && !city.pillaged_buildings.contains(i)
-                    {
-                        match copy {
-                            ScienceToFaith => y.faith += adj.science,
-                            GoldToProduction => y.production += adj.gold,
-                            ProductionToProduction => plant_copy = adj.production,
-                        }
-                    }
-                }
-            }
-            y += adj;
-        }
-    }
-
-    completed.0 &= intact.0;
-    for i in completed.iter_ones() {
-        maintenance.districts += rules.districts[i].maintenance;
-    }
-
+    power_bonus += structures.power;
+    let plant_copy = structures.plant_copy;
+    let specialties = structures.specialties;
+    let powered_amenities = structures.powered_amenities;
     // The internal district exists from the start of wonder construction.
     for &(_, plot) in &city.wonder_districts {
         let mut ctx = Evaluation::for_city(state, city_id);
@@ -841,7 +739,7 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
 
     let (mut amenities, amenity_grants, garrison_amenities) =
         amenities::local_amenities(state, city, land);
-    amenities.non_luxury += base;
+    amenities.non_luxury += structures.amenities;
     if powered {
         amenities.non_luxury += powered_amenities;
     }
@@ -860,14 +758,14 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
         amenity_grants,
         flat,
         fixed: y,
-        structure_housing,
-        maintenance,
-        appeal_housing,
-        works: crate::progression::works::owner_output(state, city).0,
+        structure_housing: land.housing + structures.housing,
+        maintenance: structures.maintenance,
+        appeal_housing: structures.appeal_sites > 0,
+        works,
         powered,
         powered_amenities,
         power_bonus,
-        worked: worked(state, city, &city.worked_plots),
+        worked,
         plant_copy,
         project_power: city.powered_by_project(rules),
     }
