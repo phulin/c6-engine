@@ -1015,6 +1015,27 @@ impl WorldMut<'_> {
         }
     }
 
+    // The wonder affects improvements across city and player borders.
+    pub(super) fn artemis_amenities(&mut self, plot: PlotId) {
+        let b = self.board();
+        let mut cities = Vec::new();
+        for p in b.geometry().neighborhood(plot, 4) {
+            if matches!(
+                b.improvement(p),
+                Some(
+                    ImprovementKind::Camp | ImprovementKind::Pasture | ImprovementKind::Plantation
+                )
+            ) && let Some(city) = b.city_owner(p)
+                && !cities.contains(&city)
+            {
+                cities.push(city);
+            }
+        }
+        for city in cities {
+            self.state.local_income(city);
+        }
+    }
+
     fn wonder_changed(&mut self, id: CityId, kind: WonderKind, plot: PlotId) {
         use c6_rules::{Channel, TargetKind};
         if let Some(c) = self.state.cities.get(id) {
@@ -1028,27 +1049,8 @@ impl WorldMut<'_> {
             if def.prevents_floods {
                 self.refresh_floodplain_faith(id);
             }
-            // Artemis applies to improvements across city and player borders.
             if kind == WonderKind::TempleArtemis {
-                let b = self.board();
-                let mut cities = Vec::new();
-                for p in b.geometry().neighborhood(plot, 4) {
-                    if matches!(
-                        b.improvement(p),
-                        Some(
-                            c6_core::ImprovementKind::Camp
-                                | c6_core::ImprovementKind::Pasture
-                                | c6_core::ImprovementKind::Plantation
-                        )
-                    ) && let Some(city) = b.city_owner(p)
-                        && !cities.contains(&city)
-                    {
-                        cities.push(city);
-                    }
-                }
-                for city in cities {
-                    self.state.local_income(city);
-                }
+                self.artemis_amenities(plot);
             }
             let effects = &def.modifiers;
             // Some wonders (Eiffel Tower, Huey Teocalli) affect every city.

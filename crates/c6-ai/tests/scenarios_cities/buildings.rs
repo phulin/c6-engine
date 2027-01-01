@@ -452,6 +452,10 @@ fn thermal_bath_checks_owned_fissures_within_three_even_in_another_city() {
         assert_eq!(amenity(w, city), home + 2);
         assert_eq!(amenity(w, other), nearby);
         assert_eq!(tourism(w), initial + 3);
+        w.set_feature(plot(6), c6_rules::Feature::None);
+        assert_eq!(amenity(w, city), home);
+        w.set_feature(plot(6), c6_rules::Feature::GeothermalFissure);
+        assert_eq!(amenity(w, city), home + 2);
         w.pillage_building(city, bath);
         assert_eq!(tourism(w), initial);
     });
@@ -639,6 +643,26 @@ fn grand_bazaar_counts_each_local_improved_luxury_once_and_tracks_tile_swaps() {
         assert_eq!(amenities(w), base);
         complete(w, city, RepairBuilding(bazaar));
         assert_eq!(amenities(w), base + 1);
+    });
+}
+
+#[test]
+fn grand_bazaar_tracks_improved_luxuries_with_a_matching_foreign_city_number() {
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 5);
+        let rival = found(w, B, 10);
+        w.claim_plot_for_city(rival, plot(8));
+        w.add_city_building(city, building("grand_bazaar"));
+        let amenities = |w: &WorldMut<'_>| economy::city_net_amenities(w.state(), city);
+        let base = amenities(w);
+        w.set_resource(plot(8), ResourceKind::Silk);
+        w.set_improvement(
+            plot(8),
+            stock_rules().resource(ResourceKind::Silk).improvement,
+        );
+        assert_eq!(amenities(w), base + 1);
+        w.set_resource(plot(8), ResourceKind::NONE);
+        assert_eq!(amenities(w), base);
     });
 }
 

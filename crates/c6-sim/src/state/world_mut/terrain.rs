@@ -129,6 +129,9 @@ impl WorldMut<'_> {
         }
         let source = self.state.board.supplies_fresh_water(plot);
         self.state.board.feature[plot.index()] = feature;
+        if (old == Feature::GeothermalFissure) != (feature == Feature::GeothermalFissure) {
+            self.nearby_amenity_buildings(plot, c6_core::BuildingKind::ThermalBath);
+        }
         if old != feature
             && (matches!(old, Feature::Oasis | Feature::Lake | Feature::Ice)
                 || matches!(feature, Feature::Oasis | Feature::Lake | Feature::Ice))
@@ -195,7 +198,14 @@ impl WorldMut<'_> {
                 }
             }
         }
+        let old = self.board().resource(plot);
         self.state.board.resource[i] = resource;
+        if old.is_some_and(|k| self.rules().resource(k).class == c6_rules::ResourceClass::Luxury)
+            && (resource.is_none()
+                || self.rules().resource(resource).class != c6_rules::ResourceClass::Luxury)
+        {
+            self.nearby_amenity_buildings(plot, c6_core::BuildingKind::GrandBazaar);
+        }
         if let Some(city) = self.board().city_owner(plot) {
             self.state.refresh_city_trade(city);
         }

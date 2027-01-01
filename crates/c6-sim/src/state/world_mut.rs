@@ -114,7 +114,37 @@ impl<'a> WorldMut<'a> {
         self.units().get(id).expect("live unit")
     }
 
+    // Thermal Baths check ownership across city boundaries. Grand Bazaars
+    // match the working city's local number even across player boundaries.
+    fn nearby_amenity_buildings(&mut self, plot: PlotId, kind: c6_core::BuildingKind) {
+        let local = self.board().city_owner(plot);
+        for city in self
+            .state
+            .centers_near(plot, crate::economy::CITY_WORK_RADIUS as u16)
+        {
+            if Some(city) != local
+                && self
+                    .cities()
+                    .get(city)
+                    .unwrap()
+                    .has_operating_building(kind)
+            {
+                self.state.local_income(city);
+            }
+        }
+    }
+
     fn extraction_changed(&mut self, plot: PlotId) {
+        if self.board().feature(plot) == c6_rules::Feature::GeothermalFissure {
+            self.nearby_amenity_buildings(plot, c6_core::BuildingKind::ThermalBath);
+        }
+        if self
+            .board()
+            .resource(plot)
+            .is_some_and(|k| self.rules().resource(k).class == c6_rules::ResourceClass::Luxury)
+        {
+            self.nearby_amenity_buildings(plot, c6_core::BuildingKind::GrandBazaar);
+        }
         self.runtime.changes.supply.0 |= self.state.refresh_deposit(plot).0;
         // A Mahavihara can grant a technology even on a tile without a deposit.
         if self.board().improvement(plot).is_some_and(|k| {
@@ -669,7 +699,7 @@ impl<'a> WorldMut<'a> {
         self.cancel_tribe_targets(city_id);
         self.destroy_city_air_bases(city_id);
         self.end_assignments(city_id, None);
-        for p in territory {
+        for &p in &territory {
             let b = &mut self.state.board;
             let before = b.sight_owners(p);
             b.retained_adjacency.retain(|&(plot, _, _)| plot != p);
@@ -703,6 +733,16 @@ impl<'a> WorldMut<'a> {
             }
         }
         self.city_membership_changed(new_owner);
+        // Attachment assigned the new owner-local serial and slot.
+        for p in territory {
+            if self.board().improvement(p).is_some()
+                && self.board().resource(p).is_some_and(|k| {
+                    self.rules().resource(k).class == c6_rules::ResourceClass::Luxury
+                })
+            {
+                self.nearby_amenity_buildings(p, c6_core::BuildingKind::GrandBazaar);
+            }
+        }
         self.state.refresh_crossings(plot);
     }
 
@@ -748,6 +788,9 @@ impl<'a> WorldMut<'a> {
                     self.state.board.clear_wonder_damage(wonder);
                     self.state.wonders_built[wonder.index()] = WonderStatus::Destroyed;
                     self.state.board.wonder[p.index()] = WonderKind::NONE;
+                    if wonder == WonderKind::TempleArtemis {
+                        self.artemis_amenities(p);
+                    }
                 }
                 self.state.refresh_nearby_yields(p);
                 self.extraction_changed(p);

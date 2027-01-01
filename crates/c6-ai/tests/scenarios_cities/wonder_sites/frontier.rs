@@ -308,5 +308,7 @@ fn artemis_improvement_amenities_cross_borders_and_stop_at_four_tiles() {
         assert_eq!(amenities(w), [a, b]);
         w.set_wonder_pillaged(plot(4), false);
         assert_eq!(amenities(w), [a + 1, b + 1]);
+        w.remove_city(home);
+        assert_eq!(economy::city_net_amenities(w.state(), rival), b);
     });
 }
