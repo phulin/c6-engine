@@ -51,42 +51,43 @@ pub(super) fn split_output(
     }
     let auto = crate::modifiers::Evaluation::for_player(state, city.owner)
         .has_flag(c6_rules::RuleFlag::AutomaticTheme);
-    let bonus = |channel| {
-        crate::modifiers::Evaluation::for_city(state, city.id)
-            .sum_i32(c6_rules::TargetKind::City, channel)
-    };
+    use c6_rules::{Channel::*, TargetKind::City as Local};
+    let ctx = crate::modifiers::Evaluation::for_city(state, city.id);
+    let bonus = |channel| ctx.sum_i32(Local, channel);
+    let flat = |channel| ctx.sum_yields(Local, channel);
+    let writing = (flat(WritingYield), bonus(WritingTourismPercent));
+    let artwork = (Yields::ZERO, bonus(ArtTourismPercent));
+    let music = (Yields::ZERO, bonus(MusicTourismPercent));
+    let relic = (flat(RelicYield), bonus(ReligiousTourismPercent));
+    let artifact = (flat(ArtifactYield), bonus(ArtifactTourismPercent));
+    let mvemba = state
+        .players()
+        .get(city.owner)
+        .is_some_and(|p| p.leader == Some(c6_rules::Leader::Mvemba));
     output_with_theme(
         rules,
         city,
         RelicBonus {
-            both: bonus(c6_rules::Channel::RelicPercent),
-            faith: bonus(c6_rules::Channel::RelicFaithPercent),
+            both: bonus(RelicPercent),
+            faith: bonus(RelicFaithPercent),
         },
         crate::diplomacy::congress::major_effects(state, city.owner),
         |venue| auto && auto_eligible(rules, city, venue),
         |work| {
-            let kind = work.kind;
-            let mut ctx = crate::modifiers::Evaluation::for_city(state, city.id);
-            ctx.work = Some(kind);
-            let extra = ctx.sum_i32(
-                c6_rules::TargetKind::City,
-                c6_rules::Channel::WorkTourismPercent,
-            );
-            let mut flat = ctx.sum_yields(c6_rules::TargetKind::City, c6_rules::Channel::WorkYield);
-            if state
-                .players()
-                .get(city.owner)
-                .is_some_and(|p| p.leader == Some(c6_rules::Leader::Mvemba))
-                && (matches!(kind, WorkKind::Relic | WorkKind::Artifact)
+            let (mut flat, percent) = match work.kind {
+                WorkKind::Writing => writing,
+                WorkKind::Art => artwork,
+                WorkKind::Music => music,
+                WorkKind::Relic => relic,
+                WorkKind::Artifact => artifact,
+                WorkKind::Product(..) => (Yields::ZERO, 0),
+            };
+            if mvemba
+                && (matches!(work.kind, WorkKind::Relic | WorkKind::Artifact)
                     || art(work) == Some(Artwork::Sculpture))
             {
                 flat += Yields::whole(2, 2, 4, 0, 0, 1);
             }
-            let percent = if kind == WorkKind::Relic {
-                extra + super::culture::religious_tourism_bonus(state, city)
-            } else {
-                extra
-            };
             (flat, percent)
         },
         record,

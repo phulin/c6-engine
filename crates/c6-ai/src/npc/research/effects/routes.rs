@@ -43,7 +43,7 @@ impl Effects<'_> {
         whole(self.stream(total * (pct * ONE / 100), horizon))
     }
 
-    pub(super) fn work_tourism(&self, p: &Predicate, pct: i32, horizon: i32) -> i32 {
+    pub(super) fn work_tourism(&self, channel: Channel, pct: i32, horizon: i32) -> i32 {
         if self.view.player().kind == c6_sim::state::PlayerKind::CityState {
             return 0;
         }
@@ -56,15 +56,17 @@ impl Effects<'_> {
                 let mut counts = [0_i32; 6];
                 for work in &o.city.works {
                     match work.kind {
-                        WorkKind::Art if matches!(p, Predicate::Any(_)) => {
+                        WorkKind::Art if channel == Channel::ArtTourismPercent => {
                             if let Some(Object::Art(style)) =
                                 work.authorship.and_then(|a| a.id.object())
                             {
                                 counts[style as usize] += 1;
                             }
                         }
-                        WorkKind::Artifact if matches!(p, Predicate::Any(_)) => counts[4] += 1,
-                        WorkKind::Music if matches!(p, Predicate::Work(WorkKind::Music)) => {
+                        WorkKind::Artifact if channel == Channel::ArtifactTourismPercent => {
+                            counts[4] += 1
+                        }
+                        WorkKind::Music if channel == Channel::MusicTourismPercent => {
                             counts[5] += 1
                         }
                         _ => {}

@@ -187,7 +187,9 @@ impl<'a> Effects<'a> {
                 .sum(),
             (TradeTourismPercent, AddPercent(n)) => self.connected_tourism(*n),
             (TourismPercent, AddPercent(n)) => self.tourism(*n, horizon),
-            (WorkTourismPercent, AddPercent(n)) => self.work_tourism(&m.predicate, *n, horizon),
+            (ArtTourismPercent | ArtifactTourismPercent | MusicTourismPercent, AddPercent(n)) => {
+                self.work_tourism(m.channel, *n, horizon)
+            }
             (MaintenanceDiscount, Add(delta)) => {
                 let saving: i32 = v
                     .owned_units()

@@ -9,7 +9,6 @@ pub struct Evaluation<'a> {
     pub(super) foreign_player: Option<&'a crate::state::Player>,
     pub combat: Option<CombatEvalFacts<'a>>,
     pub great_person: Option<c6_rules::GreatPersonClass>,
-    pub work: Option<c6_rules::WorkKind>,
     pub adjacency: i32,
     /// Forecasts can replace the current queue item.
     pub(super) production: Option<crate::state::ProductionItem>,
@@ -30,7 +29,6 @@ impl<'a> Evaluation<'a> {
             foreign_player: None,
             combat: None,
             great_person: None,
-            work: None,
             adjacency: 0,
             production: None,
             target: None,

@@ -213,7 +213,6 @@ impl Evaluation<'_> {
             }),
 
             // Cities
-            Work(kind) => self.work == Some(*kind),
             CityIndustry(effect) => resources::industry(*self, *effect, false),
             CityCorporation(effect) => resources::industry(*self, Some(*effect), true),
             // HasGovernmentTierBuilding checks possession, not operability.

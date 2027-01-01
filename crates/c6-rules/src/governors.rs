@@ -47,7 +47,7 @@ impl GovernorKind {
 /// City-local effects begin at establishment. Appointment bonuses and
 /// promotions use the same channels as policies and building effects.
 pub(crate) fn install(rules: &mut crate::Ruleset) {
-    use crate::{Channel::*, ModifierDef, ModifierOp::*, Predicate::*, TargetKind::*, WorkKind};
+    use crate::{Channel::*, ModifierDef, ModifierOp::*, Predicate::*, TargetKind::*};
     use GovernorKind::*;
     use GovernorPromotion::*;
     use c6_core::Yields;
@@ -214,19 +214,18 @@ pub(crate) fn install(rules: &mut crate::Ruleset) {
         EstablishedPromotion(SpaceInitiative),
         AddPercent(30),
     );
-    add(
-        City,
-        WorkTourismPercent,
-        All(vec![
+    for channel in [
+        ArtTourismPercent,
+        WritingTourismPercent,
+        MusicTourismPercent,
+    ] {
+        add(
+            City,
+            channel,
             EstablishedPromotion(Curator),
-            Any(vec![
-                Work(WorkKind::Art),
-                Work(WorkKind::Writing),
-                Work(WorkKind::Music),
-            ]),
-        ]),
-        AddPercent(100),
-    );
+            AddPercent(100),
+        );
+    }
 
     add(
         City,

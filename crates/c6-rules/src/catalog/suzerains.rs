@@ -22,14 +22,10 @@ pub(super) fn install(r: &mut Ruleset) {
             op,
         })
     };
-    for (kind, science) in [
-        (crate::WorkKind::Writing, 2),
-        (crate::WorkKind::Artifact, 1),
-        (crate::WorkKind::Relic, 1),
-    ] {
+    for (channel, science) in [(WritingYield, 2), (ArtifactYield, 1), (RelicYield, 1)] {
         city(
-            WorkYield,
-            All(vec![ReceivesCityStateBonus(Anshan), Work(kind)]),
+            channel,
+            ReceivesCityStateBonus(Anshan),
             AddYields(Yields::whole(0, 0, 0, science, 0, 0)),
         );
     }

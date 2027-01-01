@@ -590,19 +590,16 @@ pub(super) fn attach(r: &mut Ruleset) {
             ModifierDef::flag(crate::RuleFlag::DisableGrievanceDecay, Always),
         ],
     );
-    use crate::WorkKind::*;
     add(
         "heritage_tourism",
-        vec![m(
-            City,
-            WorkTourismPercent,
-            Any(vec![Work(Art), Work(Artifact)]),
-            AddPercent(100),
-        )],
+        vec![
+            m(City, ArtTourismPercent, Always, AddPercent(100)),
+            m(City, ArtifactTourismPercent, Always, AddPercent(100)),
+        ],
     );
     add(
         "satellite_broadcasts",
-        vec![m(City, WorkTourismPercent, Work(Music), AddPercent(200))],
+        vec![m(City, MusicTourismPercent, Always, AddPercent(200))],
     );
     add(
         "future_counter_culture",

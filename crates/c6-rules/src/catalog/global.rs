@@ -31,11 +31,8 @@ pub(super) fn tourism(r: &mut Ruleset) {
     r.global_modifiers.extend([
         ModifierDef {
             target: TargetKind::City,
-            channel: Channel::WorkTourismPercent,
-            predicate: Predicate::All(vec![
-                Predicate::HasTech(printing),
-                Predicate::Work(WorkKind::Writing),
-            ]),
+            channel: Channel::WritingTourismPercent,
+            predicate: Predicate::HasTech(printing),
             op: ModifierOp::AddPercent(100),
         },
         ModifierDef {

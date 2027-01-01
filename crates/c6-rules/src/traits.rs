@@ -678,8 +678,8 @@ pub(crate) fn populate(def: &mut LeaderDef) {
             ModifierDef::flag(crate::RuleFlag::CultureBombConversion, Always),
             effect(
                 City,
-                WorkYield,
-                Work(crate::WorkKind::Relic),
+                RelicYield,
+                Always,
                 AddYields(Y::whole(0, 0, 4, 0, 2, 2)),
             ),
         ],

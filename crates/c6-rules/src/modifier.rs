@@ -236,7 +236,7 @@ channels! {
     SameReligionEnvoyBonus: Flat,
     EncampmentSpyDefense: Flat,
     CounterspySciencePerLevel: Flat,
-    WorkTourismPercent: Percent,
+    WritingTourismPercent: Percent,
     TourismReduction: Percent,
     WoundPenaltyDiscount: Percent,
     OuterDefenseStrength: Flat,
@@ -281,7 +281,7 @@ channels! {
     WonderEraCivicBoosts: Flat,
     OwnedLuxuryAmenities: Flat,
     OwnedLuxuryAttack: Flat,
-    WorkYield: Yields,
+    WritingYield: Yields,
     MilitaryToWildcard: Flat,
     MaxWarmongerPercent: Percent,
     MartialLawLoyalty: Flat,
@@ -343,6 +343,11 @@ channels! {
     RiversideProductionPercent: Percent,
     LuxuryAmenities: Flat [(City, ResourceDiversity(crate::ResourceClass::Luxury, _))],
     GarrisonAmenities: Flat,
+    ArtifactTourismPercent: Percent,
+    ArtTourismPercent: Percent,
+    MusicTourismPercent: Percent,
+    ArtifactYield: Yields,
+    RelicYield: Yields,
 }
 
 impl Channel {

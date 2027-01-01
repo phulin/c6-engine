@@ -695,11 +695,8 @@ pub(crate) fn install(r: &mut Ruleset) {
         ),
         add(
             City,
-            WorkTourismPercent,
-            All(vec![
-                Retired(ArtifactTourism),
-                Work(crate::WorkKind::Artifact),
-            ]),
+            ArtifactTourismPercent,
+            Retired(ArtifactTourism),
             AddPercent(200),
         ),
         add(

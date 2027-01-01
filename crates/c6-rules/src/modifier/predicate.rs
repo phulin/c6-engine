@@ -97,7 +97,6 @@ pub enum Predicate {
     ProducingBuildingIn(crate::DistrictRole),
     ProducingWeaponProject,
     HasGarrison,
-    Work(crate::WorkKind),
     EnemyTerritory,
     PopulationAtLeast(u16),
     AdjacencyAtLeast(i32),

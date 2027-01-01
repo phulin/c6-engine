@@ -1,6 +1,6 @@
 use super::*;
 use c6_core::{DistrictKind, TechKind, UnitKind};
-use c6_rules::{Channel::*, GovernorKind as G, GovernorPromotion as P, TargetKind, WorkKind};
+use c6_rules::{Channel::*, GovernorKind as G, GovernorPromotion as P, TargetKind};
 use c6_sim::state::ProductionItem;
 use c6_sim::{DiplomacyOrder, ProgressionOrder};
 use c6_sim::{modifiers::Evaluation, progression};
@@ -54,27 +54,19 @@ fn pingala_counts_every_citizen_and_doubles_local_scientist_points_after_establi
         (400, 400)
     );
     assert_eq!(before_other, economy::city_yields(w.state(), other));
-    let mut ctx = Evaluation::for_city(w.state(), city);
+    let ctx = Evaluation::for_city(w.state(), city);
     let pct = ctx.sum_yields(TargetKind::City, LocalYieldPercent);
     assert_eq!((pct.science, pct.culture), (15, 15));
     assert_eq!(ctx.sum_i32(TargetKind::City, SpaceProductionPercent), 30);
-    for kind in [
-        WorkKind::Writing,
-        WorkKind::Art,
-        WorkKind::Music,
-        WorkKind::Relic,
-        WorkKind::Artifact,
+    for channel in [
+        WritingTourismPercent,
+        ArtTourismPercent,
+        MusicTourismPercent,
     ] {
-        ctx.work = Some(kind);
-        assert_eq!(
-            ctx.sum_i32(TargetKind::City, WorkTourismPercent),
-            if matches!(kind, WorkKind::Relic | WorkKind::Artifact) {
-                0
-            } else {
-                100
-            }
-        );
+        assert_eq!(ctx.sum_i32(TargetKind::City, channel), 100);
     }
+    assert_eq!(ctx.sum_i32(TargetKind::City, ArtifactTourismPercent), 0);
+    assert_eq!(ctx.sum_i32(TargetKind::City, ReligiousTourismPercent), 0);
     progression::great_people::settle_great_people(&mut w, A);
     assert_eq!(
         w.state().players().get(A).unwrap().gp_points
@@ -258,7 +250,7 @@ fn harbormaster_doubles_gold_adjacency_only_for_commercial_hubs_and_harbors() {
         let after = economy::city_yields(w.state(), city);
         assert!(after.gold > before.gold);
         for (x, bonus) in [(1, 100), (3, 100), (4, 0)] {
-            let mut ctx = Evaluation::for_city(w.state(), city);
+            let ctx = Evaluation::for_city(w.state(), city);
             ctx.plot = Some(plot(x));
             assert_eq!(
                 ctx.sum_i32(TargetKind::City, DistrictAdjacencyPercent),
