@@ -126,6 +126,23 @@ impl Run {
         Ok(id)
     }
 
+    // A unit can be created and removed between samples, e.g. a
+    // captured Builder. Its delayed roster slot still identifies it.
+    fn check_delayed(&self, owner: PlayerId, local: u32, unit: &Value, name: &str) -> Result<()> {
+        let state = self.sim.state();
+        let (kind, hp) = state
+            .players()
+            .get(owner)
+            .and_then(|p| p.delayed_unit_at((local & 0xffff) as usize))
+            .ok_or_else(|| format!("missing delayed unit {owner:?}/{local} {name}"))?;
+        if unit["damage"] != 100 - hp.max(0)
+            || !state.rules().unit(kind).key.eq_ignore_ascii_case(key(name))
+        {
+            return Err(format!("unexpected delayed unit {kind:?} with {hp} HP").into());
+        }
+        Ok(())
+    }
+
     fn check(&self, id: UnitId, row: &Sample) -> Result<()> {
         let got = actual(self.sim.state().units().get(id));
         let want = expected(row);
@@ -233,7 +250,12 @@ impl Run {
                         .get(handle.0)
                         .is_some_and(|p| !p.alive)
                 {
-                    return Err(format!("unbound departing unit {handle:?}").into());
+                    self.check_delayed(
+                        handle.0,
+                        handle.1,
+                        u,
+                        u["unit_key"].as_str().ok_or("unit key")?,
+                    )?;
                 }
                 if self
                     .units
@@ -520,6 +542,7 @@ impl Run {
         };
         let mut terms = Terms::default();
         let mut joint_signers = [false; 2];
+        let mut allies = [false; 2];
         for item in row["items"].as_array().ok_or("missing working deal")? {
             let from = seat(number(item, "from")?);
             let to = seat(number(item, "to")?);
@@ -608,6 +631,31 @@ impl Run {
                         terms.peace.get_or_insert_default();
                         continue;
                     }
+                    (Some("00000000"), Some("6932036b"), DURATION) => {
+                        use c6_rules::Alliance as Kind;
+                        let Some([0x234988cf, 2, 0, 0, index]) =
+                            item["parameters"].as_str().and_then(orders::wire_words)
+                        else {
+                            return Err("invalid alliance parameters".into());
+                        };
+                        // Alliances table order in the XP2 gameplay database.
+                        let kind = match index {
+                            0 => Kind::Research,
+                            1 => Kind::Cultural,
+                            2 => Kind::Economic,
+                            3 => Kind::Military,
+                            4 => Kind::Religious,
+                            _ => return Err(format!("unknown alliance {index}").into()),
+                        };
+                        if allies[give as usize] || *terms.alliance.get_or_insert(kind) != kind {
+                            return Err("inconsistent alliance items".into());
+                        }
+                        allies[give as usize] = true;
+                        if allies[!give as usize] {
+                            continue;
+                        }
+                        Alliance
+                    }
                     (Some("00000000"), Some("236dda8a"), DURATION) => {
                         use c6_sim::state::diplomacy::{WarAgreement, WarCause};
                         let Some([0x234988cf, 2, 0, 0, opponent]) =
@@ -636,6 +684,9 @@ impl Run {
                     _ => return Err(format!("unsupported deal item {item}").into()),
                 },
             );
+        }
+        if allies[0] != allies[1] {
+            return Err("missing alliance partner".into());
         }
         if joint_signers[0] != joint_signers[1] {
             return Err("missing joint war partner".into());
@@ -1420,22 +1471,12 @@ impl Run {
                     && a["handler"] == 19
                     && a["append"] == 0
                 {
-                    let slot = (number(before, "id")? & 0xffff) as usize;
-                    let s = self.sim.state();
-                    let (kind, hp) = s
-                        .players()
-                        .get(actor)
-                        .and_then(|p| p.delayed_unit_at(slot))
-                        .ok_or("missing delayed unit")?;
-                    if before["damage"] != 100 - hp.max(0)
-                        || !s
-                            .rules()
-                            .unit(kind)
-                            .key
-                            .eq_ignore_ascii_case(key(a["unit_key"].as_str().unwrap()))
-                    {
-                        return Err(format!("unexpected delayed unit {kind:?} with {hp} HP").into());
-                    }
+                    self.check_delayed(
+                        actor,
+                        number(before, "id")?,
+                        before,
+                        a["unit_key"].as_str().ok_or("unit key")?,
+                    )?;
                     let replacing = self.delayed_moves.remove(&id);
                     if before["queue"] != usize::from(replacing)
                         || before["front"] != if replacing { 19 } else { -1 }
