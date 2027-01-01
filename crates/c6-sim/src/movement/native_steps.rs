@@ -460,8 +460,8 @@ fn projected_move_rejects_a_hostile_warrior_in_fog() {
     projected_enemy_goal(false, false);
 }
 
-// Standard 43386. The route search cannot see a scout in fog, but
-// executing the builder's non-attacking order fails before the first step.
+// Standard 43386. Placement rejects a builder's occupied stop
+// in fog before the first step, even when the scout isn't visible.
 #[test]
 fn ordinary_ai_move_checks_an_explored_goal_in_fog_on_execution() {
     occupied_ai_goal(false);
@@ -504,7 +504,7 @@ fn occupied_ai_goal(attack: bool) {
     assert_eq!(p.discovered.contains(destination.index()), !attack);
     assert!(!p.visible.contains(destination.index()));
     let mut q = SpatialQueries::new(w.state(), actor);
-    assert!(q.ordered(unit, destination, Policy::MOVE).is_some());
+    assert!(q.ordered(unit, destination, Policy::MOVE).is_none());
     let mut sim = Simulator::from_snapshot(state);
     let before = sim.state().units().get(unit).unwrap().movement;
     assert!(!before.is_zero());
