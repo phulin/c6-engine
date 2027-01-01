@@ -475,10 +475,63 @@ impl GameState {
         self.local_income(id);
     }
 
+    pub(super) fn policy_income(
+        &mut self,
+        id: CityId,
+        mut buildings: c6_core::BitMask128,
+        roles: c6_core::BitMask64,
+    ) -> bool {
+        let c = self.cities().get(id).unwrap();
+        buildings.0 &= c.buildings.0 & !c.pillaged_buildings.0;
+        if buildings.is_empty() && roles.is_empty() {
+            return false;
+        }
+        let mut sites = std::mem::take(&mut self.derived_mut().structures);
+        let city = self.cities().get(id).unwrap();
+        let mut changed = false;
+        for i in buildings.iter_ones() {
+            Arc::make_mut(&mut sites[id.index()]).building_changed(
+                self,
+                city,
+                self.rules().buildings[i].kind,
+            );
+            changed = true;
+        }
+        if !roles.is_empty() {
+            for &district in &city.districts {
+                if let Some(d) = self.districts().get(district)
+                    && d.completed
+                    && roles.contains(self.rules().district(d.kind).role as usize)
+                {
+                    Arc::make_mut(&mut sites[id.index()]).district(self, city, d);
+                    changed = true;
+                }
+            }
+        }
+        self.derived_mut().structures = sites;
+        if changed {
+            self.local_income(id);
+        }
+        changed
+    }
+
     pub(super) fn forget_district_income(&mut self, city: CityId, id: c6_core::DistrictId) {
         let mut sites = std::mem::take(&mut self.derived_mut().structures);
         Arc::make_mut(&mut sites[city.index()]).remove_district(self, id);
         self.derived_mut().structures = sites;
+    }
+
+    pub(super) fn district_grant_changed(&mut self, id: c6_core::DistrictId) {
+        let Some(&d) = self.districts().get(id) else {
+            return;
+        };
+        let city = d.city;
+        let mut sites = std::mem::take(&mut self.derived_mut().structures);
+        if let Some(c) = self.cities().get(city) {
+            Arc::make_mut(&mut sites[city.index()]).district(self, c, &d);
+        }
+        self.derived_mut().structures = sites;
+        self.local_income(city);
     }
 
     pub(super) fn district_income(&mut self, id: CityId) {
@@ -1333,15 +1386,15 @@ impl GameState {
         let affected: Vec<_> = self
             .cities()
             .iter()
-            .filter_map(|(id, c)| {
-                c.buildings
-                    .iter_ones()
-                    .any(|i| r.buildings[i].faith_per_era != 0)
-                    .then_some(id)
+            .flat_map(|(id, c)| {
+                c.buildings.iter_ones().filter_map(move |i| {
+                    let def = &r.buildings[i];
+                    (def.faith_per_era != 0).then_some((id, def.kind))
+                })
             })
             .collect();
-        for id in affected {
-            self.reprice_structures(id);
+        for (id, kind) in affected {
+            self.building_income(id, kind);
         }
     }
     // The lead is independent of peace, alliances and Congress. Keep those
@@ -2157,10 +2210,19 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
     check(w.state());
     w.add_city_building(city, BuildingKind::Library);
     check(w.state());
+    w.add_city_building(city, BuildingKind::ResearchLab);
+    w.set_active_policies(actor, vec![c6_core::PolicyKind::ThirdAlternative]);
+    check(w.state());
+    w.set_active_policies(actor, vec![c6_core::PolicyKind::Rationalism]);
+    for population in [14, 15, 16, 14] {
+        w.set_city_population(city, population);
+        check(w.state());
+    }
     w.set_district_pillaged(district, true);
     check(w.state());
     w.set_district_pillaged(district, false);
     check(w.state());
+    w.remove_city_building(city, BuildingKind::ResearchLab);
     w.remove_city_building(city, BuildingKind::Library);
     w.remove_district(district);
     check(w.state());

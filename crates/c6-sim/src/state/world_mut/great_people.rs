@@ -81,22 +81,18 @@ impl WorldMut<'_> {
     pub fn grant_holy_science(&mut self, district: DistrictId) {
         let old = self.state.great_people.holy_science.replace(district);
         for site in old.into_iter().chain([district]) {
-            if let Some(d) = self.state.districts.get(site) {
-                self.state.district_income(d.city);
-            }
+            self.state.district_grant_changed(site);
         }
     }
     pub fn remove_district_grants(&mut self, id: DistrictId) {
         let g = &mut self.state.great_people;
         g.adjacency_tourism.retain(|&site| site != id);
-        if g.holy_science == Some(id) {
-            g.holy_science = None;
-        }
         if g.extra_air_slot == Some(id) {
             g.extra_air_slot = None;
         }
-        if let Some(d) = self.state.districts.get(id) {
-            self.state.district_income(d.city);
+        if g.holy_science == Some(id) {
+            g.holy_science = None;
+            self.state.district_grant_changed(id);
         }
     }
 }

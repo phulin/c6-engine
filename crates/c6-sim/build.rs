@@ -55,6 +55,7 @@ fn main() {
     layouts[TargetKind::Combat as usize]
         .scalars
         .push(CombatStrength);
+    let mut population_tiers = std::collections::BTreeSet::new();
     let mut file = String::new();
     writeln!(file, "static PROGRAMS: [Program; {}] = [", rows.len()).unwrap();
     for (i, m) in rows.into_iter().enumerate() {
@@ -62,6 +63,15 @@ fn main() {
         let d = &m.def;
         let t = &mut layouts[d.target as usize];
         let ch = d.channel;
+        if ch == BuildingYieldPercent
+            && let Predicate::All(terms) = &d.predicate
+        {
+            for term in terms {
+                if let Predicate::PopulationAtLeast(n) = term {
+                    population_tiers.insert(*n);
+                }
+            }
+        }
         let live = live_row(m);
         let op = match d.op {
             ModifierOp::Grant(_) => "Write::Trigger".to_string(),
@@ -99,6 +109,17 @@ fn main() {
             slots(&t.scalars), slots(&t.yields), slots(&t.rows),t.scalars.len(),t.yields.len(),t.rows.len()+1).unwrap();
     }
     writeln!(file, "];").unwrap();
+    // Rationalism and its counterparts only affect the district contribution
+    // when a population change crosses one of the catalog thresholds.
+    writeln!(
+        file,
+        "pub(crate) fn building_tier_changed(old: u16, new: u16) -> bool {{"
+    )
+    .unwrap();
+    for n in population_tiers {
+        writeln!(file, "if (old >= {n}) != (new >= {n}) {{ return true; }}").unwrap();
+    }
+    writeln!(file, "false }}").unwrap();
     checks.emit(&mut file);
     fs::write(
         PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("effects.rs"),

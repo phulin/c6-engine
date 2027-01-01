@@ -132,11 +132,19 @@ impl WorldMut<'_> {
         }
     }
 
-    pub(super) fn population_changed(&mut self, id: CityId, before: Option<ReligionId>) {
-        if self.state.cities.get(id).unwrap().majority_religion() != before {
+    pub(super) fn population_changed(
+        &mut self,
+        id: CityId,
+        old_population: u16,
+        before: Option<ReligionId>,
+    ) {
+        let city = self.state.cities.get(id).unwrap();
+        if city.majority_religion() != before {
             self.pressure_changed(id, before);
-        } else {
+        } else if crate::modifiers::building_tier_changed(old_population, city.population) {
             self.state.district_income(id);
+        } else {
+            self.state.local_income(id);
         }
         self.state.refresh_city_trade(id);
     }

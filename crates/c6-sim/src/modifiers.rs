@@ -12,7 +12,7 @@ use c6_rules::{
     AttackMode, Channel, CompiledModifier, ModifierOp, ModifierSource, Predicate, TargetKind,
 };
 mod tables;
-pub(crate) use tables::{Effects, UnitEffects};
+pub(crate) use tables::{Effects, UnitEffects, building_tier_changed};
 mod evaluation;
 pub use evaluation::Evaluation;
 

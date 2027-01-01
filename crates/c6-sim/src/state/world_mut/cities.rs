@@ -107,9 +107,10 @@ impl WorldMut<'_> {
 
     pub fn set_city_population(&mut self, id: CityId, population: u16) {
         if let Some(city) = self.state.cities.get_mut(id) {
+            let before = city.population;
             let majority = city.majority_religion();
             city.set_population(population);
-            self.population_changed(id, majority);
+            self.population_changed(id, before, majority);
         }
     }
 
@@ -678,14 +679,13 @@ impl WorldMut<'_> {
     }
 
     pub fn change_city_population(&mut self, id: CityId, delta: i32) {
-        if let Some(city) = self.state.cities.get_mut(id) {
-            let majority = city.majority_religion();
-            city.set_population(
+        if let Some(city) = self.state.cities.get(id) {
+            self.set_city_population(
+                id,
                 i32::from(city.population)
                     .saturating_add(delta)
                     .clamp(0, i32::from(u16::MAX)) as u16,
             );
-            self.population_changed(id, majority);
         }
     }
 
@@ -979,10 +979,11 @@ impl WorldMut<'_> {
 
     pub fn set_city_population_and_food(&mut self, id: CityId, population: u16, food: i32) {
         if let Some(c) = self.state.cities.get_mut(id) {
+            let before = c.population;
             let majority = c.majority_religion();
             c.set_population(population);
             c.food_stored = food;
-            self.population_changed(id, majority);
+            self.population_changed(id, before, majority);
         }
     }
 

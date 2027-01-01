@@ -122,7 +122,8 @@ impl WorldMut<'_> {
         let mut grants = false;
         let mut output = false;
         let mut power = false;
-        let mut sites = Vec::new();
+        let mut buildings = c6_core::BitMask128::EMPTY;
+        let mut roles = c6_core::BitMask64::EMPTY;
         let (mut plots, mut units, mut trade) = (false, false, false);
         let rules = self.state.rules();
         let changes: Vec<_> = old
@@ -146,7 +147,23 @@ impl WorldMut<'_> {
                     | BuildingYieldPercent
                     | DistrictAdjacencyPercent
                     | DistrictProductionYieldPercent
-                    | DistrictYieldFlat => sites.push(&m.predicate),
+                    | DistrictYieldFlat => {
+                        use c6_rules::Predicate::*;
+                        let site = match &m.predicate {
+                            All(terms) => &terms[0],
+                            other => other,
+                        };
+                        match *site {
+                            HasBuilding(kind) => {
+                                buildings.insert(kind.index());
+                                buildings.insert(self.state.mapped_building(id, kind).index());
+                            }
+                            DistrictRole(role) => {
+                                roles.insert(role as usize);
+                            }
+                            _ => roles.0 = u64::MAX,
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -178,7 +195,7 @@ impl WorldMut<'_> {
                 .owned_yields(&self.state.players.get(id).unwrap().cities.clone());
         } else if retained != remaining {
             self.empire_income(id);
-        } else if !sites.is_empty() || power || grants || output {
+        } else if !buildings.is_empty() || !roles.is_empty() || power || grants || output {
             for city in self.state.players.get(id).unwrap().cities.clone() {
                 // Power also changes income at recipients of regional buildings.
                 if power {
@@ -187,33 +204,9 @@ impl WorldMut<'_> {
                         self.state.refresh_regional(city);
                     }
                 }
-                // The yield calculation evaluates adjacency and population thresholds.
-                if sites.iter().any(|&predicate| {
-                    use c6_rules::Predicate::*;
-                    let site = match predicate {
-                        All(terms) => terms.first().unwrap_or(predicate),
-                        other => other,
-                    };
-                    match site {
-                        HasBuilding(_) => {
-                            crate::modifiers::Evaluation::for_city(self.state(), city).matches(site)
-                        }
-                        DistrictRole(role) => self
-                            .state
-                            .cities
-                            .get(city)
-                            .unwrap()
-                            .districts
-                            .iter()
-                            .any(|&id| {
-                                self.state.districts.get(id).is_some_and(|d| {
-                                    d.completed && rules.district(d.kind).role == *role
-                                })
-                            }),
-                        _ => true,
-                    }
-                }) {
-                    self.state.reprice_structures(city);
+                if (!roles.is_empty() || !buildings.is_empty())
+                    && self.state.policy_income(city, buildings, roles)
+                {
                     continue;
                 }
                 if grants {
