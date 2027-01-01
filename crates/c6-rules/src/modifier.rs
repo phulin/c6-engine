@@ -49,11 +49,11 @@ enum ChannelUnit {
 // Each row declares the serialized channel, scalar unit and any additional
 // (target, operation) combinations. Keep the declaration in save-file order.
 macro_rules! channels {
-    ($($name:ident $(= $id:literal)? : $unit:ident $([$(($target:pat, $op:pat)),+])?),+ $(,)?) => {
+    ($($name:ident : $unit:ident $([$(($target:pat, $op:pat)),+])?),+ $(,)?) => {
         indexed_enum! {
             #[repr(u8)]
             #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-            pub enum Channel { $($name $(= $id)?),+ }
+            pub enum Channel { $($name),+ }
         }
         impl Channel {
             const fn unit(self) -> ChannelUnit {
@@ -84,7 +84,7 @@ macro_rules! channels {
 }
 
 channels! {
-    YieldFlat = 0: Yields [
+    YieldFlat: Yields [
         (City, PerForeignRoutePassingThrough(_)
             | PerImprovedResourceType(..)
             | PerMajorTradingPartner(_)
@@ -92,48 +92,47 @@ channels! {
             | PerSpecialtyDistrict(_)),
         (Player | City, PerReligion(..))
     ],
-    YieldPercent = 1: Percent,
-    CombatStrength = 2: Flat [
+    YieldPercent: Percent,
+    CombatStrength: Flat [
         (Player, HandicapScale { .. })
     ],
-    MovementAllowance = 3: Flat,
-    UnitProductionPercent = 4: Percent,
-    BuildingProductionPercent = 5: Percent,
-    DistrictProductionPercent = 6: Percent,
-    WonderProductionPercent = 7: Percent,
-    PurchaseDiscountPercent = 8: Percent,
-    Amenities = 9: Flat [
+    MovementAllowance: Flat,
+    UnitProductionPercent: Percent,
+    BuildingProductionPercent: Percent,
+    DistrictProductionPercent: Percent,
+    WonderProductionPercent: Percent,
+    PurchaseDiscountPercent: Percent,
+    Amenities: Flat [
         (City, PerCompletedDistrict(..))
     ],
-    Housing = 10: Flat [
+    Housing: Flat [
         (City, PerCompletedDistrict(..))
     ],
-    SightRange = 11: Flat,
-    MaintenanceDiscount = 12: Flat,
-    BuilderCharges = 13: Flat,
-    InfluencePerTurn = 14: Flat,
-    GrowthPercent = 15: Percent,
-    LoyaltyPerTurn = 16: Flat,
-    CitizenPressurePercent = 17: Percent,
-    EurekaPercent = 18: Percent,
-    InspirationPercent = 19: Percent,
-    AttackRange = 20: Flat,
-    ExtraAttacks = 21: Flat,
-    Abilities = 22: Special,
-    AirSlots = 23: Flat,
-    SpreadCharges = 24: Flat,
-    BorderGrowthPercent = 25: Percent,
-    HolySiteAdjacency = 26: Flat,
-    FaithPurchaseDiscount = 27: Percent,
-    PressureRange = 28: Flat,
-    PressurePercent = 29: Percent,
-    TheologicalStrength = 30: Flat,
-    DistrictAdjacencyPercent = 31: Percent [
+    SightRange: Flat,
+    MaintenanceDiscount: Flat,
+    BuilderCharges: Flat,
+    InfluencePerTurn: Flat,
+    GrowthPercent: Percent,
+    LoyaltyPerTurn: Flat,
+    EurekaPercent: Percent,
+    InspirationPercent: Percent,
+    AttackRange: Flat,
+    ExtraAttacks: Flat,
+    Abilities: Special,
+    AirSlots: Flat,
+    SpreadCharges: Flat,
+    BorderGrowthPercent: Percent,
+    HolySiteAdjacency: Flat,
+    FaithPurchaseDiscount: Percent,
+    PressureRange: Flat,
+    PressurePercent: Percent,
+    TheologicalStrength: Flat,
+    DistrictAdjacencyPercent: Percent [
         (City, PerHighestAllianceLevel(_))
     ],
-    HolySiteProductionPercent = 32: Percent,
-    SpreadStrength = 33: Percent,
-    TradeSent = 34: Yields [
+    HolySiteProductionPercent: Percent,
+    SpreadStrength: Percent,
+    TradeSent: Yields [
         (City, TradeProgressDifference(_)
             | PerFlatOriginTerrain(..)
             | PerOriginSpecialtyDistrict(_)
@@ -143,14 +142,14 @@ channels! {
             | PerDestinationImprovement(..)
             | PerDestinationResource(..))
     ],
-    TradeReceived = 35: Yields [
+    TradeReceived: Yields [
         (City, PerDestinationImprovement(..)
             | PerDestinationResource(..))
     ],
-    GreatPersonPointsPercent = 36: Percent,
-    SpyTimePercent = 37: Percent,
-    SpyOffense = 38: Flat,
-    SpyDefense = 39: Flat,
+    GreatPersonPointsPercent: Percent,
+    SpyTimePercent: Percent,
+    SpyOffense: Flat,
+    SpyDefense: Flat,
     WildcardSlots: Flat,
     MilitarySlots: Flat,
     DistrictCapacity: Flat,
@@ -164,7 +163,6 @@ channels! {
         (Player, PerEarnedGreatPerson { .. })
     ],
     GpFavor: Flat,
-    ForeignWorkPressure: Flat,
     TradeCapacity: Flat,
     HarvestFaith: Percent,
     Healing: Flat,
@@ -386,7 +384,7 @@ pub enum RuleFlag {
     ForeignRecruitmentEureka,
     Martyr,
     PreventResourceHarvest,
-    SkipFreeCity,
+    CourtOfLove,
     BlockRockBands,
     UnlimitedPromotionChoices,
     DisableInfluence,
@@ -439,7 +437,7 @@ impl RuleFlag {
             | ConvertNewCities
             | PreventResourceHarvest
             | UpgradeFormationOnConquest
-            | SkipFreeCity
+            | CourtOfLove
             | NoForeignHealing
             | DisableGrievanceDecay
             | BlockRockBands

@@ -5,7 +5,7 @@ use crate::WorldMut;
 use crate::state::{City, GameState, PlayerKind};
 use crate::{economy, modifiers::Evaluation};
 use c6_core::{CityId, EntityId, PlayerId};
-use c6_rules::{Alliance, Channel, GovernorKind, RuleFlag, TargetKind};
+use c6_rules::{Age, Alliance, Channel, GovernorKind, RuleFlag, TargetKind};
 
 pub const LOYALTY_RADIUS: u32 = 9;
 
@@ -261,18 +261,18 @@ fn pressure_for_owner(
         {
             continue;
         }
-        let ctx = Evaluation::for_player(state, other);
         let rejected = city
             .identity
             .rejected
             .contains(if captured { owner } else { other }.index());
         // Great Works contribute directly and include the outer ring where
         // the citizen distance multiplier has already reached zero.
-        if foreign && !source.works.is_empty() && !source.identity.rejected.contains(other.index())
+        if foreign
+            && !source.works.is_empty()
+            && !source.identity.rejected.contains(other.index())
+            && Evaluation::for_player(state, other).has_flag(RuleFlag::CourtOfLove)
         {
-            let works = source.works.len() as i32
-                * ONE
-                * ctx.sum_i32(TargetKind::Player, Channel::ForeignWorkPressure);
+            let works = source.works.len() as i32 * ONE;
             result.direct -= works;
             if !rejected {
                 credit(other, i64::from(works), Origin::Work);
@@ -284,10 +284,11 @@ fn pressure_for_owner(
         // GetIdentityPerTurnPerCitizen replaces the capital's extra
         // pressure with this city's only when the owner has a capital.
         // A surviving empire can lose its palace to direct destruction.
-        let age = if p.capital.is_none() {
-            0
-        } else {
-            ctx.sum_i32(TargetKind::Player, Channel::CitizenPressurePercent)
+        let age = match p.ages.age {
+            _ if p.capital.is_none() => 0,
+            Age::Normal => 0,
+            Age::Dark => -ONE / 2,
+            Age::Golden | Age::Heroic => ONE / 2,
         };
         let project = match source.active_order().map(|order| order.item) {
             Some(crate::state::ProductionItem::Project(kind)) => {
@@ -297,7 +298,7 @@ fn pressure_for_owner(
         };
         let strength = ONE
             + ONE * state.congress().nuclear_pressure(other)
-            + age * ONE / 100
+            + age
             + i32::from(p.capital == id) * ONE
             + project;
         let mut raw = i64::from(strength) * i64::from(source.population);
@@ -632,7 +633,7 @@ pub(crate) fn transfer_target(state: &GameState, city: &City) -> Option<Rebellio
                 .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
         {
             most = v;
-            target = if Evaluation::for_player(state, pid).has_flag(RuleFlag::SkipFreeCity) {
+            target = if Evaluation::for_player(state, pid).has_flag(RuleFlag::CourtOfLove) {
                 Rebellion::Join(pid)
             } else {
                 Rebellion::Free

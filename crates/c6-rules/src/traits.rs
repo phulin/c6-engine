@@ -1060,10 +1060,10 @@ pub(crate) fn populate(def: &mut LeaderDef) {
                 Add(2),
             ),
         ],
-        Leader::EleanorEngland | Leader::EleanorFrance => vec![
-            player(ForeignWorkPressure, 1),
-            crate::ModifierDef::flag(crate::RuleFlag::SkipFreeCity, Always),
-        ],
+        Leader::EleanorEngland | Leader::EleanorFrance => vec![crate::ModifierDef::flag(
+            crate::RuleFlag::CourtOfLove,
+            Always,
+        )],
         Leader::Kristina => vec![crate::ModifierDef::flag(
             crate::RuleFlag::AutomaticTheme,
             Always,
