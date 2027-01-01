@@ -324,6 +324,71 @@ fn cached_arrival(
     ))
 }
 
+// Empty, revealed solo crossing with a known terrain price. The path
+// and the member charge different balances when changing domains.
+#[inline]
+fn cached_shore(
+    q: &Query<'_>,
+    a: Arrival,
+    to: PlotId,
+    from: TileNav,
+    tile: TileNav,
+    initial: bool,
+    step: Mp,
+    limit: Mp,
+) -> Option<(Arrival, Mp)> {
+    let charge = step + a.exit_cost;
+    let now = !a.remaining.is_zero() && (a.remaining >= charge || initial && q.fresh);
+    if !now && (!a.can_stop || q.bound.is_some_and(|n| a.turn + 1 >= n)) {
+        return None;
+    }
+    let base = q.profile.path_base(tile.water());
+    let mp = if now {
+        a.remaining
+    } else if a.remaining.is_zero() {
+        base
+    } else {
+        Mp::ZERO
+    };
+    let price = if mp.is_zero() { charge } else { charge.min(mp) };
+    if price > limit {
+        return None;
+    }
+    let embarked = q.profile.lead.embarked_at(tile);
+    let exit_cost = if mp >= charge
+        && q.profile.lead.can_embark
+        && q.profile.lead.prices_shore_tiles(from, tile)
+    {
+        mp - base
+    } else {
+        Mp::ZERO
+    };
+    Some((
+        Arrival {
+            plot: to,
+            turn: a.turn + u32::from(!now),
+            remaining: mp - charge,
+            unit_remaining: a.unit_remaining.map(|balance| {
+                let mut pool = if now {
+                    balance
+                } else {
+                    q.lead_refill(a, a.embarked)
+                };
+                if a.embarked != embarked {
+                    pool = pool.min(q.lead_refill(Arrival { embarked, ..a }, a.embarked));
+                }
+                pool - step
+            }),
+            exit_cost,
+            embarked,
+            tunnel: false,
+            can_stop: true,
+            land_remaining: None,
+        },
+        price,
+    ))
+}
+
 /// TestMoveTo only needs to know whether a path exists. Expand the plots
 /// nearest the goal first, using only ones where the unit could wait. The
 /// weighted search visits every one of them too, whatever its route there,
@@ -677,6 +742,44 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                     continue;
                 };
                 arrival
+            } else if cached.is_some()
+                && guarded == Some(false)
+                && q.profile.lead.blocked_district(guarded)
+            {
+                // A foreign, non-hostile defense cannot be removed by
+                // projecting an attack. Keep the original wait decision.
+                retry |= 1 << dir;
+                continue;
+            } else if let Some(raw) = cached
+                && guarded.is_none()
+                && flags.empty()
+                && !hidden_defender
+                && !slowed(to)
+            {
+                retry |= 1 << dir;
+                if q.profile
+                    .lead
+                    .denied_by(flags.closed(), q.nav.map.site(to).owner)
+                    || departure.turn == 0
+                        && q.avoid.is_some_and(|risk| {
+                            risk.levels[to.index()] != 0 && (!risk.water_only || tile.water())
+                        })
+                {
+                    continue;
+                }
+                let Some(step) = cached_shore(
+                    q,
+                    departure,
+                    to,
+                    from,
+                    tile,
+                    node.parent == NONE,
+                    Mp::from_q8(raw.into()),
+                    limit,
+                ) else {
+                    continue;
+                };
+                step
             } else if flat_fog
                 && !known
                 && dir < 6

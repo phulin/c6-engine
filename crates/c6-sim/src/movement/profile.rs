@@ -626,14 +626,15 @@ impl Member {
     // claimed water along the same path (Windows 53, 708767).
     #[inline]
     pub(in crate::movement) fn prices_shore(&self, edge: Edge) -> bool {
-        if edge.from.water() == edge.to.water() {
+        self.prices_shore_tiles(edge.from, edge.to)
+    }
+
+    #[inline]
+    pub(in crate::movement) fn prices_shore_tiles(&self, from: TileNav, to: TileNav) -> bool {
+        if from.water() == to.water() {
             return false;
         }
-        let water = if edge.from.water() {
-            edge.from
-        } else {
-            edge.to
-        };
+        let water = if from.water() { from } else { to };
         !water.bridge() && water.shore_domain != Some(self.formation_domain)
     }
 
