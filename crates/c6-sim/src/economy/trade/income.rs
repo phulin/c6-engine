@@ -75,14 +75,11 @@ pub(super) enum Destination<'a> {
     Remembered(&'a super::ForeignMarket),
 }
 
-// Evaluate only the rows that belong to this pass. In particular, do not
-// test a hidden city's predicates when its contribution is already frozen.
-pub(super) fn sent(
-    eval: Evaluation,
-    market: Option<&super::ForeignMarket>,
-    include: impl Fn(bool) -> bool,
-) -> Yields {
+// Observing the market freezes its private terms. Later quotes use
+// only the remaining rows and the deposits in that observation.
+pub(super) fn market_terms(eval: Evaluation, market: Option<&super::ForeignMarket>) -> Yields {
     use c6_rules::ModifierOp::*;
+    let observing = market.is_none();
     let rows = eval
         .catalog(c6_rules::TargetKind::City, Channel::TradeSent)
         .filter(|m| {
@@ -90,7 +87,7 @@ pub(super) fn sent(
                 m.def.op,
                 TradeProgressDifference(_) | PerDestinationImprovement(..)
             );
-            include(private) && eval.active(m)
+            private == observing && eval.active(m)
         });
     eval.sum_entries(
         rows,
@@ -108,14 +105,13 @@ pub(super) fn price(
     let (mut base, district_gold, minor_offer, partner) = match dest {
         Destination::Live(city) => {
             let (base, gold, minor) = destination_terms(state, orig, city);
-            let mut eval = Evaluation::for_city(state, orig.id);
-            eval.plot = Some(city.plot);
-            (base + sent(eval, None, |_| true), gold, minor, city.owner)
+            let sent = route_modifiers(state, orig, city, Channel::TradeSent);
+            (base + sent, gold, minor, city.owner)
         }
         Destination::Remembered(m) => {
             let eval = Evaluation::for_trade(state, orig.id, m.owner);
             (
-                m.fixed + sent(eval, Some(m), |private| !private),
+                m.fixed + market_terms(eval, Some(m)),
                 m.district_gold,
                 m.minor_offer,
                 m.owner,

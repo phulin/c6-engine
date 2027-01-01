@@ -49,7 +49,7 @@ impl ForeignMarket {
             plot: dest.plot,
             resources: crate::modifiers::LocalResources::surveyed(state, dest),
             specialties: crate::modifiers::specialties(state, dest, true),
-            fixed: base + income::sent(eval, None, |private| private),
+            fixed: base + income::market_terms(eval, None),
             district_gold,
             minor_offer,
             received: income::route_modifiers(state, dest, orig, c6_rules::Channel::TradeReceived),
