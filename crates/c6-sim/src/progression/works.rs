@@ -571,10 +571,10 @@ pub fn prepare_move(
     if from == to || !accepts(state, dest, to, work.kind, art(&work)) {
         return Err("cannot move this work");
     }
+    // MoveGreatWork puts the displaced object straight into the vacated
+    // slot. A Palace can thus send Writing back to an Art Museum while
+    // taking a painting (Windows 52, 1083477).
     let swap = at(state, to);
-    if swap.is_some_and(|w| !accepts(state, source, from, w.kind, art(&w))) {
-        return Err("cannot swap these works");
-    }
     Ok(Transfer { work, to, swap })
 }
 
@@ -771,6 +771,14 @@ fn native_slot_transfer_neither_checks_nor_restarts_the_ui_lock() {
         slot: from,
     };
     world.insert_work(work);
+    let book = Work {
+        authorship: None,
+        kind: WorkKind::Writing,
+        slot: to,
+        movable_on: turn,
+        ..work
+    };
+    world.insert_work(book);
     world.set_turn(turn + 3);
     assert_eq!(
         move_status(world.state(), actor, from),
@@ -780,4 +788,5 @@ fn native_slot_transfer_neither_checks_nor_restarts_the_ui_lock() {
         .unwrap()
         .apply(&mut world);
     assert_eq!(at(world.state(), to), Some(Work { slot: to, ..work }));
+    assert_eq!(at(world.state(), from), Some(Work { slot: from, ..book }));
 }
