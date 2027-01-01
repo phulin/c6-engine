@@ -376,18 +376,19 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
                 effect(Player, PressurePercent, HasTech(printing), AddPercent(25)),
             ]
         }
-        "defender_of_faith" => vec![effect(
-            Combat,
-            CombatStrength,
-            FollowsFoundedReligion,
-            Add(5),
-        )],
-        "just_war" => vec![effect(
-            Combat,
-            CombatStrength,
-            ForeignCityFollowingReligion,
-            Add(10),
-        )],
+        "defender_of_faith" | "just_war" => {
+            let (near, bonus) = if key == "defender_of_faith" {
+                (FollowsFoundedReligion, 5)
+            } else {
+                (ForeignCityFollowingReligion, 10)
+            };
+            // REQUIRES_NON_RELIGIOUS_UNIT excludes CLASS_RELIGIOUS.
+            // Inquisitors have CLASS_RELIGIOUS_ALL but lack that tag.
+            vec![
+                effect(Combat, CombatStrength, near.clone(), Add(bonus)),
+                effect(Unit, TheologicalStrength, near, Add(bonus)),
+            ]
+        }
         _ => Vec::new(),
     }
 }

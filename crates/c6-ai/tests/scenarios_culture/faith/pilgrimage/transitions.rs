@@ -368,7 +368,15 @@ fn warrior_monks_bomb_belongs_to_the_founder_even_after_losing_the_local_vote() 
 
 #[test]
 fn combat_beliefs_check_the_attackers_own_tile_and_follow_reconversion() {
-    for (key, home, bonus) in [("defender_of_faith", true, 5), ("just_war", false, 10)] {
+    use AttackMode::{Melee, Theological};
+    use UnitKind::{Apostle, Inquisitor, Warrior};
+    for (key, home, kind, mode, bonus) in [
+        ("defender_of_faith", true, Warrior, Melee, 5),
+        ("just_war", false, Warrior, Melee, 10),
+        ("defender_of_faith", true, Inquisitor, Theological, 5),
+        ("just_war", false, Inquisitor, Theological, 10),
+        ("defender_of_faith", true, Apostle, Theological, 0),
+    ] {
         let (sim, (unit, city, ours, theirs)) = scenario(&[PlayerKind::Major; 2], |w| {
             let a = found(w, A, 3);
             let b = found(w, B, 7);
@@ -377,12 +385,11 @@ fn combat_beliefs_check_the_attackers_own_tile_and_follow_reconversion() {
             let theirs = register(w, B, b);
             w.set_religion_belief(ours, c6_rules::BeliefKind::Enhancer, Some(belief(key)));
             w.found_city_religion(b, ours);
-            (
-                spawn(w, A, UnitKind::Warrior, if home { 4 } else { 5 }),
-                if home { a } else { b },
-                ours,
-                theirs,
-            )
+            let unit = spawn(w, A, kind, if home { 4 } else { 5 });
+            if mode == Theological {
+                w.set_unit_religion(unit, Some(ours));
+            }
+            (unit, if home { a } else { b }, ours, theirs)
         });
         let (from, to) = if home { (4, 5) } else { (5, 4) };
         let strength = |sim: &Simulator| {
@@ -390,7 +397,7 @@ fn combat_beliefs_check_the_attackers_own_tile_and_follow_reconversion() {
                 sim.state(),
                 unit,
                 true,
-                AttackMode::Melee,
+                mode,
                 None,
                 plot(from),
                 plot(to),
@@ -402,7 +409,7 @@ fn combat_beliefs_check_the_attackers_own_tile_and_follow_reconversion() {
             s.world_mut(&mut c6_sim::SimRuntime::setup())
                 .found_city_religion(city, faith);
             let sim = Simulator::from_snapshot(s);
-            assert_eq!(strength(&sim), expected, "{key}");
+            assert_eq!(strength(&sim), expected, "{key} {kind:?}");
             s = sim.snapshot();
         }
     }

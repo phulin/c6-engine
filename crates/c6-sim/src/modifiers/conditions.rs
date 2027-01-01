@@ -775,7 +775,6 @@ fn completed_districts<'a>(
 impl Evaluation<'_> {
     // Religious combat checks the proposed position, including a projected defender.
     fn religious_target(&self) -> Option<&crate::state::City> {
-        self.combat?;
         let plot = self.plot?;
         let def = self.state.rules().unit(self.unit?.kind);
         if def.formation == c6_rules::FormationClass::Support
