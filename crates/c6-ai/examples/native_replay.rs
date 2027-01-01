@@ -57,6 +57,18 @@ fn rows<T: serde::de::DeserializeOwned>(
         .map(|(n, l)| Ok(serde_json::from_str(&l?).map_err(|e| format!("line {}: {e}", n + 1))?)))
 }
 
+// Only the header is untyped. Decode saves directly into their records
+// without constructing a JSON object tree for each turn.
+fn boundaries(path: &Path, header: &Value) -> Result<impl Iterator<Item = Result<Frame>> + use<>> {
+    let mut saves = BufReader::new(File::open(path)?).lines();
+    if serde_json::from_str::<Value>(&saves.next().ok_or("missing boundary header")??)? != *header {
+        return Err("wrong boundary header".into());
+    }
+    Ok(saves.enumerate().map(|(n, line)| {
+        Ok(serde_json::from_str(&line?).map_err(|e| format!("boundary line {}: {e}", n + 2))?)
+    }))
+}
+
 fn frame(
     row: Result<Frame>,
     index: &Value,
@@ -90,10 +102,8 @@ fn main() -> Result<()> {
     let mut index = rows::<Value>(&run.join("game.jsonl"))?;
     let header = index.next().ok_or("missing header")??;
     let mut start = index.next().ok_or("missing opening")??;
-    let mut saves = BufReader::new(File::open(args.next().ok_or("missing boundaries")?)?).lines();
-    if serde_json::from_str::<Value>(&saves.next().ok_or("missing scenario")??)? != header {
-        return Err("inconsistent scenario".into());
-    }
+    let boundary = args.next().ok_or("missing boundaries")?;
+    let mut saves = boundaries(Path::new(&boundary), &header)?;
     let seed = header["seed"].as_u64().ok_or("missing seed")?;
     let template = Template::new(&header, &start)?;
     let mut calls = rows::<Call>(&run.join("units.jsonl"))?.peekable();
@@ -127,11 +137,7 @@ fn main() -> Result<()> {
     let mut broken = 0;
     let mut total = 0;
     loop {
-        let current = match frame(
-            serde_json::from_str(&saves.next().ok_or("missing save")??).map_err(Into::into),
-            &start,
-            &template,
-        ) {
+        let current = match frame(saves.next().ok_or("missing save")?, &start, &template) {
             Ok((f, s)) => {
                 unknown.extend(s.unknown.iter().cloned());
                 Some((f, s))

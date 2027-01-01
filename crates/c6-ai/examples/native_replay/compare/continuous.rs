@@ -1854,12 +1854,9 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
         .next()
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| Path::new(&path).join("boundaries.jsonl"));
-    let mut saves = crate::rows::<Value>(&boundary)?;
-    if saves.next().ok_or("missing boundary header")?? != header {
-        return Err("wrong boundary header".into());
-    }
+    let mut saves = crate::boundaries(&boundary, &header)?;
     let mut checkpoint = |seen: &Value| -> Result<Frame> {
-        let f: Frame = serde_json::from_value(saves.next().ok_or("missing boundary")??)?;
+        let f = saves.next().ok_or("missing boundary")??;
         if seen["event_index"] != f.event_index || seen["file"] != f.file {
             return Err("wrong save".into());
         }
