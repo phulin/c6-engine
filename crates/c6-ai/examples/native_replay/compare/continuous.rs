@@ -528,6 +528,19 @@ impl Run {
                         payment.gold_per_turn = number(item, "amount")?.try_into()?;
                         direction(GiveGoldPerTurn, RequestGoldPerTurn)
                     }
+                    (Some("7b595c2d"), _, 0) => {
+                        // GreatWork::GetValueType is the global work index,
+                        // bound at creation, independent of its current venue.
+                        let Some([0x234988cf, 2, 0, 0, id]) =
+                            item["parameters"].as_str().and_then(orders::wire_words)
+                        else {
+                            return Err("invalid Great Work deal parameters".into());
+                        };
+                        payment
+                            .works
+                            .push(*self.works.get(&id).ok_or("unbound Great Work in deal")?);
+                        direction(GiveWork, RequestWork)
+                    }
                     (Some("89431d84"), _, 0) => {
                         payment.favor = number(item, "amount")?.try_into()?;
                         direction(GiveFavor, RequestFavor)
@@ -647,17 +660,21 @@ impl Run {
             .works
             .get(&number(f, "dc6e26b0")?)
             .ok_or("unbound Great Work")?;
-        let from = self
+        let source = self
             .sim
             .state()
             .cities()
             .get(src)
-            .ok_or("lost Great Work city")?
-            .works
-            .iter()
-            .find(|w| w.slot.venue == venue && w.identity() == Some(identity))
-            .ok_or("work absent from source")?
-            .slot;
+            .ok_or("lost Great Work city")?;
+        // RemoveGreatWork can fail after a trade. In that case Windows
+        // acknowledges the request immediately, with no move signal.
+        let work = source.works.iter().find(|w| w.identity() == Some(identity));
+        let moved = number(a, "processed_at")? > number(a, "event_index")? + 1;
+        let from = match (work, moved) {
+            (None, false) => return Ok(()),
+            (Some(work), true) if work.slot.venue == venue => work.slot,
+            _ => return Err("Great Work source disagrees with Windows move".into()),
+        };
         let to = Slot {
             city: city("e5f2cf9b")?,
             venue: self.venue(number(f, "b18e6fa8")?)?,

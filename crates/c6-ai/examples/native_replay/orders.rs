@@ -40,7 +40,11 @@ pub fn research(sim: &c6_sim::state::GameState, request: &Value) -> Option<Comma
 
 // The native parameter stream writes little-endian words after version 1.
 fn words<const N: usize>(p: &Value) -> Option<[u32; N]> {
-    let wire = p["wire"].as_str()?.strip_prefix("01000000")?;
+    wire_words(p["wire"].as_str()?)
+}
+
+pub fn wire_words<const N: usize>(wire: &str) -> Option<[u32; N]> {
+    let wire = wire.strip_prefix("01000000")?;
     if wire.len() != N * 8 {
         return None;
     }
