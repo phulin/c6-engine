@@ -168,10 +168,10 @@ pub fn raid_bids(s: &GameState, actor: PlayerId, id: TribeId) -> Vec<UnitId> {
         .force(target.difficulty, !t.assembling_assault(s.turn()))
         .available(s.rules(), player.techs, player.civics);
     let mut slots: [Vec<(UnitId, i16)>; 4] = Default::default();
-    // A reporting scout is reserved even when it also matches a naval slot.
-    let messenger = (t.report.is_some() && (t.returning || !t.assembling_assault(s.turn()))
-        || t.last_delivery == Some(s.turn()))
-    .then_some(t.scout);
+    // A report reserves its scout when its tree runs. An earlier raid
+    // can recruit the scout before ReturnScout takes control.
+    let messenger =
+        (t.report.is_some() && t.returning || t.last_delivery == Some(s.turn())).then_some(t.scout);
     for uid in player.units_in_slot_order() {
         let Some(u) = s.units().get(uid) else {
             continue;
@@ -227,8 +227,7 @@ pub(crate) fn muster(
             || u.hp <= 0
             || u.acted_this_turn
             || t.scout == uid
-                && (t.report.is_some() && (t.returning || !t.assembling_assault(s.turn()))
-                    || t.last_delivery == Some(s.turn()))
+                && (t.report.is_some() && t.returning || t.last_delivery == Some(s.turn()))
         {
             return None;
         }
