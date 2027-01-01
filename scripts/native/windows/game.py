@@ -427,9 +427,15 @@ def prepare(run, limit=None, deals_from=None):
         pending_clear = None
         active = None
         pending_deal = None
+        deal_draws = []
         request = None
         for event, line, a in records(f, origins, draws, catalogs["civic"], limit):
             if line is None:
+                # Enacting a joint war can introduce city-states and draw
+                # quests before the host records the deal confirmation.
+                if pending_deal and a["kind"] == "draw" and a["source"] == "gameplay":
+                    deal_draws.append(a)
+                    continue
                 if a["name"] == "tech_added":
                     a["key"] = catalogs["research"][a["tech"]]
                 yield a
@@ -448,7 +454,12 @@ def prepare(run, limit=None, deals_from=None):
                     raise ValueError("missing native deal confirmation")
                 pending_deal = deals.pop(event)
             if b'"kind":"event"' in line and b'"hash":"01c9372d"' in line:
-                yield confirmed_deal(json.loads(line), pending_deal)
+                order = confirmed_deal(json.loads(line), pending_deal)
+                if deal_draws:
+                    order["event_index"] = pending_deal["event_index"]
+                yield order
+                yield from deal_draws
+                deal_draws.clear()
                 pending_deal = None
                 continue
             if pending_deal:
