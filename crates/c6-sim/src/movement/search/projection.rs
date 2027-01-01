@@ -81,10 +81,21 @@ impl Projection<'_> {
             return Some(false);
         }
         let district = edge.guarded == Some(true);
-        let theology = self.can_attack()
-            && q.goal == Some(to)
-            && profile.lead.stack == c6_rules::UnitDef::RELIGIOUS
-            && edge.occupants.foreign_religious();
+        // Rival religious units are defenders even in peacetime. The
+        // projected path may cross them after turn one (Windows 53, 854395).
+        let theology = profile.lead.stack == c6_rules::UnitDef::RELIGIOUS
+            && edge.occupants.foreign_religious()
+            && (self.can_attack() && q.goal == Some(to)
+                || self.policy.ignore_future
+                    && q.goal != Some(to)
+                    && self.state.units_at(to).any(|id| {
+                        self.state.units().get(id).is_some_and(|u| {
+                            u.owner != self.u.owner
+                                && self.state.rules().unit(u.kind).religious_strength > 0
+                                && u.religion != self.u.religion
+                                && !self.state.same_team(self.u.owner, u.owner)
+                        })
+                    }));
         if !district && !theology && !edge.occupants.enemy(profile.formations) {
             return Some(false);
         }
