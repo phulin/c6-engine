@@ -858,6 +858,9 @@ impl WorldMut<'_> {
             b.improvement_pillaged.remove(i);
         }
         for site in &sites {
+            if site.district.is_some() {
+                preserve(self, Edit::District(site.plot));
+            }
             self.state.border_changed(site.plot, Some(id));
             self.state.refresh_nearby_yields(site.plot);
             self.extraction_changed(site.plot);
@@ -911,6 +914,9 @@ impl WorldMut<'_> {
             }
 
             let after = b.sight_owners(p);
+            if district.is_some() {
+                preserve(self, Edit::District(p));
+            }
             self.state.border_changed(p, former);
             self.plot_ownership_changed(p, before, after);
             self.extraction_changed(p);

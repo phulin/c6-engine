@@ -115,7 +115,11 @@ pub fn snapshot_plot_for_player(
     player_id: PlayerId,
     plot: PlotId,
 ) -> RememberedPlot {
-    snapshot(state, state.players().get(player_id), plot)
+    report_for(
+        state,
+        state.players().get(player_id),
+        plot_report(state, plot),
+    )
 }
 
 mod survey;
@@ -190,10 +194,10 @@ impl PlotKnowledge {
     /// Visual refreshes can change terrain while the resource layer is
     /// still empty from a prior zero-count survey.
     #[inline]
-    pub(crate) fn refresh(&mut self, state: &GameState, p: &Player, plot: PlotId) {
-        let rules = state.rules();
-        let b = state.board();
-        let mut memory = snapshot(state, Some(p), plot);
+    pub(crate) fn refresh(&mut self, world: &WorldMut, p: &Player, plot: PlotId) {
+        let rules = world.rules();
+        let b = world.board();
+        let mut memory = snapshot(world, p, plot);
         if p.kind == crate::state::PlayerKind::CityState
             && self.visible
             && let Some(kind) = b.resource(plot)
@@ -241,18 +245,33 @@ pub(crate) fn live_resource_report(
 }
 
 #[inline]
-fn snapshot(state: &GameState, p: Option<&Player>, plot: PlotId) -> RememberedPlot {
+fn snapshot(world: &WorldMut, p: &Player, plot: PlotId) -> RememberedPlot {
+    let base = world
+        .runtime()
+        .plot_reports
+        .get(plot.index())
+        .copied()
+        .unwrap_or_else(|| plot_report(world.state(), plot));
+    report_for(world.state(), Some(p), base)
+}
+
+fn report_for(state: &GameState, p: Option<&Player>, mut memory: RememberedPlot) -> RememberedPlot {
+    if memory.resource.is_some() {
+        let def = state.rules().resource(memory.resource);
+        if (def.reveal_tech.is_some() || def.reveal_civic.is_some())
+            && !p.is_some_and(|pl| state.sees_resource(pl, def))
+        {
+            memory.resource = c6_core::ResourceKind::NONE;
+        }
+    }
+    memory
+}
+
+pub(crate) fn plot_report(state: &GameState, plot: PlotId) -> RememberedPlot {
     let rules = state.rules();
     let b = state.board();
     let districts = state.districts();
-    let mut resource = b.resource(plot).unwrap_or(c6_core::ResourceKind::NONE);
-    if resource.is_some()
-        && (rules.resource(resource).reveal_tech.is_some()
-            || rules.resource(resource).reveal_civic.is_some())
-        && !p.is_some_and(|pl| state.sees_resource(pl, rules.resource(resource)))
-    {
-        resource = c6_core::ResourceKind::NONE;
-    }
+    let resource = b.resource(plot).unwrap_or(c6_core::ResourceKind::NONE);
     let district = b.district(plot).and_then(|did| districts.get(did));
     let district_kind = district.map_or(c6_core::DistrictKind::NONE, |d| d.kind);
     let (river, cliff) = b.edge_masks(plot);
@@ -702,7 +721,7 @@ pub(crate) fn refresh_memory(world: &mut WorldMut<'_>, observers: BitMask64, plo
             if p.visible.contains(plot.index()) {
                 let old = p.plot_knowledge(plot);
                 let mut known = old;
-                known.refresh(world.state(), p, plot);
+                known.refresh(world, p, plot);
                 world.set_plot_knowledge(player, plot, old, known);
             }
         }
@@ -794,6 +813,9 @@ pub(crate) fn refresh_changed(world: &mut WorldMut<'_>, player_mask: BitMask64, 
 /// Recreate only derived counts when loading a snapshot. No discoveries or RNG.
 pub(crate) fn hydrate(s: &GameState, rt: &mut SimRuntime) {
     let n = s.board().plot_count();
+    rt.plot_reports = (0..n)
+        .map(|i| plot_report(s, PlotId::from_index(i)))
+        .collect();
     rt.contacts.hydrate(s);
     rt.unit_sight.init_origins(s);
     rt.unit_sight.rebuild(s, BitMask64(u64::MAX));
@@ -866,6 +888,13 @@ pub(crate) fn verify_sight(
 ) {
     let rules = state.rules();
 
+    for (i, &report) in runtime.plot_reports.iter().enumerate() {
+        assert_eq!(
+            report,
+            plot_report(state, PlotId::from_index(i)),
+            "plot report drifted at {i}"
+        );
+    }
     let mut rebuilt = Footprints::default();
     rebuilt.rebuild(state, BitMask64(u64::MAX));
     let mut expected = BitSet::new(state.board().plot_count());

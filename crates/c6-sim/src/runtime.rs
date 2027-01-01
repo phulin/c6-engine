@@ -133,6 +133,8 @@ pub struct SimRuntime {
     pub(crate) camp_map: Option<crate::world::barbarians::CampMap>,
     pub(crate) spatial: crate::movement::SpatialScratch,
     plot_count: usize,
+    /// Live plot facts shared by all observers before resource filtering.
+    pub(crate) plot_reports: Vec<crate::state::RememberedPlot>,
     /// Observer masks and stationed agents for first contacts.
     pub(crate) contacts: crate::visibility::contacts::Index,
     /// Ordered contributions installed at each unit’s last placement.

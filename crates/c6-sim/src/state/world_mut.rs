@@ -220,11 +220,11 @@ impl<'a> WorldMut<'a> {
         if routes {
             self.invalidate_waypoints();
         }
-        let rt = &self.runtime;
-        if !rt.is_live() {
+        if !self.runtime.is_live() {
             return;
         }
-        let viewers = rt.contacts.observers[plot.index()];
+        self.runtime.plot_reports[plot.index()] = visibility::plot_report(self.state, plot);
+        let viewers = self.runtime.contacts.observers[plot.index()];
         visibility::refresh_memory(self, viewers, &[plot]);
     }
     fn plot_ownership_changed(
@@ -239,6 +239,8 @@ impl<'a> WorldMut<'a> {
         if !self.runtime.is_live() {
             return;
         }
+        // Ownership can add sight before the general land-use update.
+        self.runtime.plot_reports[plot.index()] = visibility::plot_report(self.state, plot);
         self.preserve_emergency_sites(plot, before[0], after[0]);
         for (old, new, added) in [(before, after, false), (after, before, true)] {
             for (owner, replacement) in old.into_iter().zip(new) {

@@ -5,11 +5,23 @@ use visibility::PlotKnowledge;
 impl WorldMut<'_> {
     pub(crate) fn observe_plot(&mut self, player: PlayerId, plot: PlotId, reveal_resources: bool) {
         let p = self.players().get(player).unwrap();
+        let i = plot.index();
+        // A return to surveyed land usually changes only visibility.
+        // Resource reporting can depend on the transition itself.
+        if let Some(report) = self.runtime.plot_reports.get(i)
+            && report.resource.is_none()
+            && p.discovered.contains(i)
+            && !p.surveyed_without_resources.contains(i)
+            && p.remembered[i] == *report
+        {
+            self.set_plot_visible(player, plot, true);
+            return;
+        }
         let old = p.plot_knowledge(plot);
         let mut known = old;
         known.surveyed_without_resources &= !reveal_resources;
         // City-state reports depend on visibility before this sight gain.
-        known.refresh(self.state, p, plot);
+        known.refresh(self, p, plot);
         known.visible = true;
         known.discovered = true;
         self.set_plot_knowledge(player, plot, old, known);
@@ -29,7 +41,9 @@ impl WorldMut<'_> {
         {
             p.trading_post_reports.retain(|&(_, site)| site != plot);
         }
-        p.remembered[i] = new.memory;
+        if new.memory != old.memory {
+            p.remembered[i] = new.memory;
+        }
         for (mask, before, after) in [
             (&mut p.visible, old.visible, new.visible),
             (&mut p.discovered, old.discovered, new.discovered),

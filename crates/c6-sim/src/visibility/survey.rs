@@ -51,7 +51,7 @@ pub(super) fn learn(
     let discovery = discoveries
         .as_mut()
         .and_then(|found| found.observe(|j| p.discovered.contains(j), w.board(), i, visible, None));
-    let mut memory = snapshot(w.state(), Some(p), plot);
+    let mut memory = snapshot(w, p, plot);
     if !shared || old.discovered {
         memory.resource = old.memory.resource;
     }
