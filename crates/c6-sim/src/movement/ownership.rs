@@ -45,6 +45,19 @@ pub(crate) fn change(
     let old = s.units().get(id)?;
     let original = s.captured_from(id).unwrap_or(old.owner);
     let pos = old.plot;
+    // CityHasGarrisonUnit subscribes to the owner's combat moves. Returning
+    // a levy removes the defender and places its replacement for another
+    // player, leaving Retainers active until the next move (Windows 54).
+    if let Some(d) = s.board().district(pos).and_then(|d| s.districts().get(d))
+        && let Some(city) = s.cities().get(d.city)
+        && city.owner == old.owner
+        && s.players()
+            .get(old.owner)?
+            .has_policy_effects(c6_core::PolicyKind::Retainers)
+        && crate::economy::garrisons(s, city).any(|u| u.id == id)
+    {
+        w.retain_garrison(old.owner, city.id);
+    }
     // Killing a carrier also removes paired aircraft. The caller may
     // encounter their IDs later in the frozen list of eligible units.
     super::change_escort(w, id, None);

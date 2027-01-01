@@ -123,6 +123,18 @@ impl WorldMut<'_> {
         self.city_state_bonuses(id, None);
     }
 
+    pub(crate) fn retain_garrison(&mut self, owner: PlayerId, city: CityId) {
+        let retained = &mut self
+            .state
+            .players
+            .get_mut(owner)
+            .unwrap()
+            .retained_garrisons;
+        if !retained.contains(&city) {
+            retained.push(city);
+        }
+    }
+
     pub fn retain_district_bonus(
         &mut self,
         id: PlayerId,
@@ -484,6 +496,9 @@ impl Player {
                 .iter()
                 .any(|a| a.policy == card && old.is_none_or(|&pos| pos == a.position))
         };
+        if !unchanged(PolicyKind::Retainers) {
+            self.retained_garrisons.clear();
+        }
         self.facts.restored_policies.retain(|&card| unchanged(card));
         self.policy_adjacencies
             .retain(|&(_, card, _)| unchanged(card));

@@ -74,7 +74,8 @@ pub(crate) fn arrive(
         } else {
             UnitId::NONE
         };
-        if w.state().players().get(owner).unwrap().center_arrival != next {
+        let player = w.state().players().get(owner).unwrap();
+        if player.center_arrival != next || !player.retained_garrisons.is_empty() {
             w.set_center_arrival(owner, next);
         }
     }

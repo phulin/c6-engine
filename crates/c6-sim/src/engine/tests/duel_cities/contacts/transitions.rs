@@ -438,4 +438,32 @@ fn replacing_the_patron_returns_a_levy_before_sharing_and_then_tracks_its_depart
     assert_eq!(sim.state, cold.state);
 }
 
+#[test]
+fn returning_a_garrison_keeps_retainers_until_the_commanders_next_combat_move() {
+    let (mut sim, at) = field();
+    let city = capital(sim.state(), ROME);
+    let center = sim.state().cities().get(city).unwrap().plot;
+    let mut w = sim.world_mut();
+    for plot in w
+        .state()
+        .board()
+        .geometry()
+        .neighborhood(center, 5)
+        .collect::<Vec<_>>()
+    {
+        w.set_plot_discovered(BOLOGNA, plot, true);
+    }
+    w.add_active_policy(ROME, c6_core::PolicyKind::Retainers);
+    let guard = spawn_unit(&mut w, ROME, UnitKind::Archer, center, None);
+    let soldier = spawn_unit(&mut w, ROME, UnitKind::Warrior, at, None);
+    let bonus = |s: &GameState| crate::economy::city_amenities(s, city).civics;
+    assert_eq!(bonus(w.state()), 1);
+    ownership::change(&mut w, guard, BOLOGNA, Source::Recall).unwrap();
+    assert_eq!(bonus(w.state()), 1);
+    let next = shift(at, 1);
+    w.move_unit(soldier, next);
+    crate::engine::arrivals::arrive(&mut w, Some((soldier, ROME)), Some(at), next);
+    assert_eq!(bonus(w.state()), 0);
+}
+
 mod terrain;

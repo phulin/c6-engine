@@ -219,6 +219,8 @@ pub struct Player {
     /// Last attack-capable mover if it entered an owned center. The
     /// garrison requirement gives that unit priority until the next move.
     pub center_arrival: UnitId,
+    /// A change of unit owner does not signal a move for the previous owner.
+    pub(crate) retained_garrisons: Vec<CityId>,
     pub start_plot: Option<PlotId>,
     pub original_capital: CityId,
     #[serde(default)]
@@ -481,6 +483,7 @@ impl super::GameState {
             founding_grants: Default::default(),
             alive: true,
             center_arrival: UnitId::NONE,
+            retained_garrisons: Vec::new(),
             start_plot: None,
             original_capital: CityId::NONE,
             home_continent: None,

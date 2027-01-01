@@ -949,7 +949,13 @@ impl WorldMut<'_> {
         self.update_player_if_present(id, |p| p.original_capital = value);
     }
     pub fn set_center_arrival(&mut self, id: PlayerId, value: c6_core::UnitId) {
-        self.update_player_if_present(id, |p| p.center_arrival = value);
+        let Some(p) = self.state.players.get_mut(id) else {
+            return;
+        };
+        p.center_arrival = value;
+        for city in std::mem::take(&mut p.retained_garrisons) {
+            self.state.local_income(city);
+        }
     }
     pub fn set_founding_grants(&mut self, id: PlayerId, value: c6_rules::FoundingGrants) {
         self.update_player_if_present(id, |p| p.founding_grants = value);

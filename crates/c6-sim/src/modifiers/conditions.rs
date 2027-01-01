@@ -271,7 +271,12 @@ impl Evaluation<'_> {
             PopulationAtLeast(n) => city?.population >= *n,
             HasGarrison => {
                 let c = city?;
-                crate::economy::center_arrival(state, c).is_some()
+                state
+                    .players()
+                    .get(c.owner)?
+                    .retained_garrisons
+                    .contains(&c.id)
+                    || crate::economy::center_arrival(state, c).is_some()
                     || crate::economy::garrisons(state, c).next().is_some()
             }
             CityPowered => crate::economy::power::fully_powered(state, city?),
