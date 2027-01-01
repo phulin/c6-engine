@@ -247,8 +247,7 @@ fn tile_tourism(
     let mut amount = 0;
     let mut multiplier = None;
     let plots = || {
-        b.geometry()
-            .city_plots(city.plot)
+        s.city_plots(city.id)
             .filter(|&p| b.city_owner(p) == Some(city.id))
     };
     for plot in plots() {

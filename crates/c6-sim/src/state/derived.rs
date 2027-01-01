@@ -56,6 +56,7 @@ pub(crate) struct Derived {
     pub(crate) hazards: Vec<(PlotId, u16)>,
     pub(crate) floods: crate::economy::trade::Floods,
     pub(crate) frontiers: Vec<Vec<economy::borders::Candidate>>,
+    city_plots: Vec<Arc<[PlotId]>>,
     pub(crate) neighbors: Vec<Vec<(CityId, u32)>>,
     pub(crate) supply: Vec<Arc<supply::Inventory>>,
     deposits: Arc<std::collections::BTreeMap<PlotId, (PlayerId, c6_core::ResourceKind)>>,
@@ -537,6 +538,7 @@ impl GameState {
         self.regional_source(id);
         let d = self.derived_mut();
         d.floods = Default::default();
+        d.city_plots[id.index()] = Arc::default();
         d.frontiers[id.index()].clear();
         d.parts[id.index()] = None;
         for (other, _) in std::mem::take(&mut d.neighbors[id.index()]) {
@@ -546,6 +548,12 @@ impl GameState {
             d.recipients[source.index()].retain(|&cid| cid != id);
         }
         self.city_tables(id);
+    }
+
+    // The center and its three clockwise rings are fixed for a city's
+    // lifetime. Ownership and working rights are checked by each caller.
+    pub(crate) fn city_plots(&self, id: CityId) -> impl Iterator<Item = PlotId> + '_ {
+        self.derived().city_plots[id.index()].iter().copied()
     }
 
     pub(super) fn link_city(&mut self, id: CityId) {
@@ -563,7 +571,15 @@ impl GameState {
 
     fn size_cities(&mut self) {
         let count = self.cities().slot_count();
-        let d = self.derived_mut();
+        let d = Arc::make_mut(&mut self.derived.values);
+        for i in d.city_plots.len()..count {
+            let plots = self
+                .cities
+                .get(CityId::from_index(i))
+                .map(|c| self.board.geometry().city_plots(c.plot).collect())
+                .unwrap_or_default();
+            d.city_plots.push(plots);
+        }
         d.advance();
         d.floods = Default::default();
         d.city_tick.resize(count, 0);

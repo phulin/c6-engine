@@ -70,17 +70,15 @@ pub fn construction_target(
                 q
             } else if let Some(q) = marker {
                 q
-            } else if b
-                .geometry()
-                .city_plots(c.plot)
+            } else if s
+                .city_plots(c.id)
                 .any(|q| b.wonder_site(q).is_some_and(|site| site.kind == kind))
             {
                 // Automatic selection stops at the existing marker. A rival
                 // construction cannot be resumed or replaced by this city.
                 return Err("wonder site already reserved");
             } else {
-                b.geometry()
-                    .city_plots(c.plot)
+                s.city_plots(c.id)
                     .find(|&q| {
                         q != c.plot
                             && check(q).is_ok()

@@ -39,7 +39,17 @@ fn unworkable(s: &GameState, p: PlotId) -> bool {
 impl TileDerived {
     pub(crate) fn build(s: &GameState, p: PlotId) -> Self {
         let b = s.board();
-        let (jobs, natural) = tile(s, p, b.owner(p));
+        let (mut jobs, natural) = tile(s, p, b.owner(p));
+        // A plot may produce yields even when it offers no worker slot.
+        let y = jobs.yields;
+        if b.improvement(p)
+            .is_some_and(|k| s.rules().improvement(k).unworkable)
+            || [y.food, y.production, y.gold, y.science, y.culture, y.faith]
+                .into_iter()
+                .all(|v| v <= 0)
+        {
+            jobs.capacity = 0;
+        }
         let adjacency = b
             .district(p)
             .and_then(|id| s.districts().get(id))

@@ -50,22 +50,11 @@ pub(super) fn specialists(s: &GameState, p: PlotId) -> Option<Jobs> {
 }
 
 fn jobs(s: &GameState, c: &City, p: PlotId) -> Option<Jobs> {
-    let r = s.rules();
-    let b = s.board();
-    if b.city_owner(p) != Some(c.id)
-        || p == c.plot
-        || b.improvement(p)
-            .is_some_and(|k| r.improvement(k).unworkable)
-    {
+    if p == c.plot || s.board().city_owner(p) != Some(c.id) {
         return None;
     }
     let jobs = s.tile(p).jobs;
-    let y = jobs.yields;
-    (jobs.capacity > 0
-        && [y.food, y.production, y.gold, y.science, y.culture, y.faith]
-            .into_iter()
-            .any(|n| n > 0))
-    .then_some(jobs)
+    (jobs.capacity > 0).then_some(jobs)
 }
 
 pub(crate) fn can_work(s: &GameState, c: &City, p: PlotId) -> bool {
@@ -134,9 +123,7 @@ pub fn can_swap(s: &GameState, actor: PlayerId, destination: CityId, plot: PlotI
 pub fn managed_plots(s: &GameState, actor: PlayerId, id: CityId) -> Option<Vec<ManagedPlot>> {
     let city = s.cities().get(id).filter(|c| c.owner == actor)?;
     Some(
-        s.board()
-            .geometry()
-            .city_plots(city.plot)
+        s.city_plots(city.id)
             .filter_map(|plot| {
                 if plot == city.plot {
                     return Some(ManagedPlot {
@@ -246,6 +233,18 @@ fn allocate(worked: &mut Vec<PlotId>, slots: &[(PlotId, Score)], available: usiz
     if n == 0 {
         return;
     }
+    if n == 1 {
+        let mut best = Score::default();
+        let mut winner = None;
+        for &(plot, score) in slots {
+            if score.beats(best, needed) {
+                best = score;
+                winner = Some(plot);
+            }
+        }
+        worked.extend(winner);
+        return;
+    }
     if needed == 0 {
         // The dynamic program prefers earlier ties, then backtracks in
         // reverse slot order. Zero scores never beat the empty bundle.
@@ -342,7 +341,7 @@ fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>, before_hu
         Vec::with_capacity(pop.min(36))
     };
     let mut slots = Vec::with_capacity(c.territory.len().min(36));
-    for plot in s.board().geometry().city_plots(c.plot) {
+    for plot in s.city_plots(c.id) {
         let Some(job) = jobs(s, c, plot) else {
             continue;
         };

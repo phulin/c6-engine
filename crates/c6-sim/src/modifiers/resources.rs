@@ -19,7 +19,7 @@ pub(crate) fn resource_plots<'a>(
     city: &'a City,
 ) -> impl Iterator<Item = PlotId> + 'a {
     let b = state.board();
-    b.geometry().city_plots(city.plot).filter(move |&p| {
+    state.city_plots(city.id).filter(move |&p| {
         let Some(id) = b.city_owner(p) else {
             return false;
         };

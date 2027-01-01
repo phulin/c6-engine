@@ -333,9 +333,7 @@ pub fn wonder_plots<'a>(
         .into_iter()
         .flat_map(move |check| {
             state
-                .board()
-                .geometry()
-                .city_plots(city.plot)
+                .city_plots(city.id)
                 .filter(move |&p| p != city.plot && check(p).is_ok())
         })
 }

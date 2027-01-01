@@ -124,8 +124,8 @@ fn needs_repair(state: &crate::state::GameState, city: CityId) -> bool {
     let c = state.cities().get(city).unwrap();
     let b = state.board();
     let g = b.geometry();
-    if !g
-        .city_plots(c.plot)
+    if !state
+        .city_plots(c.id)
         .any(|p| b.improvement(p).is_some() && b.is_improvement_pillaged(p))
     {
         return false;

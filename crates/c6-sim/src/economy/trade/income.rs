@@ -252,9 +252,8 @@ fn international_origin(state: &GameState, orig: &City) -> Yields {
     // including foreign and pillaged sites. This is a player modifier.
     if state.has_city_state_bonus(orig.owner, c6_rules::CityState::Samarkand) {
         let b = state.board();
-        let domes = b
-            .geometry()
-            .city_plots(orig.plot)
+        let domes = state
+            .city_plots(orig.id)
             .filter_map(|p| b.improvement(p))
             .filter(|&k| rules.improvement(k).city_state == Some(c6_rules::CityState::Samarkand))
             .count();

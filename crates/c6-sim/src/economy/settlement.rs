@@ -651,7 +651,7 @@ pub fn purchasable_plots<'a>(
         .get(city)
         .filter(move |c| c.owner == actor)
         .into_iter()
-        .flat_map(move |c| geometry.city_plots(c.plot).skip(1))
+        .flat_map(move |c| state.city_plots(c.id).skip(1))
         .filter(move |&plot| {
             board.owner(plot).is_none()
                 && geometry

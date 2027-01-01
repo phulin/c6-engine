@@ -230,8 +230,8 @@ impl Evaluation<'_> {
             }
             OwnedFeatureWithinThree(feature) => {
                 let c = city?;
-                b.geometry()
-                    .city_plots(c.plot)
+                state
+                    .city_plots(c.id)
                     .any(|p| b.owner(p) == Some(c.owner) && b.feature(p) == *feature)
             }
             DistrictNearShallowWater(kind) => operating(city?).any(|d| {
