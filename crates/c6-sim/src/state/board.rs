@@ -687,7 +687,9 @@ impl Board {
     pub fn area(&self, origin: PlotId) -> BitSet {
         let kind = |p| {
             (
-                self.terrain(p).is_water(),
+                // Sea level changes terrain without rebuilding map areas.
+                // FindAlternateLocation still prefers the old landmass.
+                self.terrain(p).is_water() && !self.is_submerged(p),
                 self.is_passable_land(p) || self.is_navigable_water(p),
             )
         };
