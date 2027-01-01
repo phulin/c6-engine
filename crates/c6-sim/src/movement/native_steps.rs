@@ -2783,3 +2783,25 @@ fn submerged_land_retains_its_domain_until_annexed() {
     w.claim_plot_for_city(city, coast);
     assert!(step(w.state()).next_embarked);
 }
+
+// Windows 53, 1568064. The path through an Incan portal includes an
+// exit outside the Apostle's revealed territory.
+#[test]
+fn a_projected_tunnel_step_can_reveal_its_exit() {
+    let mut state = tactical_board();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let owner = PlayerId::new(0);
+    let [from, entrance, exit, to] = [49, 50, 55, 56].map(PlotId::new);
+    for i in 50..=55 {
+        w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+    }
+    for p in [entrance, exit] {
+        w.set_improvement(p, c6_core::ImprovementKind::MountainTunnel);
+    }
+    let id = spawn_unit(&mut w, owner, UnitKind::Apostle, from, None);
+    let s = w.state();
+    assert!(infrastructure::crossing(s, owner, id, to).is_err());
+    let cursor = Cursor::new(s, *w.unit(id)).unwrap();
+    assert_eq!(prepare_from(s, &cursor, to, false, true).unwrap().to, to);
+}

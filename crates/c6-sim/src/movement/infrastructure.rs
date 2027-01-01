@@ -90,7 +90,7 @@ pub fn can_build_adjacent(
 
 // Entrances can share a mountain or belong to one contiguous mountain range.
 // Search is only needed on an explicit crossing, never for ordinary map steps.
-pub(super) fn connected(state: &GameState, actor: PlayerId, from: PlotId, to: PlotId) -> bool {
+pub(super) fn connected(state: &GameState, from: PlotId, to: PlotId) -> bool {
     let rules = state.rules();
     let b = state.board();
     let g = b.geometry();
@@ -99,10 +99,6 @@ pub(super) fn connected(state: &GameState, actor: PlayerId, from: PlotId, to: Pl
         || g.is_adjacent(from, to)
         || !b.is_passable_land(from)
         || !b.is_passable_land(to)
-        || !state
-            .players()
-            .get(actor)
-            .is_some_and(|p| p.discovered.contains(to.index()))
     {
         return false;
     }
@@ -152,6 +148,15 @@ pub fn crossing(
     let u = state.units().get(unit).ok_or(MoveError::UnknownUnit)?;
     if u.owner != actor {
         return Err(MoveError::NotOwned);
+    }
+    // A projected MoveTo can discover an exit by crossing (Windows 53, 1568064).
+    if to.index() >= state.board().plot_count()
+        || !state
+            .players()
+            .get(actor)
+            .is_some_and(|p| p.discovered.contains(to.index()))
+    {
+        return Err(MoveError::Impassable);
     }
     let cursor = super::Cursor::new(state, *u)?;
     super::prepare_from(state, &cursor, to, false, true)

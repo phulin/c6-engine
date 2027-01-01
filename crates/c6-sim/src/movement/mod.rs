@@ -361,7 +361,7 @@ fn group_step(
     use profile::{Member, Occupants};
     let b = state.board();
     let dir = if tunnel {
-        if !infrastructure::connected(state, unit.owner, from, to) {
+        if !infrastructure::connected(state, from, to) {
             return Err(MoveError::Impassable);
         }
         6
