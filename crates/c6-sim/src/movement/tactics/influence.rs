@@ -204,7 +204,16 @@ impl SpatialQueries<'_> {
                 e.remove(&mut map.sum);
             }
             let view = target.view_for(&u, actor);
-            let mobile = d.domain != Domain::Air && self.threat_origins(&u, true, target);
+            // BreadthFirstPathValid prices the root too. An unfinished
+            // hostile Encampment consumes even the reset movement budget
+            // (Windows 54, 699928). PlotsOnly needs moves left for range.
+            let site = derived.map.site(plot);
+            let stopped = !capture
+                && d.domain != Domain::Air
+                && site.fortified
+                && site.owner.is_some_and(|owner| s.is_at_war(u.owner, owner));
+            let mobile =
+                !stopped && d.domain != Domain::Air && self.threat_origins(&u, true, target);
             let sets_one = exposure || capture && range > 0;
             let mut tiles = Vec::new();
             let mut movable_land = Vec::new();
@@ -374,7 +383,9 @@ impl SpatialQueries<'_> {
                         }
                     }
                 };
-                project(plot, u.embarked, false, false, None);
+                if !stopped || range == 0 {
+                    project(plot, u.embarked, false, false, None);
+                }
                 if mobile {
                     for a in &self.scratch.paths.results {
                         if a.can_stop
