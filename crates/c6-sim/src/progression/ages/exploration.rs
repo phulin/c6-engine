@@ -190,7 +190,7 @@ impl Discoveries {
                     .then_some(0),
                 ..Self::default()
             }),
-            PlayerKind::CityState => Some(Self {
+            PlayerKind::CityState | PlayerKind::FreeCities => Some(Self {
                 minor: true,
                 ..Self::default()
             }),

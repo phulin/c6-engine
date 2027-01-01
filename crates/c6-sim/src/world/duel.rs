@@ -347,11 +347,7 @@ fn duel_map_units_and_sight_regression() {
             units
         );
         assert_eq!(p.visible.iter_ones().collect::<Vec<_>>(), sight);
-        if p.kind == PlayerKind::FreeCities {
-            assert!(p.discovered.iter_ones().eq(0..b.plot_count()));
-        } else {
-            assert!(p.visible == p.discovered);
-        }
+        assert!(p.visible == p.discovered);
     }
     let mut villages = vec![];
     let mut wonders = vec![];

@@ -429,7 +429,8 @@ fn populate(
             c6_core::GovernmentKind::NONE,
         );
         opening::previous_research(world, free);
-        crate::visibility::survey_world(world, free);
+        // Free Cities start with an empty map. Their first accession
+        // can discover a natural wonder and trigger Astrology.
         // InitializeAISystems establishes surprise wars only against majors.
         // SetAtWar also introduces the pair even without a visible unit.
         for i in 0..world.state().players().slot_count() {
