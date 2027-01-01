@@ -543,6 +543,9 @@ fn set_culture(
     if progress < i64::from(cost) * CENT {
         return None;
     }
+    // SetCivic notifies the player before the global civic listeners.
+    // Feudalism can finish Stirrups during that later boost (55, 510302).
+    world.react(actor, crate::runtime::Signal::CivicCompleted(civic));
     crate::economy::refresh_research_prices(world, actor);
     crate::economy::district_cost::refresh_all(world, actor);
     teammate_boosts(world, actor, c6_rules::boosts::Reward::Inspiration(civic));
@@ -567,7 +570,6 @@ fn set_culture(
         .iter()
         .any(|g| g.prereq_civic == Some(def.kind));
     world.finish_civic(actor, civic, opens);
-    world.react(actor, crate::runtime::Signal::CivicCompleted(civic));
     Some(civic)
 }
 
