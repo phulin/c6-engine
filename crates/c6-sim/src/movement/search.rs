@@ -280,6 +280,7 @@ pub struct MovementPolicy<'a> {
 pub(crate) struct RoutePolicy {
     knowledge: Knowledge,
     ignore_future: bool,
+    ignore_stacking: bool,
     attack: AttackPermission,
     exploration: Exploration,
     avoid_hostile: bool,
@@ -321,6 +322,7 @@ impl RoutePolicy {
     const MOVE: Self = Self {
         knowledge: Knowledge::BeyondFrontier,
         ignore_future: false,
+        ignore_stacking: false,
         attack: AttackPermission::None,
         exploration: Exploration::None,
         avoid_hostile: false,
@@ -341,6 +343,7 @@ impl RoutePolicy {
     pub(crate) fn ordinary(self) -> bool {
         self.knowledge == Knowledge::BeyondFrontier
             && !self.ignore_future
+            && !self.ignore_stacking
             && self.attack == AttackPermission::None
             && self.exploration == Exploration::None
     }
@@ -369,6 +372,13 @@ impl<'a> MovementPolicy<'a> {
     pub const MOVE: Self = Self {
         route: RoutePolicy::MOVE,
         danger: Danger::Ignore,
+    };
+    pub(super) const SWAP: Self = Self {
+        route: RoutePolicy {
+            ignore_stacking: true,
+            ..RoutePolicy::MOVE
+        },
+        ..Self::MOVE
     };
     pub const SAFE: Self = Self {
         danger: Danger::Capture,

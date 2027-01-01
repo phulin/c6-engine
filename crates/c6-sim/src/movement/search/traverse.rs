@@ -155,7 +155,9 @@ impl Query<'_> {
             return None;
         }
         let embarked = if split { !edge.from.land() } else { a.embarked };
-        let can_stop = self.planning() || !edge.occupants.conflict(active.formations);
+        let can_stop = self.planning()
+            || self.projection.is_some_and(|m| m.policy.ignore_stacking)
+            || !edge.occupants.conflict(active.formations);
         if !can_stop && self.projection.is_none() && self.goal == Some(to) {
             return None;
         }

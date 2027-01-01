@@ -113,15 +113,30 @@ fn exchange(
             }
         }
     }
+    // SwapUnits invokes MoveTo once per formation. Even adjacent
+    // destinations can have a cheaper first step via a district and
+    // a road (Windows 54, 1679329). Flag 4 permits the occupied goal.
+    let mut paths = SpatialQueries::new(state, actor);
+    let mut step = |unit: &Unit, goal| {
+        let mut cursor = Cursor::new(state, *unit)?;
+        let next = paths
+            .ordered(unit.id, goal, search::MovementPolicy::SWAP)
+            .and_then(|p| p.first())
+            .ok_or(MoveError::InvalidSwap)?;
+        if !next.tunnel {
+            cursor.select(state, next.plot)?;
+        }
+        prepare_from(state, &cursor, next.plot, true, next.tunnel)
+    };
     // GetSwapUnit can find a legal path that starts next turn. Start
     // clears both queues but cannot move the partner into the issuer's
     // still-occupied plot (Standard seed 46, event 56785).
-    let outward = match prepare_directed_step(state, actor, first, b.plot, true) {
+    let outward = match step(a, b.plot) {
         Ok(step) => Some(step),
         Err(MoveError::InsufficientMovement) => None,
         Err(e) => return Err(e),
     };
-    let back = match prepare_directed_step(state, actor, second, a.plot, true) {
+    let back = match step(b, a.plot) {
         Ok(step) => Some(step),
         // Standard 45, 141572. The settler has moves but its escort
         // has finished. The return path can start next turn, so the

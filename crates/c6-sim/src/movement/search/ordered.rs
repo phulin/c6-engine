@@ -102,6 +102,7 @@ fn edge_score(q: &Query<'_>, mode: &Projection<'_>, at: Arrival, cost: Mp) -> u3
             // in fog adds the same stop penalty as one in view (Standard
             // seed 43, 25060). It never supplies control or sight.
             if !q.planning()
+                && !mode.policy.ignore_stacking
                 && mode.state.has_any_unit(p)
                 && (q.nav.conflict(&q.profile, p) || mode.stacked(q.profile.formations, p))
             {
