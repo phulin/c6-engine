@@ -601,6 +601,33 @@ impl Run {
                             _ => return Err(format!("unknown city deal subtype {subtype}").into()),
                         }
                     }
+                    (Some("9cadb110"), _, 0) => {
+                        // Captive identifies a prisoner by the original owner's
+                        // citizen name index, independent of unit or spy slots.
+                        let Some([0x234988cf, 2, 0, 0, name]) =
+                            item["parameters"].as_str().and_then(orders::wire_words)
+                        else {
+                            return Err("invalid captive deal parameters".into());
+                        };
+                        let owner = self
+                            .sim
+                            .state()
+                            .players()
+                            .get(to)
+                            .ok_or("missing spy owner")?;
+                        let slot = owner
+                            .captives_held_by(from)
+                            .find(|&i| {
+                                self.agent(to, i)
+                                    .and_then(|spy| spy.citizen)
+                                    .is_some_and(|id| u32::from(id.0) == name)
+                            })
+                            .ok_or_else(|| {
+                                format!("missing captive {name} from {to:?} held by {from:?}")
+                            })?;
+                        payment.captives.push(slot);
+                        direction(GiveCaptive, RequestCaptive)
+                    }
                     (Some("7b595c2d"), _, 0) => {
                         // GreatWork::GetValueType is the global work index,
                         // bound at creation, independent of its current venue.
