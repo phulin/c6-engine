@@ -42,7 +42,7 @@ pub(super) struct TileNav {
 pub(super) enum StartTerrain {
     Ordinary,
     Clear,
-    Coast,
+    Coast { clear: bool },
 }
 
 impl TileNav {
@@ -172,7 +172,7 @@ impl TileNav {
     /// exemptions affect entry costs only. City centers always cost one.
     pub fn start_terrain(self, allow_clear: bool) -> StartTerrain {
         if self.bits & (WATER | OCEAN) == WATER {
-            StartTerrain::Coast
+            StartTerrain::Coast { clear: allow_clear }
         } else if allow_clear
             && (self.city() || self.bits & (HILLS | FEATURE | MOUNTAIN | ICE) == 0)
         {
@@ -181,6 +181,7 @@ impl TileNav {
             StartTerrain::Ordinary
         }
     }
+    #[cfg(test)]
     pub fn mountain(self) -> bool {
         self.bits & MOUNTAIN != 0
     }
@@ -809,8 +810,10 @@ impl Allowance {
         // (Mana and Mediterranean Colonies) update after the movement cap.
         let extra = extra + i32::from(bonus_active) * self.embarked_bonus;
         let start = match start {
-            StartTerrain::Coast => i32::from(self.longship),
-            StartTerrain::Clear if !water => self.clear,
+            // GetMaxMoves tests IsEmbarked, not IsWater. A tank on
+            // submerged coast still gets its clear start (52/55).
+            StartTerrain::Coast { .. } if self.longship => 1,
+            StartTerrain::Clear | StartTerrain::Coast { clear: true } if !water => self.clear,
             _ => 0,
         };
         self.base[water as usize].add_signed_whole(self.bonus[site] + start + extra)
@@ -1056,7 +1059,7 @@ impl UnitMoveProfile {
     }
     pub fn maximum(&self) -> Mp {
         let best = if self.naval_lead() {
-            StartTerrain::Coast
+            StartTerrain::Coast { clear: true }
         } else {
             StartTerrain::Clear
         };
