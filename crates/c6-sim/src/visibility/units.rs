@@ -372,7 +372,7 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
     if !cold.is_empty() {
         contacts::Batch::default().finish(world, BitMask64(u64::MAX));
     }
-    if unit.is_some()
+    if ch.member.is_some()
         && let Some(new) = &ch.after
     {
         contacts::arrival(world, new.source.owner, new.source.plot);
