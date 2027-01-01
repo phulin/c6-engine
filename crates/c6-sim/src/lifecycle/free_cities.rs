@@ -85,8 +85,9 @@ fn spawn(
         .take(count)
         .collect::<Vec<_>>();
     for plot in plots {
-        f.roster
-            .push(crate::world::spawn_unit(w, owner, kind, plot, None));
+        let id = crate::world::spawn_unit(w, owner, kind, plot, None);
+        crate::progression::unit_created(w, id);
+        f.roster.push(id);
     }
 }
 
