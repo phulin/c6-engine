@@ -663,7 +663,7 @@ impl crate::WorldMut<'_> {
             && !(tactical && order.route.attacking());
         let mut interrupted = false;
         let mut landed = false;
-        for &step in segment {
+        for (index, mut step) in segment.iter().copied().enumerate() {
             steps.pop();
             landed |= step.parked;
             if step.unit != unit {
@@ -684,6 +684,16 @@ impl crate::WorldMut<'_> {
                 spotted.extend(self.visible_enemies(actor));
             }
             let mut w = self.reborrow();
+            // Crossing an occupied tile can reveal a controller that
+            // wasn't visible when the segment was checked.
+            if index > 0 {
+                let state = w.state();
+                step.charge_control(
+                    state,
+                    state.units().get(unit).unwrap(),
+                    index + 1 < segment.len(),
+                );
+            }
             movement::apply_step(&mut w, step);
 
             // Reveal every crossed footprint, including transit-only

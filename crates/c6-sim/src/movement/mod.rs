@@ -490,25 +490,18 @@ pub(crate) fn prepare_from(
         }
     }
     let parked = cursor.mooring.is_some();
-    let mut step = group_step(state, unit, to, pass, parked, tunnel, false)?;
-    // MoveTo charges control in the formation's departure domain.
-    // Placement recomputes the movement lock in the arrival domain.
-    if (step.triggers_zoc || unit.embarked != step.next_embarked)
-        && !state.escort_group(unit_id).members().any(|id| {
-            let d = rules.unit(state.units().get(id).unwrap().kind);
-            !(parked && d.domain == Domain::Sea) && (d.is_combat() || d.flags.theological_attack)
-        })
-    {
-        // A controller on the final destination exempts the approach from
-        // the surcharge, unless this step goes through a full stack. The
-        // movement lock is still evaluated normally after placement.
-        let goal = match unit.orders.kind() {
-            Some(crate::state::UnitOperation::MoveTo { destination, .. }) if !pass => destination,
-            _ => PlotId::NONE,
-        };
-        if group_zoc(state, unit_id, to, unit.embarked, parked, false, goal) {
-            step.cost = step.cost.max(unit.movement);
-        }
+    let edge = group_step(state, unit, to, pass, parked, tunnel, false)?;
+    let mut step = StepPlan {
+        parked,
+        unit: unit_id,
+        from: unit.plot,
+        to,
+        cost: edge.cost,
+        triggers_zoc: edge.triggers_zoc,
+        next_embarked: edge.next_embarked,
+    };
+    if step.triggers_zoc || unit.embarked != step.next_embarked {
+        step.charge_control(state, unit, pass);
     }
     // Civ VI minimum 1-tile move rule: unmoved unit with full starting MP can enter any adjacent passable tile.
     let allowance = if !unit.has_moved {
@@ -519,15 +512,43 @@ pub(crate) fn prepare_from(
     if !unit.movement.can_enter(step.cost, allowance) {
         return Err(MoveError::InsufficientMovement);
     }
-    Ok(StepPlan {
-        parked,
-        unit: unit_id,
-        from: unit.plot,
-        to,
-        cost: step.cost,
-        triggers_zoc: step.triggers_zoc,
-        next_embarked: step.next_embarked,
-    })
+    Ok(step)
+}
+
+impl StepPlan {
+    // MoveTo charges control in the departure domain. Placement
+    // recomputes the movement lock in the arrival domain.
+    pub(crate) fn charge_control(
+        &mut self,
+        state: &GameState,
+        unit: &crate::state::Unit,
+        pass: bool,
+    ) {
+        if state.escort_group(self.unit).members().any(|id| {
+            let d = state.rules().unit(state.units().get(id).unwrap().kind);
+            !(self.parked && d.domain == Domain::Sea)
+                && (d.is_combat() || d.flags.theological_attack)
+        }) {
+            return;
+        }
+        // A controller on the destination exempts the approach unless
+        // crossing a full stack.
+        let goal = match unit.orders.kind() {
+            Some(crate::state::UnitOperation::MoveTo { destination, .. }) if !pass => destination,
+            _ => PlotId::NONE,
+        };
+        if group_zoc(
+            state,
+            self.unit,
+            self.to,
+            unit.embarked,
+            self.parked,
+            false,
+            goal,
+        ) {
+            self.cost = self.cost.max(unit.movement);
+        }
+    }
 }
 
 pub fn apply_step(world: &mut WorldMut<'_>, plan: StepPlan) -> Vec<UnitId> {
