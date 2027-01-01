@@ -21,6 +21,7 @@ struct WorkArea {
     tourism: BitMask64,
     // Includes grants on plots outside the three working rings.
     housing: i32,
+    land: economy::LandIncome,
 }
 
 // A district can be known under fog. Observers receive the latest value
@@ -422,12 +423,19 @@ impl GameState {
         if let Some(city) = self.board.city_owner(p) {
             let old = self.tile(p);
             let housing = tile.housing - old.housing;
+            let old_site = old.site;
             let jobs = (old.jobs() != tile.jobs()).then_some(tile.jobs().is_some());
             if jobs.is_some() || old.tourism_site != tile.tourism_site {
                 self.update_work_area(city, p, jobs, tile.tourism_site);
             }
             if housing != 0 {
                 self.derived_mut().work_areas[city.index()].housing += housing;
+            }
+            if old_site != tile.site {
+                let rules = self.rules();
+                let land = &mut self.derived_mut().work_areas[city.index()].land;
+                land.change(rules, old_site, -1);
+                land.change(rules, tile.site, 1);
             }
             if self.tile(p).renewable != tile.renewable {
                 self.renewable_site(city, p, tile.renewable);
@@ -753,6 +761,10 @@ impl GameState {
         self.derived().work_areas[id.index()].plots.iter().copied()
     }
 
+    pub(crate) fn land_income(&self, id: CityId) -> &economy::LandIncome {
+        &self.derived().work_areas[id.index()].land
+    }
+
     pub(crate) fn improvement_housing(&self, id: CityId) -> i32 {
         self.derived().work_areas[id.index()].housing
     }
@@ -858,12 +870,18 @@ impl GameState {
         }
         if owner != former {
             let housing = self.tile(plot).housing;
-            if housing != 0 {
+            let site = self.tile(plot).site;
+            if housing != 0 || site != economy::Site::default() {
+                let rules = self.rules();
                 if let Some(old) = former.filter(|&id| self.cities.get(id).is_some()) {
-                    self.derived_mut().work_areas[old.index()].housing -= housing;
+                    let area = &mut self.derived_mut().work_areas[old.index()];
+                    area.housing -= housing;
+                    area.land.change(rules, site, -1);
                 }
                 if let Some(new) = owner {
-                    self.derived_mut().work_areas[new.index()].housing += housing;
+                    let area = &mut self.derived_mut().work_areas[new.index()];
+                    area.housing += housing;
+                    area.land.change(rules, site, 1);
                 }
             }
             let jobs = self.tile(plot).jobs().is_some();
@@ -1013,6 +1031,7 @@ impl GameState {
             let tile = economy::TileDerived::build(self, p);
             let old = self.tile(p);
             let changed = tile != *old;
+            let site_changed = tile.site != old.site;
             let delta = tile.worker_yields() - old.worker_yields();
             if changed {
                 self.install_tile(p, tile);
@@ -1026,7 +1045,8 @@ impl GameState {
             let Some(c) = self.cities().get(id) else {
                 continue;
             };
-            let fixed = p == c.plot
+            let fixed = site_changed
+                || p == c.plot
                 || self.board().district(p).is_some()
                 || (structural
                     && (self.board().wonder(p).is_some()

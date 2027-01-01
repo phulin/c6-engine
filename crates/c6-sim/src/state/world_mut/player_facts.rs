@@ -8,14 +8,7 @@ impl WorldMut<'_> {
         self.apply_unlocks(id, self.state.rules().unlocks.civic(civic));
         if civic == CivicKind::NaturalHistory {
             for city in self.state.players.get(id).unwrap().cities.clone() {
-                if self.state.cities.get(city).is_some_and(|c| {
-                    c.territory
-                        .iter()
-                        .filter_map(|&p| self.board().improvement(p))
-                        .filter(|&k| self.rules().improvement(k).amenity_limit_civic == Some(civic))
-                        .nth(1)
-                        .is_some()
-                }) {
+                if self.state.land_income(city).capped > 1 {
                     self.state.local_income(city);
                 }
             }

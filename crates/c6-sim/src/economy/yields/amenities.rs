@@ -48,7 +48,7 @@ pub(in crate::economy) fn allocation_base(
 pub(super) fn local_amenities(
     state: &GameState,
     city: &crate::state::City,
-    local: LocalAmenities,
+    local: &LandIncome,
 ) -> (Amenities, i32, i32) {
     let rules = state.rules();
     let mut non_luxury = state
@@ -92,16 +92,16 @@ pub(super) fn local_amenities(
             .filter(|&k| rules.resource(k).class == c6_rules::ResourceClass::Luxury)
             .count() as i32;
     }
-    non_luxury += local.base;
-    if local.second.is_some_and(|civic| {
-        state
+    non_luxury += local.amenities + i32::from(local.capped > 0);
+    if local.capped > 1
+        && state
             .players()
             .get(city.owner)
-            .is_some_and(|p| p.has_civic(civic))
-    }) {
+            .is_some_and(|p| p.has_civic(c6_core::CivicKind::NaturalHistory))
+    {
         non_luxury += 1;
     }
-    if local.thermal_pools {
+    if local.thermal_pools > 0 {
         // The second requirement is a plot test on the city subject.
         let entertainment = b
             .geometry()
@@ -120,53 +120,30 @@ pub(super) fn local_amenities(
     (Amenities { non_luxury, luxury }, grants, garrison)
 }
 
-/// Scratch values collected during the existing city yield scans.
-#[derive(Default)]
-pub(super) struct LocalAmenities {
-    pub base: i32,
-    pub powered: i32,
+// These are properties of the plot even when it is outside the working rings.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub(crate) struct Site {
+    amenities: i32,
     capped: bool,
-    second: Option<c6_core::CivicKind>,
     thermal_pools: bool,
-    artemis: Option<PlotId>,
+    wonder: Option<WonderKind>,
 }
 
-impl LocalAmenities {
-    pub(super) fn new(state: &GameState) -> Self {
-        let artemis = state
-            .operating_wonder_city(WonderKind::TempleArtemis)
-            .and_then(|id| state.cities().get(id))
-            .and_then(|c| {
-                c.territory
-                    .iter()
-                    .copied()
-                    .find(|&p| state.board().wonder(p) == Some(WonderKind::TempleArtemis))
-            });
-        Self {
-            artemis,
-            ..Self::default()
-        }
-    }
-
-    pub(super) fn add_plot(&mut self, state: &GameState, plot: PlotId) {
+impl Site {
+    pub(super) fn at(state: &GameState, plot: PlotId) -> Self {
         let b = state.board();
-        let rules = state.rules();
-        self.thermal_pools |= b.landmark(plot).is_some_and(|s| s.thermal_pools);
-        if let Some(k) = b.improvement(plot)
-            && !b.is_improvement_pillaged(plot)
+        let mut site = Self {
+            thermal_pools: b.landmark(plot).is_some_and(|s| s.thermal_pools),
+            wonder: b.operating_wonder(plot),
+            ..Self::default()
+        };
+        if let Some(k) = b
+            .improvement(plot)
+            .filter(|_| !b.is_improvement_pillaged(plot))
         {
-            // The Temple checks distance from the improvement regardless of ownership.
-            if matches!(
-                k,
-                ImprovementKind::Camp | ImprovementKind::Pasture | ImprovementKind::Plantation
-            ) && self
-                .artemis
-                .is_some_and(|center| b.geometry().distance(plot, center) <= 4)
-            {
-                self.base += 1;
-            }
-            let def = rules.improvement(k);
-            self.base += def.amenities;
+            let def = state.rules().improvement(k);
+            site.amenities = def.amenities;
+            site.capped = def.amenity_limit_civic.is_some();
             if def.water_amenity
                 && (b.has_any_river(plot)
                     || b.geometry()
@@ -178,15 +155,49 @@ impl LocalAmenities {
                                 || b.feature(q) == c6_rules::Feature::Lake
                         }))
             {
-                self.base += 1;
+                site.amenities += 1;
             }
-            if let Some(civic) = def.amenity_limit_civic {
-                if self.capped {
-                    self.second = Some(civic);
-                } else {
-                    self.capped = true;
-                    self.base += 1;
-                }
+            // Artemis covers other players' plots as well.
+            if matches!(
+                k,
+                ImprovementKind::Camp | ImprovementKind::Pasture | ImprovementKind::Plantation
+            ) && let Some(host) = state
+                .operating_wonder_city(WonderKind::TempleArtemis)
+                .and_then(|id| state.cities().get(id))
+                && host.territory.iter().any(|&q| {
+                    b.wonder(q) == Some(WonderKind::TempleArtemis)
+                        && b.geometry().distance(plot, q) <= 4
+                })
+            {
+                site.amenities += 1;
+            }
+        }
+        site
+    }
+}
+
+#[derive(Clone, Default, Debug, PartialEq, Eq)]
+pub(crate) struct LandIncome {
+    pub(crate) wonders: Yields,
+    pub(crate) housing: i32,
+    amenities: i32,
+    pub(crate) capped: i32,
+    thermal_pools: i32,
+}
+
+impl LandIncome {
+    pub(crate) fn change(&mut self, rules: &c6_rules::CompiledRules, site: Site, sign: i32) {
+        self.amenities += sign * site.amenities;
+        self.thermal_pools += sign * i32::from(site.thermal_pools);
+        self.capped += sign * i32::from(site.capped);
+        if let Some(kind) = site.wonder {
+            let w = rules.wonder(kind);
+            self.amenities += sign * w.amenities;
+            self.housing += sign * w.housing;
+            if sign > 0 {
+                self.wonders += w.yields;
+            } else {
+                self.wonders -= w.yields;
             }
         }
     }

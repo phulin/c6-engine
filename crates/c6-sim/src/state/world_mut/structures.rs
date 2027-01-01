@@ -1073,23 +1073,23 @@ impl WorldMut<'_> {
 
     // The wonder affects improvements across city and player borders.
     pub(super) fn artemis_amenities(&mut self, plot: PlotId) {
-        let b = self.board();
-        let mut cities = Vec::new();
-        for p in b.geometry().neighborhood(plot, 4) {
-            if matches!(
-                b.improvement(p),
-                Some(
-                    ImprovementKind::Camp | ImprovementKind::Pasture | ImprovementKind::Plantation
-                )
-            ) && let Some(city) = b.city_owner(p)
-                && !cities.contains(&city)
-            {
-                cities.push(city);
-            }
-        }
-        for city in cities {
-            self.state.local_income(city);
-        }
+        let plots: Vec<_> = self
+            .board()
+            .geometry()
+            .neighborhood(plot, 4)
+            .filter(|&p| {
+                self.board().city_owner(p).is_some()
+                    && matches!(
+                        self.board().improvement(p),
+                        Some(
+                            ImprovementKind::Camp
+                                | ImprovementKind::Pasture
+                                | ImprovementKind::Plantation
+                        )
+                    )
+            })
+            .collect();
+        self.state.refresh_territory(plots, &[]);
     }
 
     fn wonder_changed(&mut self, id: CityId, kind: WonderKind, plot: PlotId) {

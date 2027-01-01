@@ -15,12 +15,14 @@ pub use buildings::{building_output, building_output_before_happiness};
 pub use income::{IncomeQ8, research_turns};
 use income::{rate, ticks};
 
+pub(crate) use amenities::{LandIncome, Site};
 pub const CITY_WORK_RADIUS: u32 = 3;
 
 #[derive(Default, Clone, PartialEq)]
 pub(crate) struct TileDerived {
     pub(crate) adjacent_terrain: u8,
     pub(crate) tourism_site: bool,
+    pub(crate) site: Site,
     pub(crate) renewable: bool,
     pub(crate) housing: i32,
     pub(crate) appeal: i32,
@@ -69,6 +71,7 @@ impl TileDerived {
             });
         Self {
             adjacent_terrain: s.tile(p).adjacent_terrain,
+            site: Site::at(s, p),
             renewable: improvement.is_some_and(|d| d.renewable_power > 0),
             housing: improvement
                 .filter(|_| !b.is_improvement_pillaged(p))
@@ -706,20 +709,12 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
     let rules = state.rules();
     let city_id = city.id;
     let output = |p| plot_yields(state, p, Some(city.owner));
-    let mut y = output(city.plot);
-    let mut amenities = amenities::LocalAmenities::new(state);
+    let land = state.land_income(city_id);
+    let mut y = output(city.plot) + land.wonders;
+    let (mut base, mut powered_amenities) = (0, 0);
     let mut maintenance = CityMaintenance::default();
-    let mut structure_housing = 0;
+    let mut structure_housing = land.housing;
     let mut appeal_housing = false;
-
-    for &plot in &city.territory {
-        amenities.add_plot(state, plot);
-        if let Some(kind) = state.board().operating_wonder(plot) {
-            structure_housing += rules.wonder(kind).housing;
-            amenities.base += rules.wonder(kind).amenities;
-            y += rules.wonder(kind).yields;
-        }
-    }
     // Operating buildings.
     for bi in city.buildings.iter_ones() {
         let b = &rules.buildings[bi];
@@ -735,8 +730,8 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
             }
             structure_housing += b.housing.max(0);
             if b.regional.is_none() {
-                amenities.base += b.amenities;
-                amenities.powered += b.powered_amenities;
+                base += b.amenities;
+                powered_amenities += b.powered_amenities;
                 y += buildings::intrinsic(state, city, b);
             }
         }
@@ -797,7 +792,7 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
                             && state.board().feature(p) == c6_rules::Feature::GeothermalFissure
                     })
             {
-                amenities.base += 1;
+                base += 1;
             }
             let district = rules.district(d.kind);
             maintenance.reported_districts += district.maintenance;
@@ -843,9 +838,10 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
     }
 
     let powered = super::power::fully_powered(state, city);
-    let powered_amenities = amenities.powered;
+
     let (mut amenities, amenity_grants, garrison_amenities) =
-        amenities::local_amenities(state, city, amenities);
+        amenities::local_amenities(state, city, land);
+    amenities.non_luxury += base;
     if powered {
         amenities.non_luxury += powered_amenities;
     }
