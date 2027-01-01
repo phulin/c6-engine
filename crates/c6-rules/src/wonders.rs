@@ -148,25 +148,6 @@ pub(crate) fn populate(r: &mut Ruleset) {
                 effect(City, ResortTourismPercent, Always, AddPercent(100)),
                 crate::ModifierDef::flag(crate::RuleFlag::ProtectReligiousTourism, Always),
             ],
-            "temple_artemis" => {
-                // These are ImprovementModifiers. Each intact improvement
-                // checks for the building nearby without testing its owner.
-                r.global_modifiers.push(effect(
-                    City,
-                    Amenities,
-                    Always,
-                    ImprovementAmenities(
-                        w.kind,
-                        4,
-                        [
-                            ImprovementKind::Camp,
-                            ImprovementKind::Pasture,
-                            ImprovementKind::Plantation,
-                        ],
-                    ),
-                ));
-                vec![]
-            }
             "oracle" => {
                 // These are class-specific changes on matching districts.
                 // They apply even without a base points row (e.g. Thành).

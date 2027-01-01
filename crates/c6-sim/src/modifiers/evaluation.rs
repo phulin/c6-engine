@@ -545,7 +545,6 @@ mod tests {
                     order.target = Some(nth(&all.units, step).kind);
                     for channel in [
                         Channel::UnitProductionPercent,
-                        Channel::Amenities,
                         Channel::TourismFlat,
                         Channel::GreatPersonFlat,
                     ] {

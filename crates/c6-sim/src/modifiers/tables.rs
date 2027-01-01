@@ -314,8 +314,7 @@ pub(super) fn itemized(channel: Channel) -> bool {
     use Channel::*;
     matches!(
         channel,
-        Amenities
-            | TourismFlat
+        TourismFlat
             | GreatPersonFlat
             | CityPower
             | UnitProductionPercent

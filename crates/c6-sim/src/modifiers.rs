@@ -185,34 +185,6 @@ impl Evaluation<'_> {
                         total += amount * coastal_wonders(state, city).count() as i32;
                     }
                 }
-                ModifierOp::ImprovementAmenities(k, radius, types) => {
-                    let Some(center) = state
-                        .operating_wonder_city(k)
-                        .and_then(|id| state.cities().get(id))
-                        .and_then(|c| {
-                            c.territory
-                                .iter()
-                                .copied()
-                                .find(|&p| state.board().wonder(p) == Some(k))
-                        })
-                    else {
-                        continue;
-                    };
-                    if let Some(c) = self.city {
-                        total += c
-                            .territory
-                            .iter()
-                            .filter(|&&p| {
-                                state
-                                    .board()
-                                    .improvement(p)
-                                    .is_some_and(|i| types.contains(&i))
-                                    && !state.board().is_improvement_pillaged(p)
-                                    && state.board().geometry().distance(p, center) <= radius
-                            })
-                            .count() as i32;
-                    }
-                }
                 ModifierOp::PerHighestAllianceLevel(pct) => {
                     let strongest = state
                         .living_allies(self.owner())
@@ -227,15 +199,6 @@ impl Evaluation<'_> {
                     total += pct * i32::from(strongest);
                 }
                 ModifierOp::PerTechCompletion(k, pct) => total += self.tech_completions(k) * pct,
-                ModifierOp::ParkAmenities => {
-                    if let Some(city) = self.city {
-                        total += i32::from(city.park_amenities);
-                    }
-                }
-                ModifierOp::BankruptcyAmenities => {
-                    let loss = self.player.map_or(0, |p| i32::from(p.bankruptcy_amenities));
-                    total = total.saturating_sub(loss);
-                }
                 // Resources::ChangeResourceStockpileCap scales each source separately.
                 ModifierOp::Add(v) if channel == Channel::StockpileCapacity => {
                     total = total.saturating_add(state.game_speed().adjust(v))

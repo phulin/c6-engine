@@ -44,7 +44,7 @@ pub(super) fn install(r: &mut Ruleset) {
         .unwrap();
     for (class, channel) in [
         (ResourceClass::Strategic, Channel::ResourceExtraction),
-        (ResourceClass::Luxury, Channel::Amenities),
+        (ResourceClass::Luxury, Channel::LuxuryAmenities),
     ] {
         bazaar.modifiers.push(ModifierDef {
             target: TargetKind::City,

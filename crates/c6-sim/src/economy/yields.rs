@@ -646,7 +646,7 @@ pub(crate) struct CityParts {
     // These three sources change independently of the city's buildings and plots.
     pub(crate) regional_amenities: i32,
     pub(crate) project_amenities: i32,
-    pub(crate) retainer: bool,
+    pub(crate) garrison_amenities: i32,
     fixed: Yields,
     pub(crate) works: Yields,
     pub(crate) powered: bool,
@@ -684,7 +684,7 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
     let city_id = city.id;
     let output = |p| plot_yields(state, p, Some(city.owner));
     let mut y = output(city.plot);
-    let mut amenities = amenities::LocalAmenities::default();
+    let mut amenities = amenities::LocalAmenities::new(state);
 
     for &plot in &city.territory {
         amenities.add_plot(state, plot);
@@ -790,7 +790,7 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
 
     let powered = super::power::fully_powered(state, city);
     let powered_amenities = amenities.powered;
-    let (mut amenities, retainer) = amenities::local_amenities(state, city, amenities);
+    let (mut amenities, garrison_amenities) = amenities::local_amenities(state, city, amenities);
     if powered {
         amenities.non_luxury += powered_amenities;
     }
@@ -805,7 +805,7 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
         amenities,
         regional_amenities,
         project_amenities,
-        retainer,
+        garrison_amenities,
         fixed: y,
         works: crate::progression::works::owner_output(state, city).0,
         powered,

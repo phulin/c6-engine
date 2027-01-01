@@ -1,5 +1,5 @@
 use super::*;
-use c6_rules::ModifierOp;
+use c6_core::{ImprovementKind, WonderKind};
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub(crate) struct Amenities {
@@ -49,13 +49,18 @@ pub(super) fn local_amenities(
     state: &GameState,
     city: &crate::state::City,
     local: LocalAmenities,
-) -> (Amenities, bool) {
+) -> (Amenities, i32) {
     let rules = state.rules();
     let mut non_luxury = state
         .start_era()
         .opening()
         .settlement(city.first_city_at_founding)
         .amenities
+        + i32::from(city.park_amenities)
+        - state
+            .players()
+            .get(city.owner)
+            .map_or(0, |p| i32::from(p.bankruptcy_amenities))
         + i32::from(city.engineers.amenities)
         + i32::from(city.wonder_amenities)
         - i32::from(city.weariness_amenities)
@@ -108,19 +113,10 @@ pub(super) fn local_amenities(
         non_luxury += 1 + i32::from(entertainment);
     }
     let ctx = Evaluation::for_city(state, city.id);
-    let mut retainer = false;
-    ctx.scalar_contributions(TargetKind::City, Channel::Amenities, |m, amount| {
-        if matches!(
-            m.def.op,
-            ModifierOp::ResourceDiversity(c6_rules::ResourceClass::Luxury, _)
-        ) {
-            luxury += amount;
-        } else {
-            retainer |= matches!(m.def.predicate, c6_rules::Predicate::HasGarrison);
-            non_luxury += amount;
-        }
-    });
-    (Amenities { non_luxury, luxury }, retainer)
+    let garrison = ctx.sum_i32(TargetKind::City, Channel::GarrisonAmenities);
+    non_luxury += ctx.sum_i32(TargetKind::City, Channel::Amenities) + garrison;
+    luxury += ctx.sum_i32(TargetKind::City, Channel::LuxuryAmenities);
+    (Amenities { non_luxury, luxury }, garrison)
 }
 
 /// Scratch values collected during the existing city yield scans.
@@ -131,9 +127,26 @@ pub(super) struct LocalAmenities {
     capped: bool,
     second: Option<c6_core::CivicKind>,
     thermal_pools: bool,
+    artemis: Option<PlotId>,
 }
 
 impl LocalAmenities {
+    pub(super) fn new(state: &GameState) -> Self {
+        let artemis = state
+            .operating_wonder_city(WonderKind::TempleArtemis)
+            .and_then(|id| state.cities().get(id))
+            .and_then(|c| {
+                c.territory
+                    .iter()
+                    .copied()
+                    .find(|&p| state.board().wonder(p) == Some(WonderKind::TempleArtemis))
+            });
+        Self {
+            artemis,
+            ..Self::default()
+        }
+    }
+
     pub(super) fn add_plot(&mut self, state: &GameState, plot: PlotId) {
         let b = state.board();
         let rules = state.rules();
@@ -141,6 +154,16 @@ impl LocalAmenities {
         if let Some(k) = b.improvement(plot)
             && !b.is_improvement_pillaged(plot)
         {
+            // The Temple checks distance from the improvement regardless of ownership.
+            if matches!(
+                k,
+                ImprovementKind::Camp | ImprovementKind::Pasture | ImprovementKind::Plantation
+            ) && self
+                .artemis
+                .is_some_and(|center| b.geometry().distance(plot, center) <= 4)
+            {
+                self.base += 1;
+            }
             let def = rules.improvement(k);
             self.base += def.amenities;
             if def.water_amenity

@@ -217,7 +217,7 @@ impl<'a> Effects<'a> {
                 };
                 whole(self.stream(rate.max(n * 128), horizon))
             }),
-            (Amenities | Housing | DiplomaticFavor, Add(_))
+            (Amenities | GarrisonAmenities | Housing | DiplomaticFavor, Add(_))
             | (GreatPersonFlat, GreatPersonPoints(..))
             | (LocalYieldPercent | YieldFlat, AddYields(_)) => self
                 .cities
@@ -227,7 +227,7 @@ impl<'a> Effects<'a> {
                 .map(|c| {
                     match (&m.channel, &m.op) {
                         (DiplomaticFavor, Add(n)) => whole(self.stream(*n * 179, horizon)),
-                        (Amenities, Add(n)) => {
+                        (Amenities | GarrisonAmenities, Add(n)) => {
                             whole(value::amenity(c.forecast, *n, self.discount, horizon))
                         }
                         // Policy housing uses the result of Amount > 0.

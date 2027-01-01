@@ -103,8 +103,7 @@ channels! {
     WonderProductionPercent = 7: Percent,
     PurchaseDiscountPercent = 8: Percent,
     Amenities = 9: Flat [
-        (City, PerCompletedDistrict(..) | ResourceDiversity(crate::ResourceClass::Luxury, _)),
-        (_, BankruptcyAmenities | ParkAmenities | ImprovementAmenities(..))
+        (City, PerCompletedDistrict(..))
     ],
     Housing = 10: Flat [
         (City, PerCompletedDistrict(..))
@@ -342,6 +341,8 @@ channels! {
     BombardFormationStrength: Flat,
     ProductionPerCitizenQ8: Flat,
     RiversideProductionPercent: Percent,
+    LuxuryAmenities: Flat [(City, ResourceDiversity(crate::ResourceClass::Luxury, _))],
+    GarrisonAmenities: Flat,
 }
 
 impl Channel {
@@ -494,9 +495,6 @@ pub enum ModifierOp {
     PerTechCompletion(TechKind, i32),
     Grant(Grant),
     Add(i32),
-    BankruptcyAmenities,
-    ParkAmenities,
-    ImprovementAmenities(WonderKind, u32, [c6_core::ImprovementKind; 3]),
     AddYields(Yields),
     PerReligion(ReligionMetric, Yields),
     PerWonder(Yields),

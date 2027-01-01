@@ -55,18 +55,6 @@ pub(super) fn tourism(r: &mut Ruleset) {
 
 pub(super) fn install(r: &mut Ruleset) {
     handicaps(r);
-    r.global_modifiers.push(ModifierDef {
-        target: TargetKind::City,
-        channel: Channel::Amenities,
-        predicate: Predicate::Always,
-        op: ModifierOp::BankruptcyAmenities,
-    });
-    r.global_modifiers.push(ModifierDef {
-        target: TargetKind::City,
-        channel: Channel::Amenities,
-        predicate: Predicate::Always,
-        op: ModifierOp::ParkAmenities,
-    });
     // XP2's Military Advisory B supplies Amount where promotion-class
     // attachment reads ModifierId. The empty ID is rejected, so only A
     // attaches a combat modifier.

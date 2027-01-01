@@ -240,7 +240,7 @@ impl Evaluation<'_> {
                         })
                         .sum()
                 }
-                (Amenities, ResourceDiversity(class, n), _) => {
+                (LuxuryAmenities, ResourceDiversity(class, n), _) => {
                     self.amenities(n * self.owned_resources(*class), turn)
                 }
                 (Amenities, Add(n), Predicate::OwnedFeatureWithinThree(_)) => {

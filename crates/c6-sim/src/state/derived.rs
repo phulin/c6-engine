@@ -457,22 +457,17 @@ impl GameState {
     }
 
     pub(super) fn retainer_changed(&mut self, id: CityId) {
-        let Some(city) = self.cities().get(id) else {
+        let Some(Some(parts)) = self.derived().parts.get(id.index()) else {
             return;
         };
-        let Some(parts) = &self.derived().parts[id.index()] else {
-            return;
-        };
-        let next = self
-            .players()
-            .get(city.owner)
-            .is_some_and(|p| p.has_policy_effects(c6_core::PolicyKind::Retainers))
-            && crate::modifiers::Evaluation::for_city(self, id)
-                .matches(&c6_rules::Predicate::HasGarrison);
-        if next != parts.retainer {
+        let next = crate::modifiers::Evaluation::for_city(self, id).sum_i32(
+            c6_rules::TargetKind::City,
+            c6_rules::Channel::GarrisonAmenities,
+        );
+        if next != parts.garrison_amenities {
             let p = Arc::make_mut(self.derived_mut().parts[id.index()].as_mut().unwrap());
-            p.retainer = next;
-            p.amenities.non_luxury += if next { 1 } else { -1 };
+            p.amenities.non_luxury += next - p.garrison_amenities;
+            p.garrison_amenities = next;
             self.refresh_output(id);
         }
     }

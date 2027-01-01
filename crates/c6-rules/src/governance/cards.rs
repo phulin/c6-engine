@@ -190,7 +190,10 @@ pub(super) fn attach(r: &mut Ruleset) {
     // The policy checks for a local operating Stadium separately from
     // the building's regional entertainment.
     add("sports_media", vec![amenity(building("stadium"), 1)]);
-    add("retainers", vec![amenity(HasGarrison, 1)]);
+    add(
+        "retainers",
+        vec![m(City, GarrisonAmenities, HasGarrison, Add(1))],
+    );
     add(
         "veterancy",
         [D::Encampment, D::Harbor]
