@@ -54,10 +54,12 @@ fn rainforest_fire_spreads_by_ring_then_regrows_once_even_at_maximum_warming() {
         w.set_turn(10);
         w.set_climate_phase(7);
         w.set_feature(center, Feature::Rainforest);
+        w.set_improvement(center, c6_core::ImprovementKind::LumberMill);
         w.set_feature(next, Feature::Rainforest);
         w.set_feature(woods, Feature::Woods);
         let mut draw = w.state().rng().gameplay;
         initiate(&mut w, Source::RainforestFire, center, false);
+        assert_eq!(w.state().board().improvement(center), None);
 
         for _ in 0..6 {
             draw.below(100);
