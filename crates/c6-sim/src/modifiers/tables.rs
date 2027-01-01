@@ -85,7 +85,7 @@ impl Effects {
                 } else {
                     &effects.unit
                 };
-                if enable || table.installed.contains(row.edit_slot) {
+                if enable || table.installed.contains(edit_slot(row)) {
                     let u = self.unit_mut(uid);
                     let table = if combat { &mut u.combat } else { &mut u.unit };
                     table.change(&ctx, row, enable);
@@ -163,7 +163,7 @@ impl Effects {
             };
             let ctx = if tile { &plot } else { &owner };
             let attached = ctx.attached(m);
-            if attached || pair[tile as usize].installed.contains(m.edit_slot) {
+            if attached || pair[tile as usize].installed.contains(edit_slot(m)) {
                 Arc::make_mut(pair)[tile as usize].change(ctx, m, attached);
             }
         }
@@ -352,11 +352,10 @@ include!(concat!(env!("OUT_DIR"), "/effects.rs"));
 
 impl Table {
     fn build(ctx: Evaluation, target: TargetKind) -> Self {
-        let rules = ctx.state.rules();
         let layout = &LAYOUTS[target as usize];
         let mut t = Self {
             layout,
-            installed: c6_core::BitSet::new(rules.modifiers.edit_slots),
+            installed: c6_core::BitSet::new(EDIT_SLOTS[target as usize]),
             scalars: vec![0; layout.amounts].into(),
             yields: vec![Yields::ZERO; layout.yields].into(),
             flags: [0; RuleFlag::COUNT],
@@ -365,22 +364,19 @@ impl Table {
             active: vec![c6_core::BitMask64::EMPTY; layout.bits.div_ceil(64)].into(),
             counts: vec![0; layout.channels].into(),
         };
-        let leader = ctx.player.and_then(|p| p.leader);
-        for m in rules.modifiers.effects(leader, target) {
-            if ctx.attached(m) {
-                t.change(&ctx, m, true);
-            }
+        let Some(p) = ctx.player else { return t };
+        match target {
+            TargetKind::Player => ctx.init_player(&mut t, p),
+            TargetKind::Plot => ctx.init_plot(&mut t, p),
+            TargetKind::City => ctx.init_city(&mut t, p),
+            TargetKind::Unit => ctx.init_unit(&mut t, p),
+            TargetKind::Combat => ctx.init_combat(&mut t, p),
         }
-        // Evaluation::abilities always uses the player, city or unit table.
         if matches!(
             target,
             TargetKind::Player | TargetKind::City | TargetKind::Unit
         ) {
-            for m in rules.modifiers.abilities(leader) {
-                if ctx.attached(m) {
-                    t.change(&ctx, m, true);
-                }
-            }
+            ctx.init_abilities(&mut t, p);
         }
         t
     }
@@ -398,17 +394,14 @@ impl Table {
     #[inline]
     fn membership(
         &mut self,
-        m: &CompiledModifier,
+        slot: usize,
         add: bool,
         eligible: impl FnOnce() -> bool,
     ) -> Option<bool> {
-        if m.edit_slot == usize::MAX {
-            return eligible().then_some(add);
-        }
         if add && eligible() {
-            self.installed.insert(m.edit_slot).then_some(true)
+            self.installed.insert(slot).then_some(true)
         } else {
-            self.installed.remove(m.edit_slot).then_some(false)
+            self.installed.remove(slot).then_some(false)
         }
     }
     fn adjust(&mut self, i: usize, n: i32, add: bool) {
@@ -608,10 +601,18 @@ fn city_changes_match_fresh_tables_through_policy_and_source_removal() {
     let check = |s: &GameState, site: CityId| {
         let mut fresh = Effects::default();
         fresh.refresh_city(s, site);
-        let current = s.derived().effects.cities[site.index()].as_ref().unwrap();
-        for (actual, expected) in current
-            .iter()
-            .zip(fresh.cities[site.index()].as_ref().unwrap().iter())
+        let owner = s.cities().get(site).unwrap().owner;
+        fresh.refresh_player(s, owner);
+        let current = &s.derived().effects;
+        for (actual, expected) in [
+            (&current.cities[site.index()], &fresh.cities[site.index()]),
+            (
+                &current.players[owner.index()],
+                &fresh.players[owner.index()],
+            ),
+        ]
+        .into_iter()
+        .flat_map(|(a, b)| a.as_ref().unwrap().iter().zip(b.as_ref().unwrap().iter()))
         {
             assert_eq!(actual.installed, expected.installed);
             assert_eq!(actual.scalars, expected.scalars);

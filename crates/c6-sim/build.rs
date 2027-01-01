@@ -11,6 +11,8 @@ mod channels;
 mod conditions;
 #[path = "build/grants.rs"]
 mod grants;
+#[path = "build/install.rs"]
+mod install;
 #[path = "build/previews.rs"]
 mod previews;
 #[path = "build/reads.rs"]
@@ -154,6 +156,27 @@ fn main() {
     let mut raw = String::new();
     let mut special = String::new();
     let mut install = String::new();
+    let editable: std::collections::HashSet<_> = rules
+        .modifiers
+        .editable()
+        .map(|m| (m.source, m.ordinal))
+        .collect();
+    let mut initial: [install::Initial; TargetKind::COUNT] =
+        std::array::from_fn(|_| Default::default());
+    let mut abilities = install::Initial::default();
+    let mut lookup = String::new();
+    let mut slots_used = [0usize; TargetKind::COUNT];
+    // Flags are present on all three actor tables. Share their low bits.
+    let flag_slots = rows
+        .iter()
+        .filter(|m| {
+            matches!(m.def.op, ModifierOp::SetFlag(_)) && editable.contains(&(m.source, m.ordinal))
+        })
+        .count();
+    for k in [TargetKind::Player, TargetKind::City, TargetKind::Unit] {
+        slots_used[k as usize] = flag_slots;
+    }
+    let mut flags_used = 0;
     let mut loyalty = String::new();
     let mut flags = String::new();
     let mut flag_bits = 0;
@@ -236,12 +259,50 @@ fn main() {
                 format!("t.change_row({i},{bit},add);")
             }
         };
-        writeln!(
-            install,
-            "{key} => {{if let Some(add)=t.membership(m,add,|| {gate}) {{ {action} }} }},"
-        )
-        .unwrap();
+        let (group, next) = if matches!(d.op, ModifierOp::SetFlag(_)) {
+            (&mut abilities, &mut flags_used)
+        } else {
+            (
+                &mut initial[d.target as usize],
+                &mut slots_used[d.target as usize],
+            )
+        };
+        let slot = editable.contains(&(m.source, m.ordinal)).then(|| {
+            let i = *next;
+            *next += 1;
+            writeln!(lookup, "{key}=>{i},").unwrap();
+            i
+        });
+        group.push(m, &gate, &action, slot);
+        if let Some(i) = slot {
+            writeln!(
+                install,
+                "{key}=>{{if let Some(add)=t.membership({i},add,|| {gate}){{{action}}}}},"
+            )
+            .unwrap();
+        } else if matches!(
+            m.source,
+            ModifierSource::Policy(_)
+                | ModifierSource::Government(_)
+                | ModifierSource::Promotion(_)
+        ) {
+            writeln!(install, "{key}=>{{if {gate} {{{action}}}}},").unwrap();
+        }
     }
+    writeln!(file,"const EDIT_SLOTS:[usize;TargetKind::COUNT]={slots_used:?};
+        fn edit_slot(m:&CompiledModifier)->usize{{match (m.source,m.ordinal){{ {lookup} _=>unreachable!() }} }}
+        #[allow(unused_parens)] impl Evaluation<'_> {{").unwrap();
+    for target in [
+        TargetKind::Player,
+        TargetKind::Plot,
+        TargetKind::City,
+        TargetKind::Unit,
+        TargetKind::Combat,
+    ] {
+        initial[target as usize].emit(&mut file, &format!("{target:?}").to_lowercase());
+    }
+    abilities.emit(&mut file, "abilities");
+    file.push_str("}\n");
     assert!(flag_bits <= 64);
     grants::emit(&mut file, rules);
     reads::emit(&mut file, &rows, &dynamic, &layouts);

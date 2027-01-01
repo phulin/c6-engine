@@ -542,8 +542,6 @@ pub struct ModifierDef {
 pub struct CompiledModifier {
     /// Position in this source’s declaration, before channel grouping.
     pub ordinal: usize,
-    /// Membership bit for rows that can change on an existing city or unit.
-    pub edit_slot: usize,
     pub source: ModifierSource,
     pub def: ModifierDef,
 }
@@ -686,7 +684,6 @@ pub struct CompiledModifiers {
     policies: Vec<Vec<usize>>,
     governments: Vec<Vec<usize>>,
     changed_rows: std::collections::HashMap<CityChange, Vec<usize>>,
-    pub edit_slots: usize,
 }
 
 impl CompiledModifiers {
@@ -718,7 +715,6 @@ impl CompiledModifiers {
                 let idx = Self::index(def);
                 buckets[idx].push(CompiledModifier {
                     ordinal,
-                    edit_slot: usize::MAX,
                     source,
                     def: def.clone(),
                 });
@@ -765,7 +761,6 @@ impl CompiledModifiers {
                     let idx = (leader.leader as usize + 1) * Self::STRIDE + Self::index(def);
                     buckets[idx].push(CompiledModifier {
                         ordinal,
-                        edit_slot: usize::MAX,
                         source,
                         def: def.clone(),
                     });
@@ -781,7 +776,6 @@ impl CompiledModifiers {
                     .enumerate()
                     .map(|(ordinal, def)| CompiledModifier {
                         ordinal,
-                        edit_slot: usize::MAX,
                         source: ModifierSource::Promotion(pr.kind),
                         def: def.clone(),
                     })
@@ -804,8 +798,7 @@ impl CompiledModifiers {
         let mut policies = vec![Vec::new(); rules.policies.len()];
         let mut governments = vec![Vec::new(); rules.governments.len()];
         let mut changed_rows = std::collections::HashMap::<CityChange, Vec<usize>>::new();
-        let mut edit_slots = 0;
-        for (i, m) in entries.iter_mut().enumerate() {
+        for (i, m) in entries.iter().enumerate() {
             // One-shot grants are looked up by trigger, never installed in a table.
             if matches!(m.def.op, ModifierOp::Grant(_)) {
                 continue;
@@ -823,10 +816,6 @@ impl CompiledModifiers {
                 let rows = changed_rows.entry(edit).or_default();
                 if rows.last() != Some(&i) {
                     rows.push(i);
-                }
-                if m.edit_slot == usize::MAX {
-                    m.edit_slot = edit_slots;
-                    edit_slots += 1;
                 }
             };
             match m.source {
@@ -847,7 +836,6 @@ impl CompiledModifiers {
             offsets,
             policies,
             governments,
-            edit_slots,
             changed_rows,
         })
     }
@@ -932,33 +920,12 @@ impl CompiledModifiers {
         self.bucket((id as usize + 1) * Self::STRIDE + Self::bucket_index(target, channel))
     }
 
-    /// Shared effects precede leader and civilization effects in every bucket.
-    pub fn effects(
-        &self,
-        leader: Option<crate::Leader>,
-        target: TargetKind,
-    ) -> impl Iterator<Item = &CompiledModifier> {
-        let first = target as usize * Channel::COUNT;
-        self.range(leader, first, first + Channel::COUNT)
-    }
-    pub fn abilities(
-        &self,
-        leader: Option<crate::Leader>,
-    ) -> impl Iterator<Item = &CompiledModifier> {
-        self.range(leader, Self::FLAGS, Self::STRIDE)
-    }
-    fn range(
-        &self,
-        leader: Option<crate::Leader>,
-        start: usize,
-        end: usize,
-    ) -> impl Iterator<Item = &CompiledModifier> {
-        std::iter::once(0)
-            .chain(leader.map(|id| (id as usize + 1) * Self::STRIDE))
-            .flat_map(move |base| {
-                &self.entries
-                    [self.offsets[base + start] as usize..self.offsets[base + end] as usize]
-            })
+    /// The generator assigns target-local membership bits from the full catalog.
+    pub fn editable(&self) -> impl Iterator<Item = &CompiledModifier> {
+        self.changed_rows
+            .values()
+            .flatten()
+            .map(|&i| &self.entries[i])
     }
 
     #[inline]

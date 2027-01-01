@@ -438,6 +438,14 @@ mod tests {
                 hooks.push((m.target, m.channel));
             }
         }
+        let mut flags = Vec::new();
+        for m in rules.modifiers.entries() {
+            if let ModifierOp::SetFlag(f) = m.def.op
+                && !flags.contains(&f)
+            {
+                flags.push(f);
+            }
+        }
         let mut matched = 0;
         for step in 0..60 {
             fn nth<T>(list: &[T], i: usize) -> &T {
@@ -459,6 +467,12 @@ mod tests {
             );
             w.set_government(owner, nth(&all.governments, step).kind);
             w.claim_pantheon(owner, nth(&all.beliefs, step).id);
+            match step % 4 {
+                0 => w.set_computer_difficulty(owner, Some(c6_rules::Difficulty::Emperor)),
+                1 => w.set_computer_difficulty(owner, Some(c6_rules::Difficulty::Deity)),
+                2 => w.set_human_difficulty(owner, Some(c6_rules::Difficulty::Settler)),
+                _ => w.set_human_difficulty(owner, None),
+            }
             let s = w.state();
             for ctx in [
                 Evaluation::for_player(s, owner),
@@ -495,6 +509,12 @@ mod tests {
                         })
                         .collect::<Vec<_>>();
                     assert_eq!(points, expected, "step {step}");
+                }
+                for &f in &flags {
+                    let actual = ctx
+                        .unit
+                        .map_or_else(|| ctx.has_flag(f), |u| has_ability(s, u, f));
+                    assert_eq!(actual, ctx.projected_flag(f), "step {step}, {f:?}");
                 }
                 for &(target, channel) in &hooks {
                     let actual: Vec<_> = ctx.matching(target, channel).collect();
