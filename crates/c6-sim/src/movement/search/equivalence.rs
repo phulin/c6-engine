@@ -50,7 +50,32 @@ fn solo_and_group_loops_agree_on_every_label() {
         let (fog, _) = exploration
             .open(&state, actor, crate::movement::exploration_view(&state, u))
             .unwrap();
+        // A fully revealed projection also needs a fully revealed layer.
+        let mut revealed_state = state.clone();
+        let mut reveal = revealed_state.world_mut(&mut context);
+        for i in 0..state.board().plot_count() {
+            reveal.set_plot_discovered(actor, PlotId::from_index(i), true);
+        }
+        let mut complete = Navigation::default();
+        let complete = complete
+            .prepare(&revealed_state, actor, NavView::Actual)
+            .unwrap();
         let geom = state.board().geometry();
+        let (from, to) = (0..geom.plot_count())
+            .map(PlotId::from_index)
+            .filter(|&p| !fog.explored(p))
+            .find_map(|p| {
+                geom.neighbors_raw(p)
+                    .into_iter()
+                    .find(|&n| {
+                        n.is_some()
+                            && !fog.explored(n)
+                            && fog.occupants(n) == Default::default()
+                            && !fog.in_control_zone(&profile, n, profile.lead.started_embarked)
+                    })
+                    .map(|n| (p, n))
+            })
+            .expect("an uncontrolled edge in unexplored terrain");
         for (bound, goal) in [
             (Some(1), None),
             (Some(4), None),
@@ -129,33 +154,59 @@ fn solo_and_group_loops_agree_on_every_label() {
                     // The general loop waits for the goal to pop. Compare it
                     // with the solo cutoff on both frontier and revealed goals.
                     let player = state.players().get(actor).unwrap();
-                    let mut all = player.discovered.clone();
-                    for i in 0..geom.plot_count() {
-                        all.insert(i);
-                    }
+                    let all = &revealed_state.players().get(actor).unwrap().discovered;
                     let mut q = q;
                     // Cached terrain must use the same visibility as the
                     // projection. Keep the original uncached case as well.
                     let cached = Some(nav.map.costs(profile.lead).unwrap());
+                    // Start beyond the frontier. An
+                    // embarked arrival must keep its inferred domain even
+                    // when the map assumes land. A pending exit charge
+                    // instead uses the general frontier pricing rule.
+                    q.nav = fog;
+                    q.costs = cached;
+                    q.goal = Some(to);
+                    let mode = Projection {
+                        ring: None,
+                        policy: RoutePolicy::MOVE,
+                        u,
+                        state: &state,
+                        prefer_land: true,
+                        visible: &player.visible,
+                        revealed: &player.discovered,
+                    };
+                    q.projection = Some(mode);
+                    for embarked in [false, true] {
+                        if embarked && !profile.lead.can_embark {
+                            continue;
+                        }
+                        let start = Arrival {
+                            plot: from,
+                            embarked,
+                            ..origin
+                        };
+                        assert!(ordered::walk::<true, false>(&q, &mut solo, start, &mode));
+                        assert!(ordered::walk::<false, false>(
+                            &q,
+                            &mut general,
+                            start,
+                            &mode
+                        ));
+                        assert_eq!(solo.results, general.results);
+                        assert_eq!(solo.results.len(), 1);
+                        assert_eq!(solo.results[0].embarked, embarked);
+                    }
                     for (view, costs, revealed, goal) in [
                         (nav, None, &player.discovered, PlotId::new(211)),
                         (fog, cached, &player.discovered, PlotId::new(211)),
-                        (nav, cached, &all, PlotId::new(211)),
-                        (nav, cached, &all, PlotId::new(57)),
-                        (nav, cached, &all, PlotId::new(318)),
+                        (complete, cached, all, PlotId::new(211)),
+                        (complete, cached, all, PlotId::new(57)),
+                        (complete, cached, all, PlotId::new(318)),
                     ] {
                         q.nav = view;
                         q.costs = costs;
                         q.goal = Some(goal);
-                        let mode = Projection {
-                            ring: None,
-                            policy: RoutePolicy::MOVE,
-                            u,
-                            state: &state,
-                            prefer_land: true,
-                            visible: &player.visible,
-                            revealed,
-                        };
+                        let mode = Projection { revealed, ..mode };
                         q.projection = Some(mode);
                         assert_eq!(
                             ordered::walk::<true, false>(&q, &mut solo, origin, &mode),

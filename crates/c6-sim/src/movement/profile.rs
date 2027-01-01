@@ -356,9 +356,12 @@ impl Member {
         )
     }
     pub fn denied(self, e: Edge) -> bool {
-        e.closed && !self.open
-            || e.owner
-                .is_some_and(|id| self.blocked_by.contains(id.index()))
+        self.denied_by(e.closed, e.owner)
+    }
+
+    #[inline]
+    pub fn denied_by(&self, closed: bool, owner: Option<c6_core::PlayerId>) -> bool {
+        closed && !self.open || owner.is_some_and(|id| self.blocked_by.contains(id.index()))
     }
 }
 impl Exemptions {
