@@ -49,12 +49,25 @@ impl WorldMut<'_> {
             .filter_map(PlotId::into_option)
         {
             let b = self.state.board();
-            if b.has_structure(p)
-                && let Some(owner) = b.owner(p)
+            if !b.has_structure(p) || crate::modifiers::on_or_adjacent_to_coast(self.state, p) {
+                continue;
+            }
+            // The Lighthouse tests the center's shoreline when it attaches.
+            // A later flood does not grant its coastal housing (55, T384).
+            let lighthouse = c6_core::BuildingKind::Lighthouse;
+            if b.city_owner(p)
+                .and_then(|id| self.state.cities.get(id))
+                .is_some_and(|c| c.plot == p && c.has_operating_building(lighthouse))
+            {
+                self.state
+                    .board
+                    .excluded_coast_bonuses
+                    .push((p, lighthouse));
+            }
+            if let Some(owner) = self.state.board.owner(p)
                 && self
                     .state
                     .has_city_state_bonus(owner, c6_rules::CityState::NanMadol)
-                && !crate::modifiers::on_or_adjacent_to_coast(self.state, p)
             {
                 self.state.board.inland_districts.push((owner, p));
             }

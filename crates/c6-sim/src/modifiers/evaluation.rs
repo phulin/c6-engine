@@ -216,10 +216,14 @@ impl<'a> Evaluation<'a> {
         self.attached(m) && self.requirements(m)
     }
     pub(super) fn requirements(&self, m: &CompiledModifier) -> bool {
-        if m.def.target == TargetKind::Plot
-            && let ModifierSource::Building(kind) = m.source
-            && let Some(plot) = self.plot
-            && self.state.board().is_submerged(plot)
+        if let ModifierSource::Building(kind) = m.source
+            && let Some(plot) = match m.def.target {
+                TargetKind::Plot => self.plot.filter(|&p| self.state.board().is_submerged(p)),
+                TargetKind::City if m.def.predicate == Predicate::OnOrAdjacentToCoast => {
+                    self.city.map(|c| c.plot)
+                }
+                _ => None,
+            }
             && self
                 .state
                 .board()
