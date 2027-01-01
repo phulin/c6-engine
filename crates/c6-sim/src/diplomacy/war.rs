@@ -34,7 +34,7 @@ fn pairs(
     })
 }
 
-pub(crate) fn teams_friendly(s: &GameState, actor: PlayerId, target: PlayerId) -> bool {
+pub fn teams_friendly(s: &GameState, actor: PlayerId, target: PlayerId) -> bool {
     s.same_team(actor, target)
         || pairs(s, actor, target).any(|(x, y)| {
             let relation = s.diplomacy().get(x, y);

@@ -29,7 +29,9 @@ use crate::state::{GameState, PlayerKind};
 use c6_core::PlayerId;
 
 pub(crate) mod war;
-pub use war::{apply_declare_war, apply_make_peace, can_declare_war, can_make_peace};
+pub use war::{
+    apply_declare_war, apply_make_peace, can_declare_war, can_make_peace, teams_friendly,
+};
 
 fn check_influence(
     state: &GameState,

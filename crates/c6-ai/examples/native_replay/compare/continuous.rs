@@ -988,7 +988,7 @@ impl Run {
             return Ok(());
         }
         // These are nested consequences of a declaration or envoy change.
-        // The initiating order must already have brought the ally into war.
+        // DeclareWarOn is recorded before CanDeclareWarOn runs.
         if a["name"] == "declare_war" {
             let actor = seat(number(a, "owner")?);
             let s = self.sim.state();
@@ -1002,6 +1002,15 @@ impl Run {
             };
             if let Some(cause) = cause {
                 let war = s.diplomacy().get(actor, target);
+                // A defensive pact can call in an ally of the aggressor.
+                // AreTeamsFriendly vetoes that declaration.
+                if cause == DefensivePact && c6_sim::diplomacy::teams_friendly(s, actor, target) {
+                    return if war.at_war {
+                        Err("defensive pact overrode friendship".into())
+                    } else {
+                        Ok(())
+                    };
+                }
                 // Opposing city-states can both declare in one call. Each
                 // follows its own patron, but SetAtWar stores only the last
                 // initiator. Verify both patrons in the overwritten direction.
