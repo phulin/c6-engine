@@ -344,10 +344,6 @@ fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>, before_hu
     let pop = c.population as usize;
     let focus = c.citizen_focus;
     let full = !keep && !before_huey;
-    let candidates = || {
-        s.city_plots(id)
-            .filter_map(|p| jobs(s, c, p).map(|job| (p, job)))
-    };
     if full
         && let Some(last) = &s.derived().assignments[id.index()]
         && last.population == c.population
@@ -376,7 +372,8 @@ fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>, before_hu
         Vec::with_capacity(pop.min(36))
     };
     let mut slots = Vec::with_capacity(c.territory.len().min(36));
-    for (plot, job) in candidates() {
+    for plot in s.job_sites(id) {
+        let job = s.tile(plot).jobs().unwrap();
         let forced = count(&c.locked_plots, plot).min(job.capacity);
         let existing = if keep {
             count(&c.worked_plots, plot)

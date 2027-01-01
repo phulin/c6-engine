@@ -12,6 +12,15 @@ pub(super) struct Cache {
     values: Arc<Derived>,
 }
 
+// Both passes depend on the native clockwise order, including ties.
+// The city center (slot zero) never consumes a worker.
+#[derive(Debug, Default, Clone, PartialEq)]
+struct WorkArea {
+    plots: Arc<[PlotId]>,
+    jobs: BitMask64,
+    tourism: BitMask64,
+}
+
 // A district can be known under fog. Observers receive the latest value
 // on their own activation, never in the middle of someone else's turn.
 #[derive(Default, Clone)]
@@ -102,8 +111,7 @@ pub(crate) struct Derived {
     pub(crate) trade_tiles: Arc<Vec<Option<economy::trade::Tile>>>,
     pub(crate) floods: crate::economy::trade::Floods,
     pub(crate) frontiers: Vec<Vec<economy::borders::Candidate>>,
-    city_plots: Vec<Arc<[PlotId]>>,
-    tourism_sites: Vec<BitMask64>,
+    work_areas: Vec<WorkArea>,
     pub(crate) renewable_sites: Vec<Vec<PlotId>>,
     war_targets: Vec<WarTarget>,
     pub(crate) neighbors: Vec<Vec<(CityId, u32)>>,
@@ -381,30 +389,43 @@ impl GameState {
         }
     }
 
-    fn job_changed(&mut self, id: CityId, p: PlotId) {
-        if self.derived().assignments[id.index()].is_some()
-            && self.derived().city_plots[id.index()].contains(&p)
-            && self.cities().get(id).is_some_and(|c| c.plot != p)
+    fn update_work_area(&mut self, id: CityId, p: PlotId, job_change: Option<bool>, tourism: bool) {
+        let Some(i) = self.derived().work_areas[id.index()]
+            .plots
+            .iter()
+            .position(|&q| q == p)
+        else {
+            return;
+        };
+        let d = self.derived_mut();
+        let area = &mut d.work_areas[id.index()];
+        if tourism {
+            area.tourism.insert(i);
+        } else {
+            area.tourism.remove(i);
+        }
+        if i != 0
+            && let Some(open) = job_change
         {
-            self.derived_mut().assignments[id.index()] = None;
+            if open {
+                area.jobs.insert(i);
+            } else {
+                area.jobs.remove(i);
+            }
+            d.assignments[id.index()] = None;
         }
     }
 
     fn install_tile(&mut self, p: PlotId, tile: economy::TileDerived) {
-        if self.tile(p).jobs() != tile.jobs()
-            && let Some(id) = self.board.city_owner(p)
-        {
-            self.job_changed(id, p);
-        }
-        if self.tile(p).renewable != tile.renewable
-            && let Some(city) = self.board.city_owner(p)
-        {
-            self.renewable_site(city, p, tile.renewable);
-        }
-        if self.tile(p).tourism_site != tile.tourism_site
-            && let Some(city) = self.board.city_owner(p)
-        {
-            self.tourism_site(city, p, tile.tourism_site);
+        if let Some(city) = self.board.city_owner(p) {
+            let old = self.tile(p);
+            let jobs = (old.jobs() != tile.jobs()).then_some(tile.jobs().is_some());
+            if jobs.is_some() || old.tourism_site != tile.tourism_site {
+                self.update_work_area(city, p, jobs, tile.tourism_site);
+            }
+            if self.tile(p).renewable != tile.renewable {
+                self.renewable_site(city, p, tile.renewable);
+            }
         }
         Arc::make_mut(&mut self.derived_mut().tiles)[p.index()] = tile;
     }
@@ -705,8 +726,7 @@ impl GameState {
         self.regional_source(id);
         let d = self.derived_mut();
         d.floods.remove_origin(id);
-        d.city_plots[id.index()] = Arc::default();
-        d.tourism_sites[id.index()] = BitMask64::EMPTY;
+        d.work_areas[id.index()] = WorkArea::default();
         d.renewable_sites[id.index()].clear();
         d.frontiers[id.index()].clear();
         d.parts[id.index()] = None;
@@ -724,16 +744,19 @@ impl GameState {
     // The center and its three clockwise rings are fixed for a city's
     // lifetime. Ownership and working rights are checked by each caller.
     pub(crate) fn city_plots(&self, id: CityId) -> impl Iterator<Item = PlotId> + '_ {
-        self.derived().city_plots[id.index()].iter().copied()
+        self.derived().work_areas[id.index()].plots.iter().copied()
+    }
+
+    pub(crate) fn job_sites(&self, id: CityId) -> impl Iterator<Item = PlotId> + '_ {
+        let area = &self.derived().work_areas[id.index()];
+        area.jobs.iter_ones().map(|i| area.plots[i])
     }
 
     // Keep the working-ring order for RecordTourism ties. Technology,
     // appeal, pillage and local percentages are read at settlement.
     pub(crate) fn tourism_sites(&self, id: CityId) -> impl Iterator<Item = PlotId> + '_ {
-        let d = self.derived();
-        d.tourism_sites[id.index()]
-            .iter_ones()
-            .map(move |i| d.city_plots[id.index()][i])
+        let area = &self.derived().work_areas[id.index()];
+        area.tourism.iter_ones().map(|i| area.plots[i])
     }
 
     fn renewable_site(&mut self, id: CityId, p: PlotId, add: bool) {
@@ -742,21 +765,6 @@ impl GameState {
             plots.push(p);
         } else {
             plots.retain(|&q| q != p);
-        }
-    }
-
-    fn tourism_site(&mut self, id: CityId, p: PlotId, add: bool) {
-        let Some(i) = self.derived().city_plots[id.index()]
-            .iter()
-            .position(|&q| q == p)
-        else {
-            return;
-        };
-        let sites = &mut self.derived_mut().tourism_sites[id.index()];
-        if add {
-            sites.insert(i);
-        } else {
-            sites.remove(i);
         }
     }
 
@@ -776,17 +784,19 @@ impl GameState {
     fn size_cities(&mut self) {
         let count = self.cities().slot_count();
         let d = Arc::make_mut(&mut self.derived.values);
-        for i in d.city_plots.len()..count {
+        for i in d.work_areas.len()..count {
             let plots = self
                 .cities
                 .get(CityId::from_index(i))
                 .map(|c| self.board.geometry().city_plots(c.plot).collect())
                 .unwrap_or_default();
-            d.city_plots.push(plots);
+            d.work_areas.push(WorkArea {
+                plots,
+                ..WorkArea::default()
+            });
         }
         d.advance();
         d.city_tick.resize(count, 0);
-        d.tourism_sites.resize(count, BitMask64::EMPTY);
         d.renewable_sites.resize_with(count, Vec::new);
         d.parts.resize(count, None);
         d.assignments.resize(count, None);
@@ -836,17 +846,16 @@ impl GameState {
                 self.renewable_site(new, plot, true);
             }
         }
-        if owner != former && self.tile(plot).tourism_site {
-            if let Some(old) = former {
-                self.tourism_site(old, plot, false);
-            }
-            if let Some(new) = owner {
-                self.tourism_site(new, plot, true);
-            }
-        }
-        if owner != former && self.tile(plot).jobs().is_some() {
-            for id in former.into_iter().chain(owner) {
-                self.job_changed(id, plot);
+        if owner != former {
+            let jobs = self.tile(plot).jobs().is_some();
+            let tourism = self.tile(plot).tourism_site;
+            if jobs || tourism {
+                if let Some(old) = former {
+                    self.update_work_area(old, plot, jobs.then_some(false), false);
+                }
+                if let Some(new) = owner {
+                    self.update_work_area(new, plot, jobs.then_some(true), tourism);
+                }
             }
         }
         for n in self
@@ -1814,8 +1823,13 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
         };
         assert_eq!(s.derived().surveyed, fresh.derived().surveyed);
         assert_eq!(s.derived().trade_tiles, fresh.derived().trade_tiles);
-        assert_eq!(s.derived().city_plots, fresh.derived().city_plots);
-        assert_eq!(s.derived().tourism_sites, fresh.derived().tourism_sites);
+        assert_eq!(s.derived().work_areas, fresh.derived().work_areas);
+        for (id, c) in s.cities().iter() {
+            let expected = s.city_plots(id).filter(|&p| {
+                p != c.plot && s.board().city_owner(p) == Some(id) && s.tile(p).jobs().is_some()
+            });
+            assert!(s.job_sites(id).eq(expected));
+        }
         assert_eq!(
             s.derived().effects.pressure_governors,
             fresh.derived().effects.pressure_governors
