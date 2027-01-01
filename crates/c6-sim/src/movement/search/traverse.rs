@@ -248,8 +248,12 @@ impl Query<'_> {
         // Between two unrevealed plots CalculateMovementPoints uses a
         // pending shore charge *instead of* the flat step (Windows 54,
         // 1029661). Known edges add it after the control-zone minimum.
-        let cost = if frontier && !a.exit_cost.is_zero() {
-            a.exit_cost
+        let cost = if frontier {
+            if a.exit_cost.is_zero() {
+                Mp::ONE
+            } else {
+                a.exit_cost
+            }
         } else if lock {
             cross.step.cost.max(available) + a.exit_cost
         } else {

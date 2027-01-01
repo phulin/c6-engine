@@ -236,7 +236,21 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
             .neighbors_raw(p)
             .into_iter()
             .enumerate()
-            .chain(q.nav.portals(p).map(|p| (6, p)))
+            // PathNodeExtraChildrenCount enumerates the live portal
+            // links even beyond the frontier (Windows 56, 1430863).
+            .chain(
+                q.nav
+                    .map
+                    .exits(p)
+                    .iter()
+                    .copied()
+                    .filter(|to| {
+                        mode.policy.knowledge != Knowledge::Observed
+                            || mode.revealed.contains(p.index())
+                                && mode.revealed.contains(to.index())
+                    })
+                    .map(|p| (6, p)),
+            )
         {
             if to.is_none() || to == origin.plot {
                 continue;
@@ -291,7 +305,7 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
             }
             let mut departure = node.at;
             let mut water_stop = false;
-            if mode.policy.knowledge != Knowledge::Observed && dir < 6 {
+            if mode.policy.knowledge != Knowledge::Observed {
                 // CalculateMovementPoints prices the real board if either
                 // end is explored. Deeper steps retain the domain of the
                 // first one (Standard 17434, 30016 and 32891).
