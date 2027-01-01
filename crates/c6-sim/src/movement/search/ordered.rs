@@ -256,6 +256,10 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                 }
             }
         }
+        // Only a land member embarking checks for nearby shallow water.
+        // Returning from fog can reset the departure domain below.
+        let check_shore = !SOLO
+            || q.profile.lead.domain == c6_rules::Domain::Land && (!revealed || !node.at.embarked);
         let terrain = q.costs.filter(|_| SOLO && revealed && q.nav.explored(p));
         let base = node.known + BASE;
         let cheapest = base + floor.q8() * PRICE_SCALE;
@@ -327,7 +331,7 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
             if q.blocked_by_fire(tile, to) {
                 continue;
             }
-            let mut edge = q.nav.edge_tiles(p, from, tile, to, dir);
+            let mut edge = q.nav.edge_tiles(p, from, tile, to, dir, check_shore);
             // Placement checks embarked defenders even through fog on a
             // revealed water tile. Keep their other effects out of sight.
             if known

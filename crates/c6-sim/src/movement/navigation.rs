@@ -740,14 +740,13 @@ impl<'a> Nav<'a> {
     }
 
     #[inline]
-    fn guarded(&self, p: PlotId) -> Option<bool> {
-        self.site(p)
-            .guarded(self.layer.key?.0, |id| self.layer.war.contains(id.index()))
+    fn guarded(&self, site: Site) -> Option<bool> {
+        site.guarded(self.layer.key?.0, |id| self.layer.war.contains(id.index()))
     }
 
     #[inline]
     pub(super) fn edge(&self, from: PlotId, to: PlotId, dir: usize) -> Edge {
-        self.edge_tiles(from, self.tile(from), self.tile(to), to, dir)
+        self.edge_tiles(from, self.tile(from), self.tile(to), to, dir, from != to)
     }
 
     #[inline(always)]
@@ -758,11 +757,12 @@ impl<'a> Nav<'a> {
         destination: TileNav,
         to: PlotId,
         dir: usize,
+        check_shore: bool,
     ) -> Edge {
         let site = self.site(to);
         Edge {
             from,
-            offshore: destination.offshore(self.geometry, origin, |p| self.tile(p)),
+            offshore: check_shore && destination.offshore(self.geometry, origin, |p| self.tile(p)),
             to: destination,
             dir,
             portal_river: dir == 6 && from.portal_river(self.geometry, origin, to),
@@ -770,7 +770,7 @@ impl<'a> Nav<'a> {
                 .owner
                 .is_some_and(|id| !self.layer.open.contains(id.index())),
             owner: site.owner,
-            guarded: self.guarded(to),
+            guarded: self.guarded(site),
             occupants: self.layer.occupants[to.index()],
         }
     }

@@ -715,7 +715,11 @@ impl Query<'_> {
             s.skipped_hazard = true;
             return;
         }
-        let mut edge = self.nav.edge_tiles(a.plot, from, destination, to, dir);
+        let check_shore =
+            !SOLO || self.profile.lead.domain == c6_rules::Domain::Land && !a.embarked;
+        let mut edge = self
+            .nav
+            .edge_tiles(a.plot, from, destination, to, dir, check_shore);
         // PathNodeAdd calls IsValidLocation before reporting positions
         // to PlotsOnly. Its territory test reads even an unseen owner.
         if let Some(Projection {
