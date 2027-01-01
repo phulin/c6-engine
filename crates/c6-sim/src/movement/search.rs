@@ -543,7 +543,7 @@ struct Query<'a> {
     landing_start: bool,
     pack_tie: bool,
     attack_reach: bool,
-    military_influence: bool,
+    military_influence: Option<(&'a GameState, &'a Unit)>,
     ranged_influence: bool,
 }
 
@@ -649,7 +649,7 @@ impl Query<'_> {
         // Influence can reach the first unknown plot. Movement prices
         // the actual terrain across that edge, then PathValid prevents
         // expansion from the unknown parent (Windows 53, 554459).
-        let destination = if self.military_influence {
+        let destination = if self.military_influence.is_some() {
             self.nav.beyond(to)
         } else {
             self.nav.tile(to)
@@ -1052,7 +1052,7 @@ pub(super) fn run<const SINGLE: bool>(
         max_mp: maximum.q8().max(1),
         min_edge,
         attack_reach,
-        military_influence,
+        military_influence: military_influence.then_some((state, u)),
         ranged_influence,
         pack_tie: maximum.max(remaining).q8() <= u16::MAX as u32,
         fresh,
@@ -1195,7 +1195,7 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
         }
         let a = label.at;
         if goal == Some(a.plot) && a.can_stop
-            || !q.military_influence
+            || q.military_influence.is_none()
                 && a.can_stop
                 && frontier.is_some_and(|seen| {
                     q.field
@@ -1204,6 +1204,14 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
         {
             s.path(id);
             return true;
+        }
+        // Placement checks the live layer before PlotsOnly receives
+        // a position. A revealed invalid location also blocks transit
+        // through it, even in fog (Windows 56, 1456286).
+        if q.military_influence
+            .is_some_and(|(state, mover)| mover.embarked && embarked_defender(state, mover, a.plot))
+        {
+            continue;
         }
         if bound.is_some()
             && a.can_stop
@@ -1219,7 +1227,7 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
         }
         // BreadthFirstPathValid admits an occupied endpoint, but never
         // expands through a visible defender, even with flag 0x200.
-        if q.military_influence
+        if q.military_influence.is_some()
             && (nav.defended(q.profile.formations, a.plot)
                 || frontier.is_some_and(|f| !f.contains(a.plot.index())))
         {

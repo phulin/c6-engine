@@ -122,13 +122,15 @@ impl Query<'_> {
         {
             return None;
         }
-        if self.military_influence {
+        if self.military_influence.is_some() {
             edge.occupants = Default::default();
         }
         let tunnel = edge.dir == 6;
         let split = !SOLO && a.land_remaining.is_some() && edge.to.land() && !edge.to.sea();
         if !SOLO && tunnel && a.land_remaining.is_some()
-            || split && (self.attack_reach || self.military_influence) && self.profile.naval_lead()
+            || split
+                && (self.attack_reach || self.military_influence.is_some())
+                && self.profile.naval_lead()
         {
             return None;
         }
@@ -323,7 +325,7 @@ impl Query<'_> {
         // PathValid checks the staging plot when a visible defender
         // obstructs the path. A friendly stack allows transit but cannot
         // stage that attack (Windows 56, 315001).
-        if self.military_influence
+        if self.military_influence.is_some()
             && label.parent != NONE
             && edge.occupants.defender(self.profile.formations)
             && self.nav.conflict(&self.profile, a.plot)
@@ -357,7 +359,8 @@ impl Query<'_> {
         if now {
             // BreadthFirstPathValid checks the district definition's HP,
             // including unfinished and pillaged sites, before PlotsOnly.
-            let forced_stop = self.military_influence && self.nav.hostile_fortification(to);
+            let forced_stop =
+                self.military_influence.is_some() && self.nav.hostile_fortification(to);
             if SINGLE && self.ranged_influence && (cost >= available || forced_stop) {
                 return;
             }
