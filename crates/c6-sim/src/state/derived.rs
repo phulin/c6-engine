@@ -22,6 +22,12 @@ struct WarTarget {
 }
 
 impl Cache {
+    pub(super) fn pressure_titles(&mut self, player: &super::Player) {
+        Arc::make_mut(&mut self.values)
+            .effects
+            .pressure_titles(player);
+    }
+
     pub(super) fn war_survey(
         &mut self,
         actor: PlayerId,

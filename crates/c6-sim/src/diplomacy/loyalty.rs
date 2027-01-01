@@ -4,7 +4,7 @@
 use crate::WorldMut;
 use crate::state::{City, GameState, PlayerKind};
 use crate::{economy, modifiers::Evaluation};
-use c6_core::{CityId, PlayerId};
+use c6_core::{CityId, EntityId, PlayerId};
 use c6_rules::{Alliance, Channel, GovernorKind, RuleFlag, TargetKind};
 
 pub const LOYALTY_RADIUS: u32 = 9;
@@ -170,14 +170,19 @@ fn pressure_for_owner(
     });
     // Governor pressure is independent of population, first contact and the
     // host city's owner. Credit foreign sources for Free City accessions too.
-    for (id, p) in state.players().iter() {
+    let team = state.team_of(owner);
+    for index in state.derived().effects.pressure_governors.iter_ones() {
+        let id = PlayerId::from_index(index);
+        let Some(p) = state.players().get(id) else {
+            continue;
+        };
         if !p.alive
             || (p.governors.sites.is_empty() && p.leader != Some(c6_rules::Leader::Lautaro))
             || exempt == Some(id)
             || liberator == Some(id)
             || city.identity.rejected.contains(id.index())
             || (id != owner
-                && (state.same_team(owner, id)
+                && (team == Some(p.team)
                     || state.diplomacy().get(owner, id).alliance_kind == Some(Alliance::Cultural)))
         {
             continue;
@@ -248,7 +253,7 @@ fn pressure_for_owner(
         if foreign
             && (p.kind != PlayerKind::Major
                 || !p.alive
-                || state.same_team(owner, other)
+                || team == Some(p.team)
                 || exempt == Some(other)
                 || !state.diplomacy().has_met(other, owner)
                 || liberator == Some(other)
@@ -551,22 +556,28 @@ pub(crate) fn settle(
     // Independent cities accumulate foreign contributions even while
     // protected. A guarantee restores only the missing balance.
     let mut newcomers = Vec::new();
-    let pressure = pressure_for_owner(state, city, city.owner, |player, amount, origin| {
-        totals[player.index()] += amount;
-        if free && amount > 0 && !city.identity.accumulated.iter().any(|&(p, _)| p == player) {
-            let rank = match origin {
-                Origin::Citizen(plot) => state
-                    .board()
-                    .geometry()
-                    .neighborhood(city.plot, LOYALTY_RADIUS as u16)
-                    .position(|q| q == plot)
-                    .unwrap(),
-                Origin::Governor => usize::MAX - 1,
-                Origin::Work => usize::MAX,
-            };
-            newcomers.push((rank, player));
-        }
-    });
+    let pressure = if free {
+        pressure_for_owner(state, city, city.owner, |player, amount, origin| {
+            totals[player.index()] += amount;
+            if amount > 0 && !city.identity.accumulated.iter().any(|&(p, _)| p == player) {
+                let rank = match origin {
+                    Origin::Citizen(plot) => state
+                        .board()
+                        .geometry()
+                        .neighborhood(city.plot, LOYALTY_RADIUS as u16)
+                        .position(|q| q == plot)
+                        .unwrap(),
+                    Origin::Governor => usize::MAX - 1,
+                    Origin::Work => usize::MAX,
+                };
+                newcomers.push((rank, player));
+            }
+        })
+    } else if floor == 100 {
+        Pressure::default()
+    } else {
+        pressure(state, city)
+    };
     newcomers.sort_unstable();
     let delta = if floor == 100 {
         100 * ONE - city.loyalty_q8()

@@ -474,6 +474,11 @@ impl WorldMut<'_> {
         let Some(after) = self.governor_posting(player) else {
             return false;
         };
+        if before.posts != after.posts {
+            self.state
+                .derived
+                .pressure_titles(self.state.players.get(player).unwrap());
+        }
         let hosts = [before.ambassador, after.ambassador].map(|posting| {
             let (city, ..) = posting?;
             let owner = self.state.cities.get(city)?.owner;

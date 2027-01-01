@@ -13,13 +13,32 @@ type Slot = Option<Arc<[Table; 2]>>;
 #[derive(Clone, Default)]
 pub(crate) struct Effects {
     players: Vec<Slot>,
+    pub(crate) pressure_governors: c6_core::BitMask64,
     cities: Vec<Slot>,
     units: Vec<Option<Arc<UnitEffects>>>,
 }
 
 impl Effects {
+    // Only these leaders and titles can project governor loyalty.
+    // Posting, establishment and distance are checked at the receiving city.
+    pub(crate) fn pressure_titles(&mut self, p: &crate::state::Player) {
+        use c6_rules::GovernorPromotion::{Emissary, GarrisonCommander};
+        if p.leader == Some(c6_rules::Leader::Lautaro)
+            || [Emissary, GarrisonCommander]
+                .into_iter()
+                .any(|t| p.governors.earned[t.governor() as usize] & t.bit() != 0)
+        {
+            self.pressure_governors.insert(p.id.index());
+        } else {
+            self.pressure_governors.remove(p.id.index());
+        }
+    }
+
     pub(crate) fn refresh_player(&mut self, s: &GameState, id: PlayerId) {
         let ctx = Evaluation::for_player(s, id);
+        if let Some(p) = ctx.player {
+            self.pressure_titles(p);
+        }
         self.players.resize(s.players().slot_count(), None);
         self.players[id.index()] = Some(Arc::new([
             Table::build(ctx, TargetKind::Player),
