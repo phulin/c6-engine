@@ -1485,13 +1485,19 @@ impl Run {
                 let name = a["parameters"]["item"].as_str().ok_or("unknown build")?;
                 let r = self.sim.rules();
                 let item = if name.starts_with("UNIT_") {
-                    ProductionItem::Unit(
-                        r.units
-                            .iter()
-                            .find(|d| d.key.eq_ignore_ascii_case(key(name)))
-                            .ok_or("unit")?
-                            .kind,
-                    )
+                    use c6_rules::MilitaryFormation::{Army, Corps};
+                    let kind = r
+                        .units
+                        .iter()
+                        .find(|d| d.key.eq_ignore_ascii_case(key(name)))
+                        .ok_or("unit")?
+                        .kind;
+                    match a["parameters"]["formation"].as_i64() {
+                        None | Some(-1 | 0) => ProductionItem::Unit(kind),
+                        Some(1) => ProductionItem::Formation { kind, rank: Corps },
+                        Some(2) => ProductionItem::Formation { kind, rank: Army },
+                        _ => return Err("invalid unit formation".into()),
+                    }
                 } else if name.starts_with("PROJECT_") {
                     ProductionItem::Project(
                         r.projects
@@ -1571,9 +1577,6 @@ impl Run {
                 };
                 let order = if a["type_key"] == "CITYCOMMAND_PURCHASE" {
                     use c6_sim::economy::Currency;
-                    if a["parameters"]["formation"].as_u64().unwrap_or_default() != 0 {
-                        return Err("unsupported purchase formation".into());
-                    }
                     let currency = match number(&a["parameters"], "yield_index")? {
                         2 => Currency::Gold,
                         5 => Currency::Faith,
