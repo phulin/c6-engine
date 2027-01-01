@@ -438,7 +438,7 @@ fn with_grants(state: &GameState, player: &Player, mut gains: [i32; 64]) -> [i32
     }
     for &cid in &player.cities {
         let ctx = Evaluation::for_city(state, cid);
-        for m in ctx.matching(TargetKind::City, Channel::FreeResource) {
+        for m in ctx.city_sources(Channel::FreeResource) {
             if let c6_rules::ModifierOp::ResourceGrant(res, n) = m.def.op {
                 gains[res.index()] += n;
             }
@@ -483,7 +483,7 @@ pub(super) fn extraction(state: &GameState, player: &Player) -> [i32; 64] {
                 || b.wonder(plot).is_some()
                 || b.wonder_site(plot).is_some_and(|site| site.city == cid)
             {
-                let mut ctx = Evaluation::for_city(state, cid);
+                let mut ctx = Evaluation::for_player(state, player.id);
                 ctx.plot = Some(plot);
                 let bonus = ctx.sum_i32(TargetKind::Plot, Channel::ResourceExtraction);
                 let rewards = player.competition_rewards;

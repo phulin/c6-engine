@@ -336,6 +336,7 @@ pub(super) fn itemized(channel: Channel) -> bool {
     matches!(
         channel,
         TourismFlat
+            | GrowthPercent
             | GreatPersonFlat
             | CityPower
             | UnitProductionPercent
@@ -498,6 +499,9 @@ impl Table {
                     return false;
                 }
                 Predicate::MajorHandicap { .. } if !major => return false,
+                Predicate::EstablishedPromotion(_) if m.def.channel == Channel::GrowthPercent => {
+                    return ctx.requirements(m);
+                }
                 Predicate::InWonderCity(_) | Predicate::Retired(_) | Predicate::HasCivic(_)
                     if m.def.channel == Channel::TourismFlat =>
                 {

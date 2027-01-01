@@ -141,8 +141,7 @@ fn production_and_growth(
     } else {
         opening
     };
-    let housing = housing_growth_percent(city_housing(world.state(), city_id), c.population);
-    let food_change_q8 = turn_food_q8(world.state(), c, growth, housing);
+    let food_change_q8 = turn_food_q8(world.state(), c, growth);
     let changed = change_food(world, city_id, food_change_q8 * TICK);
 
     // City::Culture reads the post-growth population, assignments and
@@ -542,26 +541,23 @@ pub fn credit_food(world: &mut WorldMut<'_>, city_id: CityId, delta_food: i32) -
     change_food(world, city_id, i64::from(delta_food) * CENT)
 }
 
-fn turn_food_q8(
-    state: &GameState,
-    c: &crate::state::City,
-    opening: super::OpeningYields,
-    housing: i32,
-) -> i64 {
+fn turn_food_q8(state: &GameState, c: &crate::state::City, opening: super::OpeningYields) -> i64 {
     let surplus = opening.surplus_q8(c.population);
-    if surplus > 0 {
-        surplus * i64::from(growth_q8(state, c, opening.amenities, housing)) >> 8
-    } else {
-        surplus
+    if surplus <= 0 {
+        return surplus;
     }
+    let housing = housing_growth_percent(city_housing(state, c.id), c.population);
+    if housing == 0 {
+        return 0;
+    }
+    surplus * i64::from(growth_q8(state, c, opening.amenities, housing)) >> 8
 }
 
 /// Current food rate in Q8 under the city's existing assignments.
 pub fn city_food_change_q8(state: &GameState, id: CityId) -> Option<i64> {
     let c = state.cities().get(id)?;
     let opening = super::opening_yields(state, id);
-    let housing = housing_growth_percent(city_housing(state, id), c.population);
-    Some(turn_food_q8(state, c, opening, housing))
+    Some(turn_food_q8(state, c, opening))
 }
 
 fn growth_q8(state: &GameState, c: &crate::state::City, net: i32, housing: i32) -> i32 {
@@ -587,7 +583,7 @@ pub(crate) fn other_growth_q8(state: &GameState, c: &crate::state::City) -> i32 
     };
     let era = (state.start_era().opening().growth as f32 * 0.01 * 256.0) as i32;
     let other = ctx
-        .matching(TargetKind::City, Channel::GrowthPercent)
+        .city_sources(Channel::GrowthPercent)
         .map(|m| match m.def.op {
             c6_rules::ModifierOp::AddPercent(pct) => (pct * 256).div_euclid(100),
             _ => 0,
