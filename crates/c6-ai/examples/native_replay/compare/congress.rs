@@ -2,12 +2,14 @@
 //! prices, winning resolutions and favor refunds are computed locally.
 use super::*;
 use c6_sim::{
-    diplomacy::congress::selections,
+    diplomacy::congress::choices,
     state::congress::{Resolution, Target, UnitCost, Vote},
 };
 
 fn matches(s: &GameState, target: Target, ballot: &Value) -> bool {
     use Target::*;
+    use c6_rules::CompetitionKind as C;
+    use c6_sim::state::congress::EmergencyKind as E;
     let value = &ballot["target"];
     let name = value.as_str().unwrap_or_default();
     let class = |prefix: &str, kind: String| {
@@ -17,6 +19,31 @@ fn matches(s: &GameState, target: Target, ballot: &Value) -> bool {
     let player = |id| value.as_u64().is_some_and(|n| seat(n as u32) == id);
     let rules = s.rules();
     match (ballot["issue"].as_str().unwrap_or_default(), target) {
+        (issue, Emergency(key)) => {
+            player(key.target)
+                && issue
+                    == match key.kind {
+                        E::DisasterAid => "WC_EMERGENCY_REQUEST_AID",
+                        E::MilitaryAid => "WC_EMERGENCY_MILITARY_AID_REQUEST",
+                        E::Military => "WC_EMERGENCY_MILITARY",
+                        E::CityState => "WC_EMERGENCY_CITY_STATE",
+                        E::Religious => "WC_EMERGENCY_RELIGIOUS",
+                        E::Nuclear => "WC_EMERGENCY_NUCLEAR",
+                        E::Betrayal => "WC_EMERGENCY_BACKSTAB",
+                    }
+        }
+        (issue, Competition(kind)) => {
+            issue
+                == match kind {
+                    C::NobelLiterature => "WC_EMERGENCY_NOBEL_PRIZE_LITERATURE",
+                    C::NobelPeace => "WC_EMERGENCY_NOBEL_PRIZE_PEACE",
+                    C::NobelPhysics => "WC_EMERGENCY_NOBEL_PRIZE_PHYSICS",
+                    C::ClimateAccords => "WC_EMERGENCY_CLIMATE_ACCORDS",
+                    C::WorldGames => "WC_EMERGENCY_WORLD_GAMES",
+                    C::SpaceStation => "WC_EMERGENCY_SPACE_STATION",
+                    C::WorldsFair => "WC_EMERGENCY_WORLD_FAIR",
+                }
+        }
         ("WC_RES_BORDER_CONTROL", Borders(id))
         | ("WC_RES_DIPLOVICTORY", Player(id))
         | ("WC_RES_ARMS_CONTROL", Arms(id))
@@ -76,7 +103,7 @@ impl Run {
             let target = state
                 .congress()
                 .pending(actor)
-                .flat_map(|issue| selections(state, actor, issue))
+                .flat_map(|issue| choices(state, actor, issue))
                 .find(|&t| matches(state, t, ballot))
                 .ok_or_else(|| {
                     format!(

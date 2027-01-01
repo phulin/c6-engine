@@ -238,6 +238,10 @@ def records(trace, origins, draws, civics, limit=None):
             if action["name"] not in ("damage", "restore_moves", "restore_attacks"):
                 raise ValueError(f"missing origin at {i}")
             yield i, line, action
+        elif b'"hash":"3b75bad7"' in line and b'"kind":"event"' in line:
+            row = json.loads(line)
+            yield i, None, dict(kind="special_session", name="special_session",
+                                event_index=i, turn=row["turn"], step=row["step"])
         elif b'"hash":"92492f56"' in line and b'0c1c476f"' in line:
             row = json.loads(line)
             payload = bytes.fromhex(row["payload"])

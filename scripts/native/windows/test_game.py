@@ -19,12 +19,23 @@ class Congress(unittest.TestCase):
         candidates = [2, 0, 1] * 2 + [0] * 62
         targets = [0, 1] + [0] * 62
         fields = (header + counts + [42, 99, 1] + options
-                  + [1, 2, 1] + candidates + targets)
+                  + [1, 2, 1] + candidates + targets + [0])
         data = struct.pack(f"<{len(fields)}i", *fields)
         issue = "WC_RES_BORDER_CONTROL"
         self.assertEqual(ballots(data, 121, {42: issue}), [
             dict(owner=0, issue=issue, support=True, target=0, votes=1),
             dict(owner=1, issue=issue, support=False, target=1, votes=3),
+        ])
+
+        # A special session leaves the previous resolutions in the save.
+        fields[3] = 122
+        fields[-1] = 1
+        fields += [6, 1, -2, 3] + [0] * 62 + [1, 51, 1, 51, 0, 122]
+        data = struct.pack(f"<{len(fields)}i", *fields)
+        aid = "WC_EMERGENCY_REQUEST_AID"
+        self.assertEqual(ballots(data, 122, {42: issue, 51: aid}, special=True), [
+            dict(owner=0, issue=aid, support=False, target=1, votes=2),
+            dict(owner=1, issue=aid, support=True, target=1, votes=3),
         ])
 
 

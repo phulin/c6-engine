@@ -1,4 +1,4 @@
-"""Recover regular-session votes from the first XP2 save after the session."""
+"""Recover votes from the first XP2 save after the session."""
 
 import re
 import sqlite3
@@ -8,12 +8,14 @@ from audit import gameplay_database
 from saves import read_save
 
 
-def ballots(data, turn, names):
+def ballots(data, turn, names, special=False):
     # WorldCongress v11 stores the last normal and special turns, followed
     # by the number of established turns and the active resolution vector.
+    stamp = re.escape(struct.pack("<i", turn))
+    sessions = b"...." + stamp if special else stamp + b"...."
     pattern = re.compile(
-        re.escape(struct.pack("<i", 11)) + b"...." + re.escape(struct.pack("<i", turn))
-        + b"........" + rb"[\x01-\x03]\0\0\0\x07\0\0\0", re.S
+        re.escape(struct.pack("<i", 11)) + b"...." + sessions
+        + b"...." + rb"[\x01-\x03]\0\0\0\x07\0\0\0", re.S
     )
     # The first resolution key follows the 24-byte header, version
     # and 64 four-byte vote counts.
@@ -54,6 +56,23 @@ def ballots(data, turn, names):
                 raise ValueError(f"turn {turn}: invalid ballot for player {owner}")
             votes.append(dict(owner=owner, issue=names[issue], support=option == 1,
                               target=names.get(target, target), votes=count))
+    if special:
+        votes.clear()  # The regular resolutions remain in the archive.
+    for _ in range(read()[0]):
+        if read()[0] != 6:
+            raise ValueError(f"turn {turn}: unknown discussion version")
+        target, = read()
+        counts = read(64)
+        _, issue, size = read(3)
+        if not 0 <= size <= 256:
+            raise ValueError(f"turn {turn}: invalid discussion count {size}")
+        read(size)
+        _, activated = read(2)
+        if activated == turn:
+            for owner, count in enumerate(counts):
+                if count:
+                    votes.append(dict(owner=owner, issue=names[issue], support=count > 0,
+                                      target=target, votes=abs(count)))
     return sorted(votes, key=lambda v: v["owner"])
 
 
@@ -61,10 +80,17 @@ def sessions(rows, run):
     names = None
     session = None
     for row in rows:
-        if row.get("purpose") == "World Congress Resolutions":
+        purpose = row.get("purpose")
+        if row["kind"] == "special_session":
             session = row
-        elif session and row.get("purpose") == "Random congress resolution target":
+            continue
+        if purpose == "World Congress Resolutions":
             session = row
+        elif session and purpose in (
+            "Random congress resolution target", "Random World Congress Discussion Side",
+            "Random World Congress Discussion Votes",
+        ):
+            session = dict(session, event_index=row["event_index"])
         elif session:
             if names is None:
                 db = gameplay_database(run)
@@ -74,6 +100,6 @@ def sessions(rows, run):
             data = read_save(run / f"state-{turn:06}.bin")
             yield dict(kind="congress", name="ballots", turn=turn, phase="world",
                        step=session["step"], event_index=session["event_index"],
-                       ballots=ballots(data, turn, names))
+                       ballots=ballots(data, turn, names, session["kind"] == "special_session"))
             session = None
         yield row
