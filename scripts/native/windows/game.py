@@ -14,6 +14,7 @@ from audit import VICTORIES, gameplay_database
 from congress import sessions
 from deals import confirmed_deal, deal_effect, read_deals
 from parameters import annotate
+from promises import warning
 from roster import read_tiles
 from saves import read_save
 from territory import city_centers
@@ -426,6 +427,7 @@ def prepare(run, limit=None, deals_from=None):
         pending_clear = None
         active = None
         pending_deal = None
+        request = None
         for event, line, a in records(f, origins, draws, catalogs["civic"], limit):
             if line is None:
                 if a["name"] == "tech_added":
@@ -451,6 +453,18 @@ def prepare(run, limit=None, deals_from=None):
                 continue
             if pending_deal:
                 deal_effect(pending_deal, json.loads(line))
+                continue
+            if b'"hash":"68e7d3da"' in line:
+                event_data = json.loads(line)
+                reason, _, delta, owner = struct.unpack_from(
+                    "<i16xi16xi16xi", bytes.fromhex(event_data["payload"]), 20)
+                call = dict(event_index=event, step=event_data["step"],
+                            turn=event_data["turn"], owner=owner, reason=reason)
+                if request:
+                    yield from warning(run, request, call)
+                    request = None
+                elif reason == 10 and delta < 0:
+                    request = call
                 continue
             if pending_clear:
                 if b'"hash":"383669f1"' in line:
@@ -566,6 +580,8 @@ def prepare(run, limit=None, deals_from=None):
                 footer = json.loads(line)
                 footer["condition"] = VICTORIES[footer["victory"]]
                 yield footer
+    if request:
+        raise ValueError("missing promise response")
     if outcomes:
         raise ValueError("unconsumed player operations")
     if pending_deal or (deals and limit is None):

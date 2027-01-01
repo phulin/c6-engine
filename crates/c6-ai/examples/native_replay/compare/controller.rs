@@ -2,9 +2,12 @@
 use super::{Result, Value, key, orders, seat};
 use c6_core::{CityId, CivicKind, GovernmentKind, PlayerId};
 use c6_sim::{
-    CityOrder, Command,
+    CityOrder, Command, DiplomacyOrder,
     runtime::{Actions, Controller, Signal},
-    state::{GameState, diplomacy::DiplomaticMission},
+    state::{
+        GameState,
+        diplomacy::{DiplomaticMission, PromiseKind},
+    },
 };
 use std::{
     collections::VecDeque,
@@ -13,8 +16,9 @@ use std::{
 
 // The runner and synchronous calls take turns reading the same stream.
 // Observations encountered inside a call are checked when control returns.
+type Rows = Box<dyn Iterator<Item = std::result::Result<Value, String>> + Send>;
 struct Tape {
-    source: Box<dyn Iterator<Item = Result<Value>> + Send>,
+    source: std::iter::Peekable<Rows>,
     observations: VecDeque<Value>,
     error: Option<String>,
 }
@@ -35,8 +39,9 @@ pub(super) fn is_input(row: &Value) -> bool {
 
 impl Recorded {
     pub(super) fn new(source: impl Iterator<Item = Result<Value>> + Send + 'static) -> Arc<Self> {
+        let source: Rows = Box::new(source.map(|row| row.map_err(|err| err.to_string())));
         Arc::new(Self(Mutex::new(Tape {
-            source: Box::new(source),
+            source: source.peekable(),
             observations: VecDeque::new(),
             error: None,
         })))
@@ -56,7 +61,7 @@ impl Recorded {
         if let Some(row) = t.observations.pop_front() {
             return Ok(Some(row));
         }
-        t.source.next().transpose()
+        Ok(t.source.next().transpose()?)
     }
 
     pub(super) fn finish_request(&self) -> Result<()> {
@@ -104,6 +109,34 @@ impl Recorded {
     }
 
     fn respond(&self, actor: PlayerId, signal: Signal, actions: &mut Actions<'_>) -> Result<()> {
+        if signal == Signal::ReviewPromises {
+            loop {
+                let request = self.0.lock().unwrap().source.next_if(|item| {
+                    item.as_ref().is_ok_and(|row| {
+                        row["name"] == "request_promise"
+                            && row["turn"] == actions.state().turn()
+                            && row["owner"] == actor.index()
+                    })
+                });
+                let Some(row) = request.transpose()? else {
+                    return Ok(());
+                };
+                let target = seat(number(&row, "target")?);
+                let kind = match row["topic"].as_str() {
+                    Some("settlement") => PromiseKind::Settlement,
+                    Some("conversion") => PromiseKind::Conversion,
+                    Some("espionage") => PromiseKind::Espionage,
+                    Some("excavation") => PromiseKind::Excavation,
+                    _ => return Err("unknown promise topic".into()),
+                };
+                actions
+                    .issue(Command::Diplomacy(DiplomacyOrder::RequestPromise {
+                        target,
+                        kind,
+                    }))
+                    .map_err(|e| format!("{actor:?} requesting {kind:?} from {target:?}: {e:?}"))?;
+            }
+        }
         let begin = self.input()?;
         let matches = match signal {
             Signal::CivicCompleted(kind) => {
@@ -119,6 +152,8 @@ impl Recorded {
             }
             Signal::ReligionCreated => begin["name"] == "religion_created",
             Signal::BeliefEarned => begin["name"] == "belief_earned",
+            Signal::PromiseRequested(..) => begin["name"] == "answer_promise",
+            Signal::ReviewPromises => unreachable!(),
         };
         if !matches
             || seat(number(&begin, "owner")?) != actor
@@ -129,6 +164,19 @@ impl Recorded {
                 begin["event_index"], begin["name"]
             )
             .into());
+        }
+        if let Signal::PromiseRequested(requester, kind) = signal {
+            if seat(number(&begin, "requester")?) != requester {
+                return Err("wrong promise requester".into());
+            }
+            let accept = begin["accept"].as_bool().ok_or("missing promise reply")?;
+            return actions
+                .issue(Command::Diplomacy(DiplomacyOrder::AnswerPromise {
+                    requester,
+                    kind,
+                    accept,
+                }))
+                .map_err(|e| format!("promise response: {e:?}").into());
         }
         let scope = number(&begin, "scope")?;
         let mut cards = Vec::new();

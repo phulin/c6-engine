@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from congress import ballots
+from promises import decisions
 from timeline import draw_source, request_details, records, transitions
 from game import canceled_order, selected_belief, replay, work_created
 
@@ -37,6 +38,19 @@ class Congress(unittest.TestCase):
             dict(owner=0, issue=aid, support=False, target=1, votes=2),
             dict(owner=1, issue=aid, support=True, target=1, votes=3),
         ])
+
+
+class Promises(unittest.TestCase):
+    def test_current_reply_is_distinct_from_history(self):
+        topic = -279009087
+        fields = [
+            1, 2, 1, 1, topic, 50, 115, 1, -1,
+            1, 2, 1, 1, topic, 2, 102, 115,
+            1, 2, 1, 1, topic, 50, 115, 0, -1,
+        ]
+        data = struct.pack(f"<{len(fields)}i", *fields)
+        self.assertEqual(decisions(data, 0, len(data), 115), [(2, "conversion", False)])
+        self.assertIsNone(decisions(data, 0, len(data), 114))
 
 
 class GreatWorks(unittest.TestCase):

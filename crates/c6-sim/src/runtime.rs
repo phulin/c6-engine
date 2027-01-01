@@ -53,6 +53,8 @@ pub enum Signal {
     TechnologyAdded(c6_core::TechKind),
     ReligionCreated,
     BeliefEarned,
+    ReviewPromises,
+    PromiseRequested(PlayerId, crate::state::diplomacy::PromiseKind),
 }
 
 /// Synchronous computer-player choices. Human players decide during their turn.

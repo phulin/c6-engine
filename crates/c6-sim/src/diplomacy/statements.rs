@@ -227,6 +227,11 @@ pub(crate) fn incursion(
         );
     }
     w.set_promise(victim, actor, kind, h);
+    // A conversion or a discovered spy can prompt a warning during the
+    // other player's action, before the next ordinary diplomatic review.
+    if matches!(kind, PromiseKind::Conversion | PromiseKind::Espionage) {
+        w.react(victim, crate::runtime::Signal::ReviewPromises);
+    }
 }
 
 fn process(
@@ -288,6 +293,14 @@ pub(crate) fn start(w: &mut WorldMut<'_>, requester: PlayerId) {
             status.incursion = None;
             w.set_promise(owner, target, kind, status);
         }
+    }
+    if w.state()
+        .diplomacy()
+        .warnings()
+        .iter()
+        .any(|&(owner, _, _, status)| owner == requester && status.incursion.is_some())
+    {
+        w.react(requester, crate::runtime::Signal::ReviewPromises);
     }
 }
 

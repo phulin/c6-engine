@@ -143,6 +143,7 @@ impl Dispatch<'_> {
                 }
                 if let Some(w) = &mut self.world() {
                     diplomacy::statements::request(kind, w, actor, target);
+                    w.react(target, crate::runtime::Signal::PromiseRequested(actor, kind));
                 }
                 Ok(())
             }
