@@ -124,7 +124,16 @@ impl WorldMut<'_> {
                         self.state.refresh_route_total(city);
                     }
                 }
-            } else if !changed {
+            } else if !changed
+                && self.state.derived().trade.at(id).iter().any(|&route| {
+                    self.state
+                        .trade_routes
+                        .get(route)
+                        .is_some_and(|r| r.origin == id)
+                })
+            {
+                // Only outgoing routes pay for Chinguetti followers. The
+                // relevant religion can change outside this city.
                 self.state.refresh_route_total(id);
             }
         }

@@ -82,7 +82,7 @@ fn venice_counts_each_local_luxury_and_bandar_brunei_requires_an_active_foreign_
 #[test]
 fn chinguetti_prefers_founded_religion_over_the_majority_and_applies_domestically() {
     scenario(&[Major, Major, Minor], |w| {
-        let (home, abroad, _) = setup(w, 8);
+        let (home, abroad, trader) = setup(w, 8);
         let local = found(w, A, 13);
         effect(w, C, CityState::Chinguetti);
         let faith =
@@ -96,6 +96,34 @@ fn chinguetti_prefers_founded_religion_over_the_majority_and_applies_domesticall
         assert_eq!(faith(w), [0, 0]);
         w.found_city_religion(home, own);
         assert_eq!(faith(w), [100, 100]);
+
+        // The outgoing route follows the founder's minority even while
+        // the other religion keeps its local majority.
+        w.set_city_population(home, 10);
+        let pressure = |religion, n| c6_sim::state::CityFaith {
+            religion,
+            pressure_q8: n * 256,
+            initiated: false,
+        };
+        w.set_city_faiths(home, vec![pressure(own, 20), pressure(other, 80)]);
+        w.add_trade_route(c6_sim::state::TradeRoute {
+            owner: A,
+            origin: home,
+            destination: abroad,
+            trader_unit: trader,
+            path: Vec::new(),
+            started_turn: 1,
+            turns_remaining: 10,
+        });
+        let active =
+            |w: &WorldMut<'_>| economy::trade::city_trade_route_yields(w.state(), home).faith;
+        assert_eq!(active(w), 200);
+        w.add_city_religion_pressure(home, own, 20);
+        assert_eq!(
+            w.cities().get(home).unwrap().majority_religion(),
+            Some(other)
+        );
+        assert_eq!(active(w), 300);
     });
 }
 
