@@ -765,7 +765,7 @@ pub(super) fn observed_strength_q8(
         total += defense_at(state, defender_plot, observer);
         total += fortification(turns);
         if method == AttackMode::Melee
-            && state.board().crosses_river(attacker_plot, defender_plot)
+            && super::river_defense(state, defender_plot, attacker_plot)
             && !opp_unit.is_some_and(|u| modifiers::ignores_rivers(state, u))
         {
             total += 5;

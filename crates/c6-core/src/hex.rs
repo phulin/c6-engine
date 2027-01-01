@@ -166,6 +166,31 @@ impl HexGeometry {
         self.neighbors[plot.index()][dir as usize].into_option()
     }
 
+    /// XP2 GetDirectionToPlot uses the signs of the wrapped axial deltas,
+    /// including for nonadjacent plots connected by a mountain tunnel.
+    pub fn direction_to(&self, origin: PlotId, to: PlotId) -> Option<Direction> {
+        if origin == to || origin.is_none() || to.is_none() {
+            return None;
+        }
+        use Direction::*;
+        let a = self.coord(origin);
+        let b = self.coord(to);
+        let mut dx = i32::from(b.x) - i32::from(b.y / 2) - i32::from(a.x) + i32::from(a.y / 2);
+        let width = i32::from(self.width());
+        if self.wrap_x() && dx.abs() * 2 > width {
+            dx -= dx.signum() * width;
+        }
+        Some(if b.y > a.y {
+            if dx < 0 { NorthWest } else { NorthEast }
+        } else if b.y < a.y {
+            if dx > 0 { SouthEast } else { SouthWest }
+        } else if dx > 0 {
+            East
+        } else {
+            West
+        })
+    }
+
     #[inline]
     pub fn direction_between(&self, from: PlotId, to: PlotId) -> Option<Direction> {
         // A clipped edge contains the sentinel, never a real neighbor.

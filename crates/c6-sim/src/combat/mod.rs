@@ -143,6 +143,16 @@ pub fn field_target(
     district::target(state, actor, plot).or_else(|| best_target(state, actor, plot, false, true))
 }
 
+// GetTerrainBonus checks the edge of the defending plot facing the
+// attacker. A tunnel attack can cross it without starting adjacent.
+fn river_defense(s: &GameState, defender: PlotId, attacker: PlotId) -> bool {
+    let board = s.board();
+    board
+        .geometry()
+        .direction_to(defender, attacker)
+        .is_some_and(|dir| board.has_river_edge(defender, dir))
+}
+
 pub(crate) fn enemy_at(s: &GameState, mover: &Unit, plot: PlotId) -> bool {
     if plot.index() >= s.board().plot_count() {
         return false;
