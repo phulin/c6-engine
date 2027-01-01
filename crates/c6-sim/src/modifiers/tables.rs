@@ -610,6 +610,14 @@ impl Table {
         }
     }
 
+    #[inline]
+    pub(super) fn base_yields(&self, channel: Channel) -> Yields {
+        self.yields
+            .iter()
+            .find(|row| row.0 == channel)
+            .map_or(Yields::ZERO, |row| row.1)
+    }
+
     pub(super) fn has_rows(&self, channel: Channel) -> bool {
         let i = channel as usize;
         self.offsets[i] != self.offsets[i + 1]

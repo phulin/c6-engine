@@ -176,7 +176,8 @@ fn production_scale(
     // factor on investment only. GetTurnsLeft uses the city's modifiers.
     let government =
         if calculation == Calculation::Invest && !matches!(item, ProductionItem::Project(_)) {
-            let pct = ctx.sum_i32(c6_rules::TargetKind::Player, channel);
+            let pct = Evaluation::for_player(state, city.owner)
+                .sum_i32(c6_rules::TargetKind::Player, channel);
             ONE + i64::from(pct) * ONE / 100
         } else {
             ONE

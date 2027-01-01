@@ -214,16 +214,24 @@ impl Evaluation<'_> {
     /// Sum flat `AddYields(y)` modifiers for `(target, channel)`.
     #[inline]
     pub fn sum_yields(&self, target: TargetKind, channel: Channel) -> Yields {
-        if let Some(table) = self.table(target) {
-            let base = table
-                .yields
-                .iter()
-                .find(|e| e.0 == channel)
-                .map_or(Yields::ZERO, |e| e.1);
-            if !table.has_rows(channel) {
-                return base;
-            }
-            return base + self.sum_entries(table.live(self, channel), channel, None);
+        let table = self.table(target);
+        if let Some(t) = table
+            && !t.has_rows(channel)
+        {
+            return t.base_yields(channel);
+        }
+        self.conditional_yields(table, target, channel)
+    }
+
+    #[inline(never)]
+    fn conditional_yields(
+        &self,
+        table: Option<&tables::Table>,
+        target: TargetKind,
+        channel: Channel,
+    ) -> Yields {
+        if let Some(t) = table {
+            return t.base_yields(channel) + self.sum_entries(t.live(self, channel), channel, None);
         }
         self.sum_entries(self.matching(target, channel), channel, None)
     }
@@ -235,11 +243,7 @@ impl Evaluation<'_> {
         let t = self
             .table(TargetKind::City)
             .expect("city modifiers installed");
-        let fixed = t
-            .yields
-            .iter()
-            .find(|row| row.0 == channel)
-            .map_or(Yields::ZERO, |row| row.1);
+        let fixed = t.base_yields(channel);
         let rows = || t.rows(channel);
         let powered = |m: &&CompiledModifier| m.def.predicate == Predicate::CityPowered;
         let ordinary = rows().filter(|m| !powered(m) && self.requirements(m));
