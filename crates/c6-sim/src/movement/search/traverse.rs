@@ -280,17 +280,15 @@ impl Query<'_> {
         } else {
             // PathInitialize takes the minimum base moves in the priced domain.
             // Unit refills and ordinary reachability still use the live allowance.
-            let refill = cross.active.path_base(if slowed {
+            cross.active.path_base(if slowed {
                 edge.from.water()
             } else {
                 edge.to.water()
-            });
-            if refill.is_zero() && !(self.planning() && edge.guarded == Some(true)) {
-                return None;
-            }
-            refill
+            })
         };
-        let price = if !now && !available.is_zero() {
+        // A ship can enter a coastal city with a zero land allowance.
+        // CalculateMovementPoints retains the full price on that turn.
+        let price = if !now && mp.is_zero() {
             cost
         } else if lock {
             mp
