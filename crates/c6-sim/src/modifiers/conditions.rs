@@ -788,9 +788,13 @@ impl Evaluation<'_> {
         {
             return None;
         }
-        self.state
-            .cities()
-            .get(self.state.board().city_owner(plot)?)
+        let unit = self.unit?;
+        let city = if plot == unit.plot {
+            self.state.religious_site(unit)?
+        } else {
+            self.state.board().city_owner(plot)?
+        };
+        self.state.cities().get(city)
     }
     fn production_item(&self) -> Option<crate::state::ProductionItem> {
         use crate::state::ProductionItem as Item;

@@ -87,6 +87,7 @@ impl WorldMut<'_> {
             }
         }
         if changed {
+            self.state.placements.religious_sites.clear();
             if self
                 .state
                 .players

@@ -349,6 +349,7 @@ impl<'a> WorldMut<'a> {
         self.state.link_city(id);
         debug_assert_eq!(id, inserted);
         for p in territory {
+            self.preserve_religious_site(p);
             let before = self.state.board.sight_owners(p);
             self.state.board.annex(p, owner);
             self.plot_sight(p, before, self.state.board.sight_owners(p));
@@ -412,7 +413,19 @@ impl<'a> WorldMut<'a> {
         }
     }
 
+    fn preserve_religious_site(&mut self, plot: PlotId) {
+        let city = self.state.board.city_owner(plot);
+        let units: Vec<_> = self.state.units_at(plot).collect();
+        let sites = &mut self.state.placements.religious_sites;
+        for id in units {
+            if !sites.iter().any(|&(u, _)| u == id) {
+                sites.push((id, city));
+            }
+        }
+    }
+
     pub fn claim_plot_for_city(&mut self, city_id: CityId, plot: PlotId) {
+        self.preserve_religious_site(plot);
         let Some(city) = self.state.cities.get_mut(city_id) else {
             return;
         };
@@ -561,6 +574,7 @@ impl<'a> WorldMut<'a> {
             let city = self.state.cities.get_mut(city_id).expect("live city");
             let old = city.owner;
             if old != new_owner {
+                self.state.placements.religious_sites.clear();
                 city.scottish_enlightenment = [0; 2];
                 city.lost_basilikoi_grants = 0;
                 city.inherit_religion(self.state.players.get(old).unwrap());
