@@ -535,8 +535,11 @@ impl WorldMut<'_> {
         index: usize,
         promotion: c6_core::PromotionKind,
     ) {
-        if let Some(player) = self.state.players.get_mut(owner)
-            && let Some(Some(spy)) = player.espionage.spies.get_mut(index)
+        if let Some(Some(spy)) = self
+            .state
+            .players
+            .get_mut(owner)
+            .and_then(|p| p.espionage.spies.get_mut(index))
         {
             spy.promotions.insert(promotion.index());
             self.state.touch_player(owner);
@@ -548,8 +551,11 @@ impl WorldMut<'_> {
         index: usize,
         promotion: usize,
     ) {
-        if let Some(player) = self.state.players.get_mut(owner)
-            && let Some(Some(spy)) = player.espionage.spies.get_mut(index)
+        if let Some(Some(spy)) = self
+            .state
+            .players
+            .get_mut(owner)
+            .and_then(|p| p.espionage.spies.get_mut(index))
         {
             spy.promotions.insert(promotion);
             self.state.touch_player(owner);
@@ -605,13 +611,18 @@ impl WorldMut<'_> {
         index: usize,
         promotion: c6_core::PromotionKind,
     ) {
-        if let Some(player) = self.state.players.get_mut(owner)
-            && let Some(Some(spy)) = player.espionage.spies.get_mut(index)
+        let spend_moves =
+            self.state.players.get(owner).unwrap().leader != Some(c6_rules::Leader::SimonBolivar);
+        if let Some(Some(spy)) = self
+            .state
+            .players
+            .get_mut(owner)
+            .and_then(|p| p.espionage.spies.get_mut(index))
         {
             spy.promotions.insert(promotion.index());
             spy.choices = BitMask192::default();
             spy.rank = spy.rank.saturating_add(1);
-            spy.moves_spent = player.leader != Some(c6_rules::Leader::SimonBolivar);
+            spy.moves_spent |= spend_moves;
             self.state.touch_player(owner);
         }
     }
