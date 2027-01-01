@@ -250,7 +250,7 @@ fn harbormaster_doubles_gold_adjacency_only_for_commercial_hubs_and_harbors() {
         let after = economy::city_yields(w.state(), city);
         assert!(after.gold > before.gold);
         for (x, bonus) in [(1, 100), (3, 100), (4, 0)] {
-            let ctx = Evaluation::for_city(w.state(), city);
+            let mut ctx = Evaluation::for_city(w.state(), city);
             ctx.plot = Some(plot(x));
             assert_eq!(
                 ctx.sum_i32(TargetKind::City, DistrictAdjacencyPercent),
