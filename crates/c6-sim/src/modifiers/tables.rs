@@ -42,7 +42,7 @@ impl Effects {
         }
     }
 
-    pub(crate) fn refresh_city(&mut self, s: &GameState, id: CityId) {
+    pub(crate) fn refresh_city(&mut self, s: &GameState, id: CityId, plots: bool) {
         self.cities.resize(s.cities().slot_count(), None);
         let slot = &mut self.cities[id.index()];
         let city = Evaluation::for_city(s, id);
@@ -50,12 +50,14 @@ impl Effects {
             *slot = None;
             return;
         };
+        let table = Table::build(city, TargetKind::City);
+        if !plots && let Some(pair) = slot.as_mut() {
+            Arc::make_mut(pair)[0] = table;
+            return;
+        }
         let mut plot = Evaluation::for_player(s, c.owner);
         plot.plot = Some(c.plot);
-        *slot = Some(Arc::new([
-            Table::build(city, TargetKind::City),
-            Table::build(plot, TargetKind::Plot),
-        ]));
+        *slot = Some(Arc::new([table, Table::build(plot, TargetKind::Plot)]));
     }
     pub(crate) fn refresh_unit(&mut self, s: &GameState, id: UnitId) {
         self.units.resize(s.units().slot_count(), None);
@@ -235,13 +237,20 @@ impl Table {
             conditional: Vec::new(),
         };
         let leader = ctx.player.and_then(|p| p.leader);
-        for m in rules
-            .modifiers
-            .effects(leader, target)
-            .chain(rules.modifiers.abilities(leader))
-        {
+        for m in rules.modifiers.effects(leader, target) {
             if ctx.attached(m) {
                 t.add(&ctx, m);
+            }
+        }
+        // Evaluation::abilities always uses the player, city or unit table.
+        if matches!(
+            target,
+            TargetKind::Player | TargetKind::City | TargetKind::Unit
+        ) {
+            for m in rules.modifiers.abilities(leader) {
+                if ctx.attached(m) {
+                    t.add(&ctx, m);
+                }
             }
         }
         t

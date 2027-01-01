@@ -171,9 +171,7 @@ impl WorldMut<'_> {
         }
         if cities || plots {
             let ids = self.state.players.get(id).unwrap().cities.clone();
-            for &city in &ids {
-                self.state.city_tables(city);
-            }
+            self.state.refresh_city_effects(&ids, plots);
             if plots {
                 self.state.owned_yields(&ids);
             } else {

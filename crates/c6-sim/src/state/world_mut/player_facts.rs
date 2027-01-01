@@ -42,10 +42,11 @@ impl WorldMut<'_> {
             || !row.improvement_yields.is_empty()
             || !row.adjacent_yields.is_empty()
         {
-            for city in self.state.players.get(id).unwrap().cities.clone() {
-                if row.city_modifiers || row.plot_modifiers {
-                    self.state.city_tables(city);
-                }
+            let cities = self.state.players.get(id).unwrap().cities.clone();
+            if row.city_modifiers || row.plot_modifiers {
+                self.state.refresh_city_effects(&cities, row.plot_modifiers);
+            }
+            for city in cities {
                 if row.plot_modifiers {
                     self.state.owned_yields(&[city]);
                     continue;
