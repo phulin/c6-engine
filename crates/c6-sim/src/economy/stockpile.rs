@@ -429,20 +429,10 @@ fn with_grants(state: &GameState, player: &Player, mut gains: [i32; 64]) -> [i32
             }
         }
     }
-    for m in
-        Evaluation::for_player(state, actor).matching(TargetKind::Player, Channel::FreeResource)
-    {
-        if let c6_rules::ModifierOp::ResourceGrant(res, n) = m.def.op {
-            gains[res.index()] += n;
-        }
-    }
+    let mut give = |res: c6_core::ResourceKind, n| gains[res.index()] += n;
+    Evaluation::for_player(state, actor).player_resources(&mut give);
     for &cid in &player.cities {
-        let ctx = Evaluation::for_city(state, cid);
-        for m in ctx.city_sources(Channel::FreeResource) {
-            if let c6_rules::ModifierOp::ResourceGrant(res, n) = m.def.op {
-                gains[res.index()] += n;
-            }
-        }
+        Evaluation::for_city(state, cid).city_resources(&mut give);
     }
     gains
 }

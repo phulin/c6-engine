@@ -3,7 +3,7 @@
 use super::*;
 use crate::state::{City, entities::TourismLocation, works::Venue};
 use c6_core::PlotId;
-use c6_rules::{DistrictRole, ModifierOp, ModifierSource};
+use c6_rules::{DistrictRole, ModifierSource};
 
 #[derive(Default)]
 pub(super) struct Records {
@@ -49,7 +49,7 @@ pub(super) fn districts(
     let ctx = Evaluation::for_city(s, city.id);
     let mut total = 0;
     let mut changes = Vec::<(PlotId, i32)>::new();
-    let mut coastal_bonus = 0;
+
     let mut change = |source: ModifierSource, value: i32| {
         total += value;
         if records.percent.is_none() || value == 0 {
@@ -75,17 +75,7 @@ pub(super) fn districts(
             changes.push((plot, value));
         }
     };
-    for m in ctx.city_sources(Channel::TourismFlat) {
-        let value = match m.def.op {
-            ModifierOp::Add(n) => n,
-            ModifierOp::PerCoastalWonder(n) => {
-                coastal_bonus += n;
-                continue;
-            }
-            _ => continue,
-        };
-        change(m.source, value);
-    }
+    let coastal_bonus = ctx.tourism_sources(&mut change);
     let mut enhanced = None;
     for i in city.buildings.iter_ones() {
         if !city.pillaged_buildings.contains(i) {

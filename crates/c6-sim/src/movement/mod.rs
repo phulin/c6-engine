@@ -60,30 +60,7 @@ pub(crate) fn initial_movement(
     owner: PlayerId,
     def: &c6_rules::UnitDef,
 ) -> MovementPoints {
-    let r = s.rules();
-    use c6_rules::{ModifierOp, Predicate};
-    let leader = s.players().get(owner).and_then(|p| p.leader);
-    let ctx = Evaluation::for_player(s, owner);
-    let bonus = r
-        .modifiers
-        .traits(leader, TargetKind::Unit, Channel::MovementAllowance)
-        .iter()
-        .filter_map(|m| {
-            if let ModifierOp::Add(n) = m.def.op
-                && matches!(
-                    m.def.predicate,
-                    Predicate::RecentLiberationWar
-                        | Predicate::RecentTerritorialWar
-                        | Predicate::RecentSurpriseWar
-                )
-                && ctx.compiled_condition(m)
-            {
-                Some(n)
-            } else {
-                None
-            }
-        })
-        .sum();
+    let bonus = Evaluation::for_player(s, owner).initial_movement_bonus();
     MovementPoints::from_whole(u32::from(def.base_movement)).add_signed_whole(bonus)
 }
 

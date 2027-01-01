@@ -50,15 +50,14 @@ pub fn cost(state: &GameState, actor: PlayerId, city_state: PlayerId) -> Option<
         })
         .sum();
     let mut rate = 25_i64 * 256;
-    for effect in crate::modifiers::Evaluation::for_player(state, actor).matching(
+    crate::modifiers::Evaluation::for_player(state, actor).scalar_contributions(
         c6_rules::TargetKind::Player,
         c6_rules::Channel::LevyDiscount,
-    ) {
-        if let c6_rules::ModifierOp::AddPercent(n) | c6_rules::ModifierOp::Add(n) = effect.def.op {
+        |_, n| {
             let factor = (100 - i64::from(n)) * 256 / 100;
             rate = rate * factor / 256;
-        }
-    }
+        },
+    );
     Some(price * rate / (100 * 256) * 100)
 }
 

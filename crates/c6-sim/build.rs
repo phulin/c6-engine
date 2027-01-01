@@ -11,9 +11,11 @@ mod channels;
 mod conditions;
 #[path = "build/grants.rs"]
 mod grants;
+#[path = "build/previews.rs"]
+mod previews;
 #[path = "build/reads.rs"]
 mod reads;
-use channels::{district_bonus, itemized};
+use channels::district_bonus;
 
 #[derive(Default)]
 struct Layout {
@@ -347,5 +349,28 @@ fn fixed_sources(channel: Channel) -> bool {
     matches!(
         channel,
         Channel::GreatPersonFlat | Channel::SpaceProductionPercent
+    )
+}
+
+// These channels need individual sources for attribution, per-effect
+// rounding, or predicates about the item being priced.
+fn itemized(channel: Channel) -> bool {
+    use Channel::*;
+    matches!(
+        channel,
+        TourismFlat
+            | GrowthPercent
+            | GreatPersonFlat
+            | CityPower
+            | UnitProductionPercent
+            | CityUnitProductionPercent
+            | BuildingProductionPercent
+            | NonWonderProductionPercent
+            | RiverCrossingBuildingProductionPercent
+            | RiverCrossingDistrictProductionPercent
+            | DistrictProductionPercent
+            | WonderProductionPercent
+            | ProjectProductionPercent
+            | SpaceProductionPercent
     )
 }

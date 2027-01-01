@@ -1,27 +1,4 @@
-use c6_rules::{Channel, CompiledModifier, ModifierSource, Predicate};
-
-// These channels need individual sources for attribution, per-effect
-// rounding, or predicates about the item being priced.
-pub(super) fn itemized(channel: Channel) -> bool {
-    use Channel::*;
-    matches!(
-        channel,
-        TourismFlat
-            | GrowthPercent
-            | GreatPersonFlat
-            | CityPower
-            | UnitProductionPercent
-            | CityUnitProductionPercent
-            | BuildingProductionPercent
-            | NonWonderProductionPercent
-            | RiverCrossingBuildingProductionPercent
-            | RiverCrossingDistrictProductionPercent
-            | DistrictProductionPercent
-            | WonderProductionPercent
-            | ProjectProductionPercent
-            | SpaceProductionPercent
-    )
-}
+use c6_rules::{CompiledModifier, ModifierSource, Predicate};
 
 /// The stock Muscat and Mitla grants each attach one CityHasDistrict
 /// requirement to the cities of every recipient.

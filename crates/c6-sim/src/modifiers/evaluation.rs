@@ -468,19 +468,33 @@ mod tests {
                 if ctx.city.is_some() {
                     let mut order = ctx;
                     order.target = Some(nth(&all.units, step).kind);
-                    for channel in [
-                        Channel::UnitProductionPercent,
-                        Channel::TourismFlat,
-                        Channel::GreatPersonFlat,
-                    ] {
-                        assert_eq!(
-                            order.city_sources(channel).collect::<Vec<_>>(),
-                            order
-                                .matching(TargetKind::City, channel)
-                                .collect::<Vec<_>>(),
-                            "step {step}, {channel:?}"
-                        );
-                    }
+                    let expected = order
+                        .matching(TargetKind::City, Channel::UnitProductionPercent)
+                        .map(|m| match m.def.op {
+                            ModifierOp::AddPercent(n) => (n * 256).div_euclid(100),
+                            ModifierOp::PerTechCompletion(k, n) => {
+                                order.tech_completions(k) * (n * 256).div_euclid(100)
+                            }
+                            _ => 0,
+                        })
+                        .sum::<i32>();
+                    assert_eq!(
+                        order.city_q8(Channel::UnitProductionPercent),
+                        (expected, 0),
+                        "step {step}"
+                    );
+                    let mut points = Vec::new();
+                    ctx.person_points(|class, n, wonder| points.push((class, n, wonder)));
+                    let expected = ctx
+                        .matching(TargetKind::City, Channel::GreatPersonFlat)
+                        .filter_map(|m| match m.def.op {
+                            ModifierOp::GreatPersonPoints(class, n) => {
+                                Some((class, n, matches!(m.source, ModifierSource::Wonder(_))))
+                            }
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>();
+                    assert_eq!(points, expected, "step {step}");
                 }
                 for &(target, channel) in &hooks {
                     let actual: Vec<_> = ctx.matching(target, channel).collect();

@@ -35,10 +35,19 @@ fn projections(out: &mut String, rows: &[&CompiledModifier]) {
     let mut yields = String::new();
     let mut ticks = String::new();
     let mut powered = String::new();
+    let mut private = String::new();
     for &m in rows {
         let key = key(m);
         if let Some(code) = scalar(m) {
             writeln!(amounts, "{key}=>{{{code}}}").unwrap();
+        }
+        if m.def.channel == Channel::TradeSent
+            && matches!(
+                m.def.op,
+                ModifierOp::TradeProgressDifference(_) | ModifierOp::PerDestinationImprovement(..)
+            )
+        {
+            writeln!(private, "{key}=>true,").unwrap();
         }
         if let Some(code) = income(m) {
             writeln!(yields, "{key}=>{{{code}}}").unwrap();
@@ -55,6 +64,13 @@ fn projections(out: &mut String, rows: &[&CompiledModifier]) {
         }
     }
     writeln!(out,"
+    pub(crate) fn trade_terms(&self,observed:Option<(LocalResources,u8)>)->Yields{{
+        let rows=self.catalog(TargetKind::City,Channel::TradeSent).filter(|m|{{
+            let private=match (m.source,m.ordinal){{{private} _=>false}};
+            private==observed.is_none() && self.active(m)
+        }});
+        self.sum_entries(rows,observed)
+    }}
     fn powered_bonus(&self,extra:i32)->Yields{{
         let mut total=Yields::ZERO;
         if let Some(c)=self.city{{{powered}}}
@@ -116,11 +132,12 @@ pub(super) fn emit(
     use Channel::*;
     out.push_str("#[allow(unused_parens)] impl Evaluation<'_> {\n");
     projections(out, rows);
+    previews::emit(out, rows);
     let mut sums = String::new();
     let mut yields = String::new();
     let mut ticks = String::new();
     let mut movement = String::new();
-    let mut sources = String::new();
+
     for (i, layout) in layouts.iter().enumerate() {
         for &channel in &layout.rows {
             let mut effects = dynamic
@@ -132,6 +149,8 @@ pub(super) fn emit(
             let name = format!("{target:?}_{channel:?}").to_lowercase();
             let pattern = format!("(TargetKind::{target:?},Channel::{channel:?})");
             let split = target == TargetKind::City && channel == YieldFlat;
+            let mut installed = String::new();
+            let mut projected = String::new();
             let mut sum = String::new();
             let mut income_body = String::new();
             let mut bonus = String::new();
@@ -147,8 +166,9 @@ pub(super) fn emit(
                 } else {
                     format!("{enabled} && ({test})")
                 };
-                if target == TargetKind::City && (itemized(channel) || channel == FreeResource) {
-                    writeln!(sources, "{}=>{guard},", key(m)).unwrap();
+                if let Some(call) = contribution(m) {
+                    writeln!(installed, "if {guard}{{{call}}}").unwrap();
+                    writeln!(projected, "{}=>{{{call}}}", key(m)).unwrap();
                 }
                 if target == TargetKind::Unit && channel == MovementAllowance {
                     emit_movement(&mut movement, m, bit);
@@ -180,6 +200,9 @@ pub(super) fn emit(
                         ModifierOp::GreatPersonPoints(..) | ModifierOp::ResourceGrant(..)
                     ));
                 }
+            }
+            if !installed.is_empty() {
+                contributions(out, target, channel, &installed, &projected);
             }
             if !sum.is_empty() {
                 writeln!(
@@ -224,7 +247,6 @@ pub(super) fn emit(
     writeln!(out,"
     pub(super) fn installed_sum(&self,t:&Table,target:TargetKind,ch:Channel,base:i32)->i32{{match (target,ch){{{sums} _=>base}}}}
     pub(super) fn installed_income(&self,t:&Table,target:TargetKind,ch:Channel)->Yields{{match (target,ch){{{yields} _=>Yields::ZERO}}}}
-    fn installed_source(&self,t:&Table,m:&CompiledModifier)->bool{{match(m.source,m.ordinal){{{sources} _=>false}}}}
     pub(crate) fn city_q8(&self,ch:Channel)->(i32,i32){{
         if let Some(t)=self.city_table(){{match ch{{{ticks} _=>(0,0)}}}}
         else{{let mut parts=(0,0);for m in self.matching(TargetKind::City,ch){{let (v,era)=self.projected_q8(m);if era{{parts.1+=v;}}else{{parts.0+=v;}}}} parts}}
@@ -233,4 +255,56 @@ pub(super) fn emit(
         let mut total=[base;MovementSite::COUNT];{movement}total
     }}
     }}").unwrap();
+}
+
+// These consumers need individual contributions, before aggregation. Use
+// the same guards as the total and keep the exceptional arithmetic local.
+fn contributions(
+    out: &mut String,
+    target: TargetKind,
+    channel: Channel,
+    body: &str,
+    projected: &str,
+) {
+    use Channel::*;
+    let signature = match channel {
+        FreeResource if target == TargetKind::City => {
+            "city_resources(&self,mut give:impl FnMut(c6_core::ResourceKind,i32))"
+        }
+        FreeResource => "player_resources(&self,mut give:impl FnMut(c6_core::ResourceKind,i32))",
+        LuxuryImport => "luxuries(&self,mut give:impl FnMut(c6_core::ResourceKind,i32))",
+        GreatPersonFlat => {
+            "person_points(&self,mut give:impl FnMut(c6_rules::GreatPersonClass,i32,bool))"
+        }
+        CityPower => "power_sources(&self,mut give:impl FnMut(ModifierSource,i32))",
+        TourismFlat => "tourism_sources(&self,mut give:impl FnMut(ModifierSource,i32))->i32",
+        _ => unreachable!(),
+    };
+    let (init, end) = if channel == TourismFlat {
+        ("let mut coastal=0;", "coastal")
+    } else {
+        ("", "")
+    };
+    writeln!(out,"pub(crate) fn {signature}{{
+        {init}
+        if let Some(t)=self.table(TargetKind::{target:?}){{{body}}}
+        else{{for m in self.matching(TargetKind::{target:?},Channel::{channel:?}){{match (m.source,m.ordinal){{{projected} _=>unreachable!()}}}}}}
+        {end}
+    }}").unwrap();
+}
+
+fn contribution(m: &CompiledModifier) -> Option<String> {
+    use ModifierOp::*;
+    Some(match (m.def.channel, m.def.op) {
+        (_, ResourceGrant(k, n)) => format!("give(c6_core::ResourceKind::{k:?},{n});"),
+        (_, GreatPersonPoints(k, n)) => format!(
+            "give(c6_rules::GreatPersonClass::{k:?},{n},{});",
+            matches!(m.source, ModifierSource::Wonder(_))
+        ),
+        (Channel::CityPower | Channel::TourismFlat, Add(n)) => {
+            format!("give({},{n});", source(m.source))
+        }
+        (Channel::TourismFlat, PerCoastalWonder(n)) => format!("coastal+={n};"),
+        _ => return None,
+    })
 }

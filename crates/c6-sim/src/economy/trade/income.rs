@@ -78,18 +78,7 @@ pub(super) enum Destination<'a> {
 // Observing the market freezes its private terms. Later quotes use
 // only the remaining rows and the deposits in that observation.
 pub(super) fn market_terms(eval: Evaluation, market: Option<&super::ForeignMarket>) -> Yields {
-    use c6_rules::ModifierOp::*;
-    let observing = market.is_none();
-    let rows = eval
-        .catalog(c6_rules::TargetKind::City, Channel::TradeSent)
-        .filter(|m| {
-            let private = matches!(
-                m.def.op,
-                TradeProgressDifference(_) | PerDestinationImprovement(..)
-            );
-            private == observing && eval.active(m)
-        });
-    eval.sum_entries(rows, market.map(|m| (m.resources, m.specialties)))
+    eval.trade_terms(market.map(|m| (m.resources, m.specialties)))
 }
 
 pub(super) fn price(

@@ -505,17 +505,6 @@ impl<'a> Evaluation<'a> {
         .table(TargetKind::City)
     }
 
-    pub(crate) fn city_sources(
-        &self,
-        channel: Channel,
-    ) -> impl Iterator<Item = &'static CompiledModifier> + '_ {
-        let table = self.city_table();
-        self.catalog(TargetKind::City, channel)
-            .filter(move |m| match table {
-                Some(t) => self.installed_source(t, m),
-                None => self.active(m),
-            })
-    }
     fn unit_effects(&self) -> Option<&'a UnitEffects> {
         self.state.derived().effects.unit(self.unit?.id)
     }

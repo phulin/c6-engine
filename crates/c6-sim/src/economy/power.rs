@@ -216,7 +216,7 @@ fn free_power_bonus(s: &crate::state::GameState, c: &crate::state::City) -> i32 
 /// building's district, while improvements keep their own coordinates.
 pub fn free_power_at_plot(s: &crate::state::GameState, plot: c6_core::PlotId) -> i32 {
     use crate::modifiers::Evaluation;
-    use c6_rules::{Channel, ModifierSource, TargetKind};
+    use c6_rules::ModifierSource;
     let Some(city) = s.board().city_owner(plot).and_then(|id| s.cities().get(id)) else {
         return 0;
     };
@@ -231,19 +231,15 @@ pub fn free_power_at_plot(s: &crate::state::GameState, plot: c6_core::PlotId) ->
         renewable_at(s, city, plot, renewable_bonus(player, city.id))
     } else if plot == city.plot || s.board().district(plot).is_some() {
         let mut amount = 0;
-        Evaluation::for_city(s, city.id).scalar_contributions(
-            TargetKind::City,
-            Channel::CityPower,
-            |m, n| {
-                let location = match m.source {
-                    ModifierSource::Building(k) => city.building_plot(k),
-                    _ => Some(city.plot),
-                };
-                if location == Some(plot) {
-                    amount += n;
-                }
-            },
-        );
+        Evaluation::for_city(s, city.id).power_sources(|source, n| {
+            let location = match source {
+                ModifierSource::Building(k) => city.building_plot(k),
+                _ => Some(city.plot),
+            };
+            if location == Some(plot) {
+                amount += n;
+            }
+        });
         amount
     } else {
         0

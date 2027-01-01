@@ -173,14 +173,9 @@ pub(crate) mod reference {
         let mut supply = [Supply::default(); 64];
         domestic(s, p, bonus, |k, n| supply[k.index()].domestic += n);
         if p.kind == PlayerKind::Major {
-            for m in crate::modifiers::Evaluation::for_player(s, p.id).matching(
-                c6_rules::TargetKind::Player,
-                c6_rules::Channel::LuxuryImport,
-            ) {
-                if let c6_rules::ModifierOp::ResourceGrant(k, n) = m.def.op {
-                    supply[k.index()].imported += n;
-                }
-            }
+            crate::modifiers::Evaluation::for_player(s, p.id).luxuries(|k, n| {
+                supply[k.index()].imported += n;
+            });
             for deal in s.diplomacy().deals().iter().filter(|d| d.active) {
                 let (give, take) = if deal.from == p.id {
                     (&deal.terms.give, &deal.terms.request)

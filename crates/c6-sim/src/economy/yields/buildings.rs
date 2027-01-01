@@ -7,7 +7,6 @@ use c6_rules::{
     Channel::*,
     CompiledRules, DistrictCopy,
     DistrictRole::{self, *},
-    ModifierOp, Predicate,
     TargetKind::City,
 };
 
@@ -66,49 +65,7 @@ pub(in crate::economy) fn local_changes(
     city: &crate::state::City,
     b: &BuildingDef,
 ) -> Yields {
-    let r = s.rules();
-    let mut y = Yields::ZERO;
-    let Some(p) = s.players().get(city.owner) else {
-        return y;
-    };
-    // The recipient's trait is already attached before CopyBuildings.
-    // Its grant only survives in never-transferred cities.
-    let traits = r.modifiers.traits(p.leader, City, BuildingYieldChange);
-    for m in r
-        .modifiers
-        .slice(City, BuildingYieldChange)
-        .iter()
-        .chain(traits)
-    {
-        if let (Predicate::HasBuilding(kind), ModifierOp::AddYields(extra)) =
-            (&m.def.predicate, &m.def.op)
-            && (*kind == b.kind || b.replaces == Some(*kind))
-        {
-            match m.source {
-                c6_rules::ModifierSource::Belief(..)
-                    if !city.erased_follower_yields
-                        && Evaluation::for_city(s, city.id).attached(m) =>
-                {
-                    y += *extra;
-                }
-                c6_rules::ModifierSource::Policy(card) => {
-                    if p.has_policy_effects(card) {
-                        y += *extra;
-                    }
-                    if city.erased_building_cards.contains(card.index()) {
-                        y -= *extra;
-                    }
-                }
-                c6_rules::ModifierSource::Civilization(_) | c6_rules::ModifierSource::Leader(_)
-                    if city.ownership_generation == 0 =>
-                {
-                    y += *extra
-                }
-                _ => {}
-            }
-        }
-    }
-    y
+    Evaluation::for_city(s, city.id).local_building_changes(city, b)
 }
 
 // CalculateYieldFromOwnedBuilding adds elapsed world eras before policy
@@ -128,22 +85,12 @@ pub(super) fn intrinsic(s: &GameState, city: &crate::state::City, b: &BuildingDe
 
 // ApplyYieldModifiers includes power and regular building changes before
 // percentages. The normal city modifier pass already credits these once.
-fn base(s: &GameState, ctx: &Evaluation, b: &BuildingDef, powered: bool) -> Yields {
-    let mut base = ctx.city().map_or(b.yields, |city| intrinsic(s, city, b));
-    for (i, m) in b.modifiers.iter().enumerate() {
-        if m.channel == YieldFlat
-            && m.target == City
-            && let ModifierOp::AddYields(v) = m.op
-            && if m.predicate == Predicate::CityPowered {
-                powered
-            } else {
-                ctx.condition(c6_rules::ModifierSource::Building(b.kind), i)
-            }
-        {
-            base += v;
-        }
-    }
-    base
+fn base(s: &GameState, ctx: &Evaluation, b: &BuildingDef) -> (Yields, Yields) {
+    let (ordinary, powered) = ctx.building_components(b.kind);
+    (
+        ctx.city().map_or(b.yields, |city| intrinsic(s, city, b)) + ordinary,
+        powered,
+    )
 }
 
 pub(super) fn policy_bonus(
@@ -154,12 +101,10 @@ pub(super) fn policy_bonus(
     power: &mut Yields,
 ) -> Yields {
     let r = s.rules();
-    let ordinary = multiply(r, b, base(s, ctx, b, false), percent);
-    if b.modifiers
-        .iter()
-        .any(|m| m.predicate == Predicate::CityPowered)
-    {
-        *power += multiply(r, b, base(s, ctx, b, true), percent) - ordinary;
+    let (base, powered) = base(s, ctx, b);
+    let ordinary = multiply(r, b, base, percent);
+    if powered != Yields::ZERO {
+        *power += multiply(r, b, base + powered, percent) - ordinary;
     }
     ordinary
 }
@@ -225,33 +170,16 @@ fn project_building(
     let mut y = if b.regional.is_some() {
         crate::economy::regional::output(s, c, b, district, true, powered)
     } else {
-        base(s, &ctx, b, powered)
+        {
+            let (base, bonus) = base(s, &ctx, b);
+            if powered { base + bonus } else { base }
+        }
     };
     // Some city grants depend on operating this building.
     // The city pass already credits YieldFlat once. Include the prospective
     // building here even before it exists or its repair finishes.
-    let grants = |p: &Predicate| matches!(p, Predicate::HasBuilding(k) if s.mapped_building(c.owner, *k) == kind);
     let owner = s.players().get(c.owner)?;
-    let traits = r
-        .modifiers
-        .traits(owner.leader, City, YieldFlat)
-        .iter()
-        .map(|m| &m.def);
-    let policies = owner
-        .active_policies
-        .iter()
-        .filter(|&&k| owner.has_policy_effects(k))
-        .flat_map(|&k| &r.policy(k).modifiers);
-    for m in policies.chain(traits) {
-        if m.target == City
-            && m.channel == YieldFlat
-            && let ModifierOp::AddYields(extra) = m.op
-            && (grants(&m.predicate)
-                || matches!(&m.predicate, Predicate::Any(options) if options.iter().any(grants)))
-        {
-            y += extra;
-        }
-    }
+    y += ctx.prospective_yields(kind);
     if let Some(d) = district {
         ctx.plot = Some(d.plot);
         let (raw, adj) = if d.pillaged {
