@@ -722,7 +722,9 @@ pub(crate) fn refresh_memory(world: &mut WorldMut<'_>, observers: BitMask64, plo
                 let old = p.plot_knowledge(plot);
                 let mut known = old;
                 known.refresh(world, p, plot);
-                world.set_plot_knowledge(player, plot, old, known);
+                if old.memory != known.memory {
+                    world.set_plot_knowledge(player, plot, old, known);
+                }
             }
         }
         world.reconcile_post_reports(player, false);

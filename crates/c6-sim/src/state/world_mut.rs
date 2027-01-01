@@ -220,10 +220,18 @@ impl<'a> WorldMut<'a> {
         if routes {
             self.invalidate_waypoints();
         }
+        self.report_plot(plot);
+    }
+
+    fn report_plot(&mut self, plot: PlotId) {
         if !self.runtime.is_live() {
             return;
         }
         self.runtime.plot_reports[plot.index()] = visibility::plot_report(self.state, plot);
+        self.refresh_viewers(plot);
+    }
+
+    fn refresh_viewers(&mut self, plot: PlotId) {
         let viewers = self.runtime.contacts.observers[plot.index()];
         visibility::refresh_memory(self, viewers, &[plot]);
     }
@@ -289,8 +297,11 @@ impl<'a> WorldMut<'a> {
                 }
                 until > turn
             });
-            for plot in expired {
-                self.land_use_changed(plot, true);
+            if !expired.is_empty() {
+                self.invalidate_waypoints();
+                for plot in expired {
+                    self.state.update_map_tile(plot);
+                }
             }
             // Warlord's Throne, Citadel of Civilization and Bannockburn
             // expire even if nothing in the affected cities changed.
@@ -610,11 +621,22 @@ impl<'a> WorldMut<'a> {
         } else {
             self.state.refresh_nearby_yields(plot);
         }
-        self.state.refresh_city_trade(city_id);
-        self.state.regional_power(city_id);
+        // Empty land adds neither a trade bonus nor a power source.
+        if !vacant {
+            self.state.refresh_city_trade(city_id);
+            self.state.regional_power(city_id);
+        }
         self.plot_ownership_changed(plot, before, self.state.board.sight_owners(plot));
-        self.extraction_changed(plot);
-        self.land_use_changed(plot, true);
+        if !vacant || self.board().feature(plot) == c6_rules::Feature::GeothermalFissure {
+            self.extraction_changed(plot);
+        }
+        self.state.update_map_tile(plot);
+        self.state.update_navigation(plot);
+        self.invalidate_waypoints();
+        // The ownership transition prepared the report before granting sight.
+        if self.runtime.is_live() {
+            self.refresh_viewers(plot);
+        }
     }
 
     pub fn set_pending_capture(&mut self, pending: Option<crate::state::PendingCapture>) {
@@ -933,7 +955,10 @@ impl<'a> WorldMut<'a> {
         if duration > 0 {
             self.state.fallout.push((plot, self.state.turn + duration));
         }
-        self.land_use_changed(plot, true);
+        // Fallout affects route planning but is absent from both the
+        // movement cost map and the remembered plot.
+        self.state.update_map_tile(plot);
+        self.invalidate_waypoints();
     }
 
     pub fn fire_silo(&mut self, plot: PlotId) {
@@ -944,8 +969,6 @@ impl<'a> WorldMut<'a> {
     pub fn set_route(&mut self, plot: PlotId, tier: RouteTier) {
         let old = self.board().route_tier(plot);
         let rail = self.board().route(plot) == RouteTier::Railroad;
-        self.state.board.route[plot.index()] = tier;
-        self.state.board.route_pillaged.remove(plot.index());
         // Standard 44, 296484. A trader laying a distant road does
         // not cancel the scout's wait for tomorrow's rainforest step.
         self.state.waypoints.retain(|(unit, steps)| {
@@ -956,6 +979,11 @@ impl<'a> WorldMut<'a> {
             }
             true
         });
+        if old == tier && !self.board().is_route_pillaged(plot) {
+            return;
+        }
+        self.state.board.route[plot.index()] = tier;
+        self.state.board.route_pillaged.remove(plot.index());
         if rail != (tier == RouteTier::Railroad) {
             self.state.refresh_crossings(plot);
         }
@@ -1005,7 +1033,8 @@ impl<'a> WorldMut<'a> {
     pub fn set_continent(&mut self, plot: PlotId, continent: u8) {
         self.state.board.continent[plot.index()] = continent;
         self.state.refresh_nearby_yields(plot);
-        self.land_use_changed(plot, true);
+        self.state.update_map_tile(plot);
+        self.invalidate_waypoints();
     }
 
     pub fn recompute_fresh_water(&mut self) {
