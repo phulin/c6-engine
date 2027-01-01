@@ -21,6 +21,7 @@ pub const CITY_WORK_RADIUS: u32 = 3;
 pub(crate) struct TileDerived {
     pub(crate) adjacent_terrain: u8,
     pub(crate) tourism_site: bool,
+    pub(crate) renewable: bool,
     pub(crate) appeal: i32,
     pub(super) adjacency: Yields,
     jobs: super::citizens::Jobs,
@@ -67,6 +68,7 @@ impl TileDerived {
             });
         Self {
             adjacent_terrain: s.tile(p).adjacent_terrain,
+            renewable: improvement.is_some_and(|d| d.renewable_power > 0),
             tourism_site: improvement.is_some_and(|d| {
                 d.appeal_tourism
                     || d.unconditional_culture_tourism

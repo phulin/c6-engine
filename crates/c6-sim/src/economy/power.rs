@@ -107,11 +107,11 @@ pub fn free_power(state: &crate::state::GameState, c: &crate::state::City) -> i3
         return 0;
     };
     let bonus = renewable_bonus(player, city);
-    let renewable = c
-        .territory
+    // Power reaches improvements outside the working rings. Pillage,
+    // annexation and pending governor grants still affect their output.
+    let renewable = state.derived().renewable_sites[city.index()]
         .iter()
         .copied()
-        .filter(|&p| state.board().city_owner(p) == Some(city))
         .map(|p| renewable_at(state, c, p, bonus))
         .sum::<i32>();
     let local = renewable

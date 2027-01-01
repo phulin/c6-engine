@@ -104,6 +104,7 @@ pub(crate) struct Derived {
     pub(crate) frontiers: Vec<Vec<economy::borders::Candidate>>,
     city_plots: Vec<Arc<[PlotId]>>,
     tourism_sites: Vec<BitMask64>,
+    pub(crate) renewable_sites: Vec<Vec<PlotId>>,
     war_targets: Vec<WarTarget>,
     pub(crate) neighbors: Vec<Vec<(CityId, u32)>>,
     pub(crate) supply: Vec<Arc<supply::Inventory>>,
@@ -394,6 +395,11 @@ impl GameState {
             && let Some(id) = self.board.city_owner(p)
         {
             self.job_changed(id, p);
+        }
+        if self.tile(p).renewable != tile.renewable
+            && let Some(city) = self.board.city_owner(p)
+        {
+            self.renewable_site(city, p, tile.renewable);
         }
         if self.tile(p).tourism_site != tile.tourism_site
             && let Some(city) = self.board.city_owner(p)
@@ -701,6 +707,7 @@ impl GameState {
         d.floods.remove_origin(id);
         d.city_plots[id.index()] = Arc::default();
         d.tourism_sites[id.index()] = BitMask64::EMPTY;
+        d.renewable_sites[id.index()].clear();
         d.frontiers[id.index()].clear();
         d.parts[id.index()] = None;
         d.assignments[id.index()] = None;
@@ -727,6 +734,15 @@ impl GameState {
         d.tourism_sites[id.index()]
             .iter_ones()
             .map(move |i| d.city_plots[id.index()][i])
+    }
+
+    fn renewable_site(&mut self, id: CityId, p: PlotId, add: bool) {
+        let plots = &mut self.derived_mut().renewable_sites[id.index()];
+        if add {
+            plots.push(p);
+        } else {
+            plots.retain(|&q| q != p);
+        }
     }
 
     fn tourism_site(&mut self, id: CityId, p: PlotId, add: bool) {
@@ -771,6 +787,7 @@ impl GameState {
         d.advance();
         d.city_tick.resize(count, 0);
         d.tourism_sites.resize(count, BitMask64::EMPTY);
+        d.renewable_sites.resize_with(count, Vec::new);
         d.parts.resize(count, None);
         d.assignments.resize(count, None);
         d.war_targets.resize_with(count, WarTarget::default);
@@ -811,6 +828,14 @@ impl GameState {
     pub(super) fn border_changed(&mut self, plot: PlotId, former: Option<CityId>) {
         self.border_plot(plot);
         let owner = self.board.city_owner(plot);
+        if owner != former && self.tile(plot).renewable {
+            if let Some(old) = former {
+                self.renewable_site(old, plot, false);
+            }
+            if let Some(new) = owner {
+                self.renewable_site(new, plot, true);
+            }
+        }
         if owner != former && self.tile(plot).tourism_site {
             if let Some(old) = former {
                 self.tourism_site(old, plot, false);
@@ -1771,6 +1796,7 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
             (
                 s.derived().parts[city.index()].as_ref().unwrap().amenities,
                 economy::opening_yields(s, city),
+                economy::power::free_power(s, c),
                 *economy::luxuries::inventory(s, actor, false),
                 economy::district_sites(s, c, player).collect::<Vec<_>>(),
                 economy::wonder_sites(s, c, player).collect::<Vec<_>>(),
@@ -1846,6 +1872,30 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
     w.remove_improvement(plot);
     assert!(!w.state().tourism_sites(city).any(|p| p == plot));
     w.set_terrain(plot, terrain, hills);
+    check(w.state());
+    // The outer rings supply renewable power even without worker slots.
+    let outer = w
+        .board()
+        .geometry()
+        .neighborhood(center, 5)
+        .find(|&p| {
+            w.board().geometry().distance(center, p) > 3
+                && w.board().owner(p).is_none()
+                && w.board().is_passable_land(p)
+        })
+        .unwrap();
+    w.set_improvement(outer, ImprovementKind::SolarFarm);
+    w.claim_plot_for_city(city, outer);
+    let power = |s: &GameState| economy::power::free_power(s, s.cities().get(city).unwrap());
+    assert!(power(w.state()) > 0);
+    check(w.state());
+    w.damage_improvement(outer);
+    assert_eq!(power(w.state()), 0);
+    w.reattach_improvement_power(outer);
+    assert!(power(w.state()) > 0);
+    check(w.state());
+    w.remove_improvement(outer);
+    assert_eq!(power(w.state()), 0);
     check(w.state());
     w.set_resource(plot, ResourceKind::Diamonds);
     w.build_improvement(plot, ImprovementKind::Mine, Some(actor));
