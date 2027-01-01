@@ -143,10 +143,16 @@ impl<'a> WorldMut<'a> {
         }
         visibility::refresh_memory(self, viewers, &[plot]);
     }
-    fn plot_sight(&mut self, plot: PlotId, before: [PlayerId; 2], after: [PlayerId; 2]) {
+    fn plot_ownership_changed(
+        &mut self,
+        plot: PlotId,
+        before: [PlayerId; 2],
+        after: [PlayerId; 2],
+    ) {
         if !self.runtime.is_live() {
             return;
         }
+        self.preserve_emergency_sites(plot, before[0], after[0]);
         for (old, new, added) in [(before, after, false), (after, before, true)] {
             for (owner, replacement) in old.into_iter().zip(new) {
                 if owner.is_some() && owner != replacement {
@@ -353,7 +359,7 @@ impl<'a> WorldMut<'a> {
             self.preserve_religious_site(p);
             let before = self.state.board.sight_owners(p);
             self.state.board.annex(p, owner);
-            self.plot_sight(p, before, self.state.board.sight_owners(p));
+            self.plot_ownership_changed(p, before, self.state.board.sight_owners(p));
             self.state.board.city_owner[p.index()] = id;
             self.extraction_changed(p);
             self.map_changed(p, true);
@@ -453,7 +459,7 @@ impl<'a> WorldMut<'a> {
         }
         self.state.refresh_city_trade(city_id);
         self.state.regional_power(city_id);
-        self.plot_sight(plot, before, self.state.board.sight_owners(plot));
+        self.plot_ownership_changed(plot, before, self.state.board.sight_owners(plot));
         self.extraction_changed(plot);
         self.map_changed(plot, true);
     }
@@ -657,7 +663,7 @@ impl<'a> WorldMut<'a> {
             } else {
                 b.sight_owners(p)
             };
-            self.plot_sight(p, before, after);
+            self.plot_ownership_changed(p, before, after);
             self.extraction_changed(p);
             self.map_changed(p, true);
         }
@@ -705,7 +711,11 @@ impl<'a> WorldMut<'a> {
         self.state.parks.retain(|p| p.city != city_id);
         for &p in &city.territory {
             if self.state.board.city_owner[p.index()] == city_id {
-                self.plot_sight(p, self.state.board.sight_owners(p), [PlayerId::NONE; 2]);
+                self.plot_ownership_changed(
+                    p,
+                    self.state.board.sight_owners(p),
+                    [PlayerId::NONE; 2],
+                );
                 self.state.board.owner[p.index()] = PlayerId::NONE;
                 self.state.board.clear_improvement(p);
                 self.state.board.villages.remove(p.index());

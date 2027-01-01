@@ -885,7 +885,9 @@ impl Allowance {
             site as usize,
             embarked,
             start,
-            state.congress().emergency_movement(u.owner, territory)
+            state
+                .congress()
+                .unit_emergency_movement(u.id, u.owner, territory)
                 + i32::from(commander)
                 + i32::from(comandante)
                 + i32::from(super::search::supplied(state, u, aura_origin, view)),

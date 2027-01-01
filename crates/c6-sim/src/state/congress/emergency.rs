@@ -21,6 +21,9 @@ impl EmergencyKind {
     pub fn armed(self) -> bool {
         !self.aid() && self != Self::Religious
     }
+    pub(crate) fn grants_movement(self) -> bool {
+        matches!(self, Self::Nuclear | Self::Military | Self::Betrayal)
+    }
     pub fn duration(self) -> u32 {
         if matches!(self, Self::Nuclear | Self::Betrayal) {
             60
@@ -123,13 +126,26 @@ impl Congress {
             .count() as i32)
     }
     pub fn emergency_movement(&self, id: PlayerId, territory: Option<PlayerId>) -> i32 {
+        self.unit_emergency_movement(c6_core::UnitId::NONE, id, territory)
+    }
+
+    pub(crate) fn unit_emergency_movement(
+        &self,
+        unit: c6_core::UnitId,
+        id: PlayerId,
+        territory: Option<PlayerId>,
+    ) -> i32 {
         self.active()
             .filter(|e| {
-                matches!(
-                    e.key.kind,
-                    EmergencyKind::Nuclear | EmergencyKind::Military | EmergencyKind::Betrayal
-                ) && Some(e.key.target) == territory
+                e.key.kind.grants_movement()
                     && e.score(id).is_some()
+                    && self
+                        .movement_sites
+                        .iter()
+                        .find(|&&(u, k, _)| u == unit && k == e.key)
+                        .map_or(Some(e.key.target) == territory, |&(_, _, on_target)| {
+                            on_target
+                        })
             })
             .count() as i32
     }

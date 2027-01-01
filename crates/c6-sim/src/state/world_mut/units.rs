@@ -114,6 +114,10 @@ impl WorldMut<'_> {
                     true
                 });
             }
+            self.state
+                .congress
+                .movement_sites
+                .retain(|&(u, _, _)| u != id);
             self.state.placements.arrive(id);
             // Resolve the scout role while its tribe still owns this unit.
             let scout = tribe
@@ -154,7 +158,14 @@ impl WorldMut<'_> {
             self.discard_teleports(id);
             self.detach_levy(id);
             self.forget_capture(id);
-            self.state.placements.religious_sites.retain(|&(u, _)| u != id);
+            self.state
+                .placements
+                .religious_sites
+                .retain(|&(u, _)| u != id);
+            self.state
+                .congress
+                .movement_sites
+                .retain(|&(u, _, _)| u != id);
             self.religious_shores(&prior, false);
             self.clear_unit_grants(id, old_owner);
             let returning = self
@@ -235,7 +246,14 @@ impl WorldMut<'_> {
         self.state.active_commanders().remove(unit.owner, id);
         self.release_archaeologist(id);
         self.forget_capture(id);
-        self.state.placements.religious_sites.retain(|&(u, _)| u != id);
+        self.state
+            .placements
+            .religious_sites
+            .retain(|&(u, _)| u != id);
+        self.state
+            .congress
+            .movement_sites
+            .retain(|&(u, _, _)| u != id);
         self.state
             .placements
             .captured_from

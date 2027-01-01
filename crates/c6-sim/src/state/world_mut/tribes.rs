@@ -125,7 +125,7 @@ impl WorldMut<'_> {
                 let before = b.sight_owners(plot);
                 b.assign_improvement(plot, owner);
                 let after = b.sight_owners(plot);
-                self.plot_sight(plot, before, after);
+                self.plot_ownership_changed(plot, before, after);
             }
             self.state.board.camps.insert(plot.index());
 
@@ -164,7 +164,7 @@ impl WorldMut<'_> {
         let before = b.sight_owners(plot);
         b.clear_improvement(plot);
         let after = b.sight_owners(plot);
-        self.plot_sight(plot, before, after);
+        self.plot_ownership_changed(plot, before, after);
     }
 
     pub fn take_goody(&mut self, plot: PlotId) -> bool {

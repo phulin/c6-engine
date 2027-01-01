@@ -126,7 +126,37 @@ impl WorldMut<'_> {
             .progress = progress;
     }
 
+    pub(super) fn preserve_emergency_sites(&mut self, plot: PlotId, old: PlayerId, new: PlayerId) {
+        if old == new
+            || self.state.congress.emergencies.is_empty()
+            || !self.state.has_any_unit(plot)
+        {
+            return;
+        }
+        let units: Vec<_> = self.state.units_at(plot).collect();
+        let c = &mut self.state.congress;
+        for e in &c.emergencies {
+            if e.stage != Stage::Active
+                || !e.key.kind.grants_movement()
+                || (e.key.target != old && e.key.target != new)
+            {
+                continue;
+            }
+            for &id in &units {
+                if e.score(self.state.units.get(id).unwrap().owner).is_some()
+                    && !c
+                        .movement_sites
+                        .iter()
+                        .any(|&(u, k, _)| u == id && k == e.key)
+                {
+                    c.movement_sites.push((id, e.key, e.key.target == old));
+                }
+            }
+        }
+    }
+
     pub fn set_emergencies(&mut self, values: Vec<Emergency>) {
+        self.state.congress.movement_sites.clear();
         let old = std::mem::replace(&mut self.state.congress.emergencies, values);
         for e in old
             .iter()
@@ -481,6 +511,10 @@ impl WorldMut<'_> {
 
     pub fn remove_emergency(&mut self, index: usize) -> Emergency {
         let removed = self.state.congress.emergencies.remove(index);
+        self.state
+            .congress
+            .movement_sites
+            .retain(|&(_, k, _)| k != removed.key);
         for competition in &mut self.state.congress.competitions {
             if competition.preceding_emergencies > index {
                 competition.preceding_emergencies -= 1;
@@ -510,6 +544,10 @@ impl WorldMut<'_> {
     pub fn complete_emergency(&mut self, index: usize, turn: u32, success: bool) {
         let e = &mut self.state.congress.emergencies[index];
         let members = trade_members(e);
+        self.state
+            .congress
+            .movement_sites
+            .retain(|&(_, k, _)| k != e.key);
         e.stage = Stage::Completed;
         e.end = turn.saturating_sub(1);
         e.success = success;

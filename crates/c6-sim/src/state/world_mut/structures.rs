@@ -377,7 +377,7 @@ impl WorldMut<'_> {
             }
         }
         let after = b.sight_owners(plot);
-        self.plot_sight(plot, before, after);
+        self.plot_ownership_changed(plot, before, after);
         // SetImprovementType releases the old owner's sight before destruction.
         self.improvement_changed(plot, site.kind);
     }
@@ -818,7 +818,7 @@ impl WorldMut<'_> {
             }
 
             let after = b.sight_owners(p);
-            self.plot_sight(p, before, after);
+            self.plot_ownership_changed(p, before, after);
             self.extraction_changed(p);
             self.state.refresh_crossings(p);
             self.map_changed(p, true);

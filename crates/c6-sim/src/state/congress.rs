@@ -170,6 +170,9 @@ pub struct Congress {
     pub competitions: Vec<Competition>,
     pub last_holy_majorities: Vec<(c6_core::PlotId, c6_core::ReligionId)>,
     pub emergencies: Vec<Emergency>,
+    // UnitInEmergencyTargetTerritory only listens for movement. A border
+    // change can leave a stationary unit on the old side of the requirement.
+    pub(in crate::state) movement_sites: Vec<(c6_core::UnitId, EmergencyKey, bool)>,
     pub emergency_rewards: Vec<EmergencyReward>,
     /// Submitted discussions still awaiting a vote.
     pub proposals: Vec<(PlayerId, EmergencyKey)>,
