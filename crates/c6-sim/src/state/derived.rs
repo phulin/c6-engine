@@ -542,6 +542,16 @@ impl GameState {
         }
     }
 
+    pub(super) fn governance_tables(
+        &mut self,
+        id: PlayerId,
+        changes: &[(&'static c6_rules::CompiledModifier, bool)],
+    ) {
+        let mut effects = std::mem::take(&mut self.derived_mut().effects);
+        effects.change_governance(self, id, changes);
+        self.derived_mut().effects = effects;
+    }
+
     pub(super) fn player_tables(&mut self, id: PlayerId) {
         if id.is_none() {
             return;

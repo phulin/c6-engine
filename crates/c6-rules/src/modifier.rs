@@ -562,7 +562,6 @@ impl ModifierDef {
         })
     }
 
-
     pub fn new(target: TargetKind, channel: Channel, predicate: Predicate, op: ModifierOp) -> Self {
         Self {
             target,
@@ -611,6 +610,8 @@ pub struct CompiledModifiers {
     // leader ID. Empty buckets occupy one offset, with no per-bucket capacity.
     entries: Vec<CompiledModifier>,
     offsets: Vec<u32>,
+    policies: Vec<Vec<usize>>,
+    governments: Vec<Vec<usize>>,
 }
 
 impl CompiledModifiers {
@@ -718,15 +719,39 @@ impl CompiledModifiers {
         {
             return Err((m.source, m.def.channel, m.def.op));
         }
+        let mut policies = vec![Vec::new(); rules.policies.len()];
+        let mut governments = vec![Vec::new(); rules.governments.len()];
+        for (i, m) in entries.iter().enumerate() {
+            // One-shot grants are looked up by trigger, never installed in a table.
+            if matches!(m.def.op, ModifierOp::Grant(_)) {
+                continue;
+            }
+            match m.source {
+                ModifierSource::Policy(k) => policies[k.index()].push(i),
+                ModifierSource::Government(k) => governments[k.index()].push(i),
+                _ => {}
+            }
+        }
         Ok(Self {
             entries,
             offsets,
+            policies,
+            governments,
         })
     }
 
     #[inline]
     fn bucket(&self, index: usize) -> &[CompiledModifier] {
         &self.entries[self.offsets[index] as usize..self.offsets[index + 1] as usize]
+    }
+
+    pub fn governance(&self, source: ModifierSource) -> impl Iterator<Item = &CompiledModifier> {
+        let rows = match source {
+            ModifierSource::Policy(k) => &self.policies[k.index()],
+            ModifierSource::Government(k) => &self.governments[k.index()],
+            _ => unreachable!("expected a policy or government"),
+        };
+        rows.iter().map(|&i| &self.entries[i])
     }
 
     pub fn promotion(&self, kind: PromotionKind) -> &[CompiledModifier] {

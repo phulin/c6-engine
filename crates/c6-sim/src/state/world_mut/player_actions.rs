@@ -4,7 +4,29 @@ use c6_core::{CityId, CivicKind, GovernmentKind, PlayerId, PolicyKind, ResourceK
 use c6_core::{EntityId, UnitId};
 use c6_rules::{Difficulty, PolicySlotKind};
 
-use c6_rules::CityState;
+use c6_rules::{CityState, ModifierSource};
+
+impl Player {
+    fn loadout(&self) -> (Vec<ModifierSource>, usize) {
+        let mut sources = Vec::with_capacity(self.active_policies.len() + 1);
+        if self.government.is_some() {
+            sources.push(ModifierSource::Government(self.government));
+        }
+        for &card in &self.active_policies {
+            let source = ModifierSource::Policy(card);
+            if self.has_policy_effects(card) && !sources.contains(&source) {
+                sources.push(source);
+            }
+        }
+        (
+            sources,
+            self.retained_garrisons.len()
+                + self.policy_adjacencies.len()
+                + self.transferred_specialties.len(),
+        )
+    }
+}
+
 impl WorldMut<'_> {
     // Only for changes that need a player revision and no other invalidation.
     fn update_player<R>(&mut self, id: PlayerId, update: impl FnOnce(&mut Player) -> R) -> R {
@@ -81,7 +103,7 @@ impl WorldMut<'_> {
         rejected: c6_core::BitMask192,
     ) {
         if let Some(p) = self.state.players.get_mut(id) {
-            let previous = p.active_policies.clone();
+            let previous = p.loadout();
             p.set_additional_policy_slots(grants);
             p.facts.rejected_policies = rejected;
             p.restore_policy_slots(cards);
@@ -89,62 +111,33 @@ impl WorldMut<'_> {
             if !lost_slot {
                 p.policy_unlocked_this_turn = true;
             }
-            self.loadout_changed(id, previous, None);
+            self.loadout_changed(id, previous);
         }
     }
 
-    fn policy_changed(&mut self, id: PlayerId, card: PolicyKind) {
-        self.governance_modifiers(id, self.state.rules().policy(card).modifiers.iter());
-    }
-
-    // Moving a card between slots also clears its retained district counts.
-    fn loadout_changed(
-        &mut self,
-        id: PlayerId,
-        previous: Vec<PolicyKind>,
-        government: Option<GovernmentKind>,
-    ) {
-        let p = self.state.players.get(id).unwrap();
-        let mut cards = previous;
-        for &k in &p.active_policies {
-            if !cards.contains(&k) {
-                cards.push(k);
-            }
-        }
-        let rules = self.state.rules();
-        let governments = [government, government.map(|_| p.government)];
-        self.governance_modifiers(
-            id,
-            cards
-                .into_iter()
-                .flat_map(|k| &rules.policy(k).modifiers)
-                .chain(
-                    governments
-                        .into_iter()
-                        .flatten()
-                        .filter(|k| k.is_some())
-                        .flat_map(|k| &rules.government(k).modifiers),
-                ),
-        );
-    }
-
-    fn governance_modifiers<'m>(
-        &mut self,
-        id: PlayerId,
-        effects: impl Iterator<Item = &'m c6_rules::ModifierDef>,
-    ) {
+    fn loadout_changed(&mut self, id: PlayerId, (old, retained): (Vec<ModifierSource>, usize)) {
         use c6_rules::{Channel::*, ModifierOp, TargetKind::*};
-        let (mut player, mut cities, mut plots, mut units, mut trade) =
-            (false, false, false, false, false);
-        for m in effects {
+        let (new, remaining) = self.state.players.get(id).unwrap().loadout();
+        // Moving a card can clear retained bonuses without changing the active sources.
+        let mut cities = retained != remaining;
+        let (mut plots, mut units, mut trade) = (false, false, false);
+        let rules = self.state.rules();
+        let changes: Vec<_> = old
+            .iter()
+            .filter(|s| !new.contains(s))
+            .map(|s| (*s, false))
+            .chain(new.iter().filter(|s| !old.contains(s)).map(|s| (*s, true)))
+            .flat_map(|(source, add)| rules.modifiers.governance(source).map(move |m| (m, add)))
+            .collect();
+        for &(row, _) in &changes {
+            let m = &row.def;
             match m.target {
-                Player => player = true,
+                Player => {}
                 City => cities = true,
                 Plot => plots = true,
                 Unit | Combat => units = true,
             }
             if matches!(m.op, ModifierOp::SetFlag(_)) {
-                player = true;
                 cities = true;
                 units = true;
             }
@@ -161,24 +154,20 @@ impl WorldMut<'_> {
                     | InternationalTradeYieldPercent
             );
         }
-        if player || plots {
-            self.state.player_tables(id);
-        } else {
-            self.state.touch_player(id);
+        self.state.touch_player(id);
+        if !changes.is_empty() {
+            self.state.governance_tables(id, &changes);
         }
         if units {
-            self.refresh_unit_effects(id);
-        }
-        if cities || plots {
-            let ids = self.state.players.get(id).unwrap().cities.clone();
-            self.state.refresh_city_effects(&ids, plots);
-            if plots {
-                self.state.owned_yields(&ids);
-            } else {
-                for city in ids {
-                    self.state.local_income(city);
-                }
+            for uid in self.state.players.get(id).unwrap().units.clone() {
+                self.state.include_movement_class(uid);
             }
+        }
+        if plots {
+            self.state
+                .owned_yields(&self.state.players.get(id).unwrap().cities.clone());
+        } else if cities {
+            self.empire_income(id);
         }
         if trade {
             self.state.player_trade(id);
@@ -189,8 +178,9 @@ impl WorldMut<'_> {
         if let Some(p) = self.state.players.get_mut(id)
             && let Some(i) = p.active_policies.iter().position(|&kind| kind == card)
         {
+            let previous = p.loadout();
             p.remove_policy(i);
-            self.policy_changed(id, card);
+            self.loadout_changed(id, previous);
         }
     }
 
@@ -199,7 +189,7 @@ impl WorldMut<'_> {
         let Some(p) = self.state.players.get_mut(id) else {
             return false;
         };
-        let previous = p.active_policies.clone();
+        let previous = p.loadout();
         let mut changed = false;
         for gov in rules.governments.iter().filter(|g| g.tier == tier) {
             if !p.government_legacies.remove(gov.kind.index()) {
@@ -214,7 +204,7 @@ impl WorldMut<'_> {
             }
         }
         if changed {
-            self.loadout_changed(id, previous, None);
+            self.loadout_changed(id, previous);
         }
         changed
     }
@@ -768,17 +758,16 @@ impl WorldMut<'_> {
 
     pub fn set_government(&mut self, id: PlayerId, value: GovernmentKind) {
         if let Some(p) = self.state.players.get_mut(id) {
-            let previous = p.active_policies.clone();
-            let old = Some(p.government);
+            let previous = p.loadout();
             p.set_government(value);
-            self.loadout_changed(id, previous, old);
+            self.loadout_changed(id, previous);
         }
     }
     pub fn set_policy_slots(&mut self, id: PlayerId, value: &[crate::state::PolicyPlacement]) {
         if let Some(p) = self.state.players.get_mut(id) {
-            let previous = p.active_policies.clone();
+            let previous = p.loadout();
             p.set_policy_slots(value);
-            self.loadout_changed(id, previous, None);
+            self.loadout_changed(id, previous);
         }
     }
     pub fn set_additional_policy_slots(&mut self, id: PlayerId, value: Vec<PolicySlotKind>) {
@@ -786,9 +775,9 @@ impl WorldMut<'_> {
     }
     pub fn remove_policy(&mut self, id: PlayerId, position: usize) {
         if let Some(p) = self.state.players.get_mut(id) {
-            let card = p.active_policies[position];
+            let previous = p.loadout();
             p.remove_policy(position);
-            self.policy_changed(id, card);
+            self.loadout_changed(id, previous);
         }
     }
     pub fn enact_policy(&mut self, id: PlayerId, policy: PolicyKind) {
@@ -858,10 +847,9 @@ impl WorldMut<'_> {
         pending: Option<crate::state::Anarchy>,
     ) {
         if let Some(p) = self.state.players.get_mut(id) {
-            let previous = p.active_policies.clone();
-            let old = Some(p.government);
+            let previous = p.loadout();
             p.change_government(government, turn, pending);
-            self.loadout_changed(id, previous, old);
+            self.loadout_changed(id, previous);
         }
     }
     pub fn set_tech_progress_precise(&mut self, id: PlayerId, index: usize, value: i64) {
@@ -885,22 +873,23 @@ impl WorldMut<'_> {
 
     pub fn set_active_policies(&mut self, id: PlayerId, policies: Vec<PolicyKind>) {
         if let Some(p) = self.state.players.get_mut(id) {
-            let previous = p.active_policies.clone();
+            let previous = p.loadout();
             *p.active_policies_mut() = policies;
-            self.loadout_changed(id, previous, None);
+            self.loadout_changed(id, previous);
         }
     }
     pub fn add_active_policy(&mut self, id: PlayerId, policy: PolicyKind) {
         if let Some(p) = self.state.players.get_mut(id) {
+            let previous = p.loadout();
             p.active_policies_mut().push(policy);
-            self.policy_changed(id, policy);
+            self.loadout_changed(id, previous);
         }
     }
     pub fn clear_active_policies(&mut self, id: PlayerId) {
         if let Some(p) = self.state.players.get_mut(id) {
-            let previous = p.active_policies.clone();
+            let previous = p.loadout();
             p.active_policies_mut().clear();
-            self.loadout_changed(id, previous, None);
+            self.loadout_changed(id, previous);
         }
     }
 
@@ -1276,9 +1265,9 @@ impl WorldMut<'_> {
         value: impl IntoIterator<Item = PolicyKind>,
     ) {
         let p = self.state.players.get_mut(id).expect("live player");
-        let previous = p.active_policies.clone();
+        let previous = p.loadout();
         p.active_policies_mut().extend(value);
-        self.loadout_changed(id, previous, None);
+        self.loadout_changed(id, previous);
     }
 
     pub fn set_city_state_identity(&mut self, id: PlayerId, value: Option<CityState>) {

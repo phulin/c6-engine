@@ -84,6 +84,51 @@ impl Effects {
         });
     }
 
+    pub(crate) fn change_governance(
+        &mut self,
+        state: &GameState,
+        id: PlayerId,
+        changes: &[(&'static CompiledModifier, bool)],
+    ) {
+        let player = state.players().get(id).unwrap();
+        for &(m, add) in changes {
+            use TargetKind::*;
+            let flags = matches!(m.def.op, ModifierOp::SetFlag(_));
+            let target = m.def.target;
+            if flags || matches!(target, Player | Plot) {
+                let tables = Arc::make_mut(self.players[id.index()].as_mut().unwrap());
+                tables[usize::from(target == Plot && !flags)].change(
+                    &Evaluation::for_player(state, id),
+                    m,
+                    add,
+                );
+            }
+            if flags || matches!(target, City | Plot) {
+                for &city in &player.cities {
+                    let tables = Arc::make_mut(self.cities[city.index()].as_mut().unwrap());
+                    if target == Plot && !flags {
+                        let mut ctx = Evaluation::for_player(state, id);
+                        ctx.plot = Some(state.cities().get(city).unwrap().plot);
+                        tables[1].change(&ctx, m, add);
+                    } else {
+                        tables[0].change(&Evaluation::for_city(state, city), m, add);
+                    }
+                }
+            }
+            if flags || matches!(target, Unit | Combat) {
+                for &uid in &player.units {
+                    let u = self.unit_mut(uid);
+                    let table = if target == Combat && !flags {
+                        &mut u.combat
+                    } else {
+                        &mut u.unit
+                    };
+                    table.change(&Evaluation::for_unit(state, uid), m, add);
+                }
+            }
+        }
+    }
+
     pub(crate) fn set_formation(&mut self, id: UnitId, strengths: [(Channel, i32); 3]) {
         let effects = self.unit_mut(id);
         for (channel, strength) in strengths {
@@ -146,7 +191,7 @@ impl UnitEffects {
             } else {
                 &mut self.unit
             };
-            table.add(ctx, m);
+            table.change(ctx, m, true);
         }
     }
 }
@@ -239,7 +284,7 @@ impl Table {
         let leader = ctx.player.and_then(|p| p.leader);
         for m in rules.modifiers.effects(leader, target) {
             if ctx.attached(m) {
-                t.add(&ctx, m);
+                t.change(&ctx, m, true);
             }
         }
         // Evaluation::abilities always uses the player, city or unit table.
@@ -249,7 +294,7 @@ impl Table {
         ) {
             for m in rules.modifiers.abilities(leader) {
                 if ctx.attached(m) {
-                    t.add(&ctx, m);
+                    t.change(&ctx, m, true);
                 }
             }
         }
@@ -263,33 +308,52 @@ impl Table {
         self.experience_q8 += q8(new) - q8(old);
     }
 
-    fn add(&mut self, ctx: &Evaluation, m: &'static CompiledModifier) {
+    fn change(&mut self, ctx: &Evaluation, m: &'static CompiledModifier, add: bool) {
         let channel = m.def.channel;
-        // Production orders change, but a major can never qualify for the
-        // minor-only production rules, whatever it queues.
+        // Check city-wide prerequisites once, before retaining any
+        // per-district, per-work or per-order conditions. A retained
+        // district bonus can override HasDistrict after a transfer.
         if m.def.target == TargetKind::City
-            && let Some(player) = ctx.player
+            && let Some(city) = ctx.city
         {
+            let major = ctx.player.unwrap().kind == PlayerKind::Major;
             match &m.def.predicate {
                 Predicate::All(parts)
-                    if player.kind != PlayerKind::CityState
-                        && parts.iter().any(|p| {
-                            matches!(
-                                p,
-                                Predicate::CityStatePlayer | Predicate::CityStateOfCategory(_)
-                            )
-                        }) =>
+                    if parts.iter().any(|p| match p {
+                        Predicate::CityStatePlayer | Predicate::CityStateOfCategory(_) => {
+                            ctx.player.unwrap().kind != PlayerKind::CityState
+                        }
+                        Predicate::HasBuilding(_)
+                        | Predicate::HasTech(_)
+                        | Predicate::Retired(_)
+                        | Predicate::EstablishedPromotion(_)
+                            if settled(p) =>
+                        {
+                            !ctx.matches(p)
+                        }
+                        // The two inland exceptions depend on the specific plot,
+                        // so test only the empire grant here.
+                        Predicate::ReceivesCityStateBonus(
+                            k @ (c6_rules::CityState::NanMadol | c6_rules::CityState::Auckland),
+                        ) => !ctx.state.has_city_state_bonus(city.owner, *k),
+                        Predicate::ReceivesCityStateBonus(_) => !ctx.matches(p),
+                        _ => false,
+                    }) =>
                 {
                     return;
                 }
-                Predicate::MajorHandicap { .. } if player.kind != PlayerKind::Major => return,
+                Predicate::MajorHandicap { .. } if !major => return,
                 _ => {}
             }
         }
         if channel == Channel::ExperiencePercent {
             if ctx.requirements(m) {
                 let amount = ctx.scalar_rows(channel, 0, std::iter::once(m), |_, _| {});
-                self.change_experience(0, amount);
+                if add {
+                    self.change_experience(0, amount);
+                } else {
+                    self.change_experience(amount, 0);
+                }
             }
             return;
         }
@@ -302,29 +366,47 @@ impl Table {
             || district_bonus(m).is_some();
         if let ModifierOp::SetFlag(f) = m.def.op {
             if live {
-                self.flag_checks.push((f, m));
+                if add {
+                    self.flag_checks.push((f, m));
+                } else {
+                    self.flag_checks.retain(|&(_, row)| !std::ptr::eq(m, row));
+                }
             } else if ctx.requirements(m) {
-                self.flags[f as usize] += 1;
+                let count = &mut self.flags[f as usize];
+                if add {
+                    *count += 1;
+                } else {
+                    *count -= 1;
+                }
             }
         } else if live {
-            self.insert_row(m);
+            self.change_row(m, add);
         } else if ctx.requirements(m) {
             let scalar = &mut self.scalars[channel as usize];
+            let adjust = |n| {
+                if add {
+                    scalar.saturating_add(n)
+                } else {
+                    scalar.saturating_sub(n)
+                }
+            };
             match m.def.op {
                 ModifierOp::Add(n) if channel == Channel::StockpileCapacity => {
-                    *scalar = scalar.saturating_add(ctx.state.game_speed().adjust(n))
+                    *scalar = adjust(ctx.state.game_speed().adjust(n))
                 }
-                ModifierOp::Add(n) | ModifierOp::AddPercent(n) => {
-                    *scalar = scalar.saturating_add(n)
-                }
+                ModifierOp::Add(n) | ModifierOp::AddPercent(n) => *scalar = adjust(n),
                 ModifierOp::AddYields(y) => {
                     if let Some(row) = self.yields.iter_mut().find(|row| row.0 == channel) {
-                        row.1 += y;
+                        if add {
+                            row.1 += y;
+                        } else {
+                            row.1 -= y;
+                        }
                     } else {
                         self.yields.push((channel, y));
                     }
                 }
-                _ => self.insert_row(m),
+                _ => self.change_row(m, add),
             }
         }
     }
@@ -334,13 +416,27 @@ impl Table {
         self.live_channels[i / 64] & (1 << (i % 64)) != 0
     }
 
-    fn insert_row(&mut self, m: &'static CompiledModifier) {
+    fn change_row(&mut self, m: &'static CompiledModifier, add: bool) {
         let index = m.def.channel as usize;
-        self.live_channels[index / 64] |= 1 << (index % 64);
-        let i = self
-            .conditional
-            .partition_point(|row| row.def.channel as u8 <= m.def.channel as u8);
-        self.conditional.insert(i, m);
+        let bit = 1 << (index % 64);
+        let mask = &mut self.live_channels[index / 64];
+        if add {
+            // All rows refer to the same compiled entries allocation. Preserve
+            // catalog order within each channel even when a card is reinserted.
+            let key = |r: &CompiledModifier| (r.def.channel as u8, std::ptr::from_ref(r));
+            let i = self.conditional.partition_point(|row| key(row) <= key(m));
+            self.conditional.insert(i, m);
+            *mask |= bit;
+        } else {
+            self.conditional.retain(|row| !std::ptr::eq(*row, m));
+            if !self
+                .conditional
+                .iter()
+                .any(|row| row.def.channel == m.def.channel)
+            {
+                *mask &= !bit;
+            }
+        }
     }
 
     pub fn rows(&self, channel: Channel) -> impl Iterator<Item = &'static CompiledModifier> + '_ {
