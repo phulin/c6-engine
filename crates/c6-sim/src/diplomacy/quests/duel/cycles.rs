@@ -251,9 +251,9 @@ fn stonehenge_and_final_prophet_pay_their_own_quests_before_exhaustion() {
         .unwrap()
         .1;
     assert!(!prophet.movement_start.is_zero());
-    // AwardFreePersonByClass uses the default grant, with movement intact.
-    assert_eq!(prophet.movement, prophet.movement_start);
-    assert!(!prophet.has_moved);
+    // The active computer player's controller processes even a free grant.
+    assert!(prophet.movement.is_zero());
+    assert!(prophet.has_moved && prophet.acted_this_turn);
     assert_eq!(w.state().effective_envoys(ROME, BOLOGNA), 1);
     assert_eq!(w.state().quest(CHINA, MOHENJO), Some(recruit));
     assert!(progression::great_people::free_prophet(&mut w, CHINA));
