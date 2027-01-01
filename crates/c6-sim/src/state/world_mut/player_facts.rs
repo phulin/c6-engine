@@ -474,6 +474,16 @@ impl WorldMut<'_> {
         let Some(after) = self.governor_posting(player) else {
             return false;
         };
+        let hosts = [before.ambassador, after.ambassador].map(|posting| {
+            let (city, ..) = posting?;
+            let owner = self.state.cities.get(city)?.owner;
+            (owner != player).then_some(owner)
+        });
+        if before.ambassador != after.ambassador {
+            for host in hosts.into_iter().flatten() {
+                self.state.update_envoy_lead(host);
+            }
+        }
         let ibrahim = GovernorKind::Ibrahim as usize;
         let (site, established, _) = before.posts[ibrahim];
         if established
@@ -605,17 +615,14 @@ impl WorldMut<'_> {
             return false;
         }
         let mut previous = None;
-        for (city, ..) in [before.ambassador, after.ambassador].into_iter().flatten() {
-            if let Some(c) = self.state.cities.get(city)
-                && c.owner != player
-                && previous != Some(c.owner)
-            {
+        for owner in hosts.into_iter().flatten() {
+            if previous != Some(owner) {
                 self.state.waypoints.clear();
                 self.runtime
                     .changes
-                    .diplomacy_changed(&mut self.state.derived, player, c.owner);
-                previous = Some(c.owner);
-                self.influence_changed(player, c.owner);
+                    .diplomacy_changed(&mut self.state.derived, player, owner);
+                previous = Some(owner);
+                self.influence_changed(player, owner);
             }
         }
         true

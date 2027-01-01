@@ -70,8 +70,16 @@ impl Clone for Branch {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct EnvoyLead {
+    pub most: i32,
+    pub patron: Option<PlayerId>,
+}
+
 #[derive(Clone, Default)]
 pub(crate) struct Derived {
+    pub(super) envoy_leads: Vec<EnvoyLead>,
+    pub(super) named_minors: Vec<BitMask64>,
     branch: Branch,
     pub(crate) tick: u64,
     pub(crate) diplomacy: u64,
@@ -143,6 +151,7 @@ impl GameState {
         }
         let mut indexes = Derived {
             branch: Branch::new(),
+            named_minors: vec![BitMask64::EMPTY; c6_rules::CityState::ALL.len()],
             hazards: (0..count)
                 .filter_map(|i| {
                     let p = PlotId::from_index(i);
@@ -186,6 +195,9 @@ impl GameState {
         }
         self.derived.values = Arc::new(indexes);
         self.index_surveys();
+        for i in 0..self.players().slot_count() {
+            self.index_minor(PlayerId::from_index(i), None);
+        }
         if self.players().slot_count() != 0 {
             self.init_cities();
             self.init_supplies();
@@ -1071,6 +1083,54 @@ impl GameState {
             self.refresh_parts(id);
         }
     }
+    // The lead is independent of peace, alliances and Congress. Keep those
+    // checks at the point of use, including while a war or levy is changing.
+    pub(super) fn count_envoys(&self, minor: PlayerId) -> EnvoyLead {
+        let mut lead = EnvoyLead::default();
+        for (id, p) in self.players().iter() {
+            if !p.alive || p.kind != super::PlayerKind::Major {
+                continue;
+            }
+            let n = self.effective_envoys(id, minor);
+            if n > lead.most {
+                lead.most = n;
+                lead.patron = (n >= 3).then_some(id);
+            } else if n == lead.most {
+                lead.patron = None;
+            }
+        }
+        lead
+    }
+
+    pub(super) fn update_envoy_lead(&mut self, id: PlayerId) {
+        if let Some(p) = self.players().get(id)
+            && p.kind == super::PlayerKind::CityState
+        {
+            let mut lead = self.count_envoys(id);
+            if !p.alive {
+                lead.patron = None;
+            }
+            self.derived_mut().envoy_leads[id.index()] = lead;
+        }
+    }
+
+    pub(super) fn index_minor(&mut self, id: PlayerId, previous: Option<c6_rules::CityState>) {
+        let n = self.players().slot_count();
+        let p = self.players().get(id).unwrap();
+        let identity = (p.kind == super::PlayerKind::CityState)
+            .then_some(p.city_state)
+            .flatten();
+        let d = self.derived_mut();
+        d.envoy_leads.resize(n, EnvoyLead::default());
+        if let Some(old) = previous {
+            d.named_minors[old as usize].remove(id.index());
+        }
+        if let Some(kind) = identity {
+            d.named_minors[kind as usize].insert(id.index());
+        }
+        self.update_envoy_lead(id);
+    }
+
     pub(super) fn envoy_thresholds(&mut self, sender: PlayerId) {
         self.touch_player(sender);
         self.refresh_envoys(sender);

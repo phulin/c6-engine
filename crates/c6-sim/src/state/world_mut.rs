@@ -392,6 +392,7 @@ impl<'a> WorldMut<'a> {
         self.state.exploration.push(Default::default());
         debug_assert_eq!(id, inserted);
         self.state.diplomacy.ensure_player(id);
+        self.state.index_minor(id, None);
 
         // Keep tourism vectors sized to player count.
         let n = self.state.players.slot_count();
@@ -668,6 +669,9 @@ impl<'a> WorldMut<'a> {
                     .changes
                     .diplomacy_changed(&mut self.state.derived, id, owner);
             }
+        }
+        if visitors != BitMask64::EMPTY {
+            self.state.update_envoy_lead(owner);
         }
         for i in visitors.iter_ones() {
             self.influence_changed(PlayerId::from_index(i), owner);
@@ -1510,6 +1514,7 @@ impl<'a> WorldMut<'a> {
     /// between the outgoing and incoming sight changes.
     pub fn credit_envoys(&mut self, sender: PlayerId, city_state: PlayerId, delta: u16) {
         self.state.diplomacy.add_envoys(sender, city_state, delta);
+        self.state.update_envoy_lead(city_state);
         self.state.waypoints.clear();
         self.runtime
             .changes
@@ -1524,6 +1529,7 @@ impl<'a> WorldMut<'a> {
     }
     pub fn debit_envoys(&mut self, sender: PlayerId, city_state: PlayerId, n: u16) {
         self.state.diplomacy.remove_envoys(sender, city_state, n);
+        self.state.update_envoy_lead(city_state);
         self.state.waypoints.clear();
         self.runtime
             .changes

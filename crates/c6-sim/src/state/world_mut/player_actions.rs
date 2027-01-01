@@ -1325,11 +1325,9 @@ impl WorldMut<'_> {
     }
 
     pub fn set_city_state_identity(&mut self, id: PlayerId, value: Option<CityState>) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .city_state = value;
+        let p = self.state.players.get_mut(id).expect("live player");
+        let previous = std::mem::replace(&mut p.city_state, value);
+        self.state.index_minor(id, previous);
         self.roster_influence(id);
     }
 

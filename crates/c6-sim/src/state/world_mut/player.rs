@@ -94,6 +94,16 @@ impl WorldMut<'_> {
         let player = self.state.players.get_mut(id).unwrap();
         if player.alive != alive {
             player.alive = alive;
+            if player.kind == crate::state::PlayerKind::Major {
+                for i in 0..self.state.players.slot_count() {
+                    let minor = PlayerId::from_index(i);
+                    if self.state.effective_envoys(id, minor) > 0 {
+                        self.state.update_envoy_lead(minor);
+                    }
+                }
+            } else {
+                self.state.update_envoy_lead(id);
+            }
             for i in 0..self.state.players.slot_count() {
                 crate::visibility::units::update_viewers(self, PlayerId::from_index(i));
             }

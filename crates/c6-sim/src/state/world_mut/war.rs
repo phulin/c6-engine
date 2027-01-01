@@ -453,6 +453,7 @@ impl WorldMut<'_> {
             .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
         {
             self.state.diplomacy.remove_envoys(a, b, u16::MAX);
+            self.state.update_envoy_lead(b);
             self.state.diplomacy.set_influence_blocked(a, b, true);
         }
         self.state

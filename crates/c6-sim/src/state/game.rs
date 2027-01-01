@@ -7,8 +7,8 @@ use crate::state::{
     world_mut::WorldMut,
 };
 use c6_core::{
-    BitMask64, BitSet, CityId, DistrictId, EntityStore, PlayerId, PlotId, ReligionId, RngStreams,
-    TradeRouteId, UnitId, WonderKind,
+    BitMask64, BitSet, CityId, DistrictId, EntityId, EntityStore, PlayerId, PlotId, ReligionId,
+    RngStreams, TradeRouteId, UnitId, WonderKind,
 };
 use c6_rules::{CompiledRules, Content, Era};
 use serde::{Deserialize, Serialize};
@@ -947,52 +947,30 @@ impl GameState {
 
     /// XP2 Influence::GetMostTokensReceived counts virtual tokens even on a tie.
     pub fn most_envoys(&self, minor: PlayerId) -> i32 {
-        self.players
-            .iter()
-            .filter(|(_, p)| p.alive && p.kind == crate::state::PlayerKind::Major)
-            .map(|(id, _)| self.effective_envoys(id, minor))
-            .max()
-            .unwrap_or(0)
+        if self
+            .players
+            .get(minor)
+            .is_some_and(|p| p.kind == super::PlayerKind::CityState)
+        {
+            self.derived().envoy_leads[minor.index()].most
+        } else {
+            self.count_envoys(minor).most
+        }
     }
 
-    /// Suzerain of a City-State (unique major player with >= 3 envoys and strictly most envoys).
+    /// The unique living major with at least three and strictly the most envoys.
+    #[inline]
     pub fn suzerain(&self, city_state: PlayerId) -> Option<PlayerId> {
-        if !self
-            .players
-            .get(city_state)
-            .is_some_and(|p| p.alive && p.kind == crate::state::PlayerKind::CityState)
-        {
-            return None;
-        }
-        let mut best_player = None;
-        let mut best_envoys = 2; // must have >= 3
-        let mut tied = false;
-        for (pid, p) in self.players.iter() {
-            if !p.alive || p.kind != crate::state::entities::PlayerKind::Major {
-                continue;
-            }
-            let envoys = self.effective_envoys(pid, city_state);
-            if envoys > best_envoys {
-                best_envoys = envoys;
-                best_player = Some(pid);
-                tied = false;
-            } else if envoys == best_envoys && best_player.is_some() {
-                tied = true;
-            }
-        }
-        if tied { None } else { best_player }
+        self.derived().envoy_leads.get(city_state.index())?.patron
     }
 
     /// XP2 PlayerIsSuzerain requirement. Economic partners share the city-state
     /// bonus, while levy rights, envoy counts and sight use the actual suzerain.
     pub fn receives_suzerain_bonus(&self, player: PlayerId, city_state: PlayerId) -> bool {
-        if !self.diplomacy().city_state_peace(player, city_state) {
+        let Some(owner) = self.suzerain(city_state) else {
             return false;
-        }
-        // Three envoys are the least that can lead. Finding who does means
-        // comparing every player.
-        let ally = self.ally_at_level(player, c6_rules::Alliance::Economic, 3);
-        if ally.is_none() && self.effective_envoys(player, city_state) < 3 {
+        };
+        if !self.diplomacy().city_state_peace(player, city_state) {
             return false;
         }
         if let Some(kind) = self.players().get(city_state).and_then(|p| p.city_state)
@@ -1003,8 +981,8 @@ impl GameState {
         {
             return false;
         }
-        self.suzerain(city_state)
-            .is_some_and(|owner| owner == player || ally == Some(owner))
+        owner == player
+            || self.ally_at_level(player, c6_rules::Alliance::Economic, 3) == Some(owner)
     }
 
     pub(crate) fn mapped_building(
@@ -1019,12 +997,9 @@ impl GameState {
 
     /// Check the live envoy lead and Economic alliance sharing for a named minor.
     pub fn has_city_state_bonus(&self, player: PlayerId, city: c6_rules::CityState) -> bool {
-        self.players.iter().any(|(id, p)| {
-            p.alive
-                && p.kind == crate::state::entities::PlayerKind::CityState
-                && p.city_state == Some(city)
-                && self.receives_suzerain_bonus(player, id)
-        })
+        self.derived().named_minors[city as usize]
+            .iter_ones()
+            .any(|i| self.receives_suzerain_bonus(player, PlayerId::from_index(i)))
     }
 
     /// Helper: look up the city centered on `plot`, if any.

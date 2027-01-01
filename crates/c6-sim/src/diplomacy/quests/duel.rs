@@ -197,3 +197,22 @@ fn virtual_envoys_defend_and_defeat_removes_current_but_not_historical_influence
 
 mod cycles;
 mod patrons;
+
+#[test]
+fn envoy_lead_tracks_ties_and_roster_changes_without_another_token() {
+    let mut state = duel();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    w.add_envoys(ROME, BOLOGNA, 3);
+    w.add_envoys(CHINA, BOLOGNA, 3);
+    assert_eq!(w.state().most_envoys(BOLOGNA), 3);
+    assert_eq!(w.state().suzerain(BOLOGNA), None);
+    w.set_alive(CHINA, false);
+    assert_eq!(w.state().suzerain(BOLOGNA), Some(ROME));
+    w.set_alive(BOLOGNA, false);
+    assert_eq!(w.state().suzerain(BOLOGNA), None);
+    w.set_alive(BOLOGNA, true);
+    assert_eq!(w.state().suzerain(BOLOGNA), Some(ROME));
+    w.set_alive(CHINA, true);
+    assert_eq!(w.state().suzerain(BOLOGNA), None);
+}
