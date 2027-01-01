@@ -202,7 +202,24 @@ impl Recorded {
                     .map_err(|e| format!("{actor:?} requesting {kind:?} from {target:?}: {e:?}"))?;
             }
         }
-        let begin = self.input()?;
+        let mut begin = self.input()?;
+        // Losing a slot wonder can re-enact the current government before
+        // the policy review (53, 1804883). Layout::rebuild already restored
+        // the remaining slots. Verify the enactment against that government.
+        if matches!(signal, Signal::GovernmentSlotsChanged) && begin["name"] == "government" {
+            let player = actions
+                .state()
+                .players()
+                .get(actor)
+                .ok_or("missing government owner")?;
+            if seat(number(&begin, "owner")?) != actor
+                || begin["turn"] != actions.state().turn()
+                || number(&begin, "choice")? as usize != player.government.index()
+            {
+                return Err(format!("government rebuild disagrees with {begin}").into());
+            }
+            begin = self.input()?;
+        }
         let matches = match signal {
             Signal::CivicCompleted(kind) => {
                 begin["kind"] == "review"
