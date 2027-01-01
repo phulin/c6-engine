@@ -572,12 +572,13 @@ impl Member {
     pub fn embarked_at(&self, tile: TileNav) -> bool {
         self.domain == Domain::Land && !tile.land()
     }
-    // Disembarking returns before charging either the regular cost or
-    // the exit cost when the source already allows the starting domain.
+    // Both shore rules check the water plot against the formation's
+    // starting domain. An embarked formation can leave and re-enter
+    // claimed water along the same path (Windows 53, 708767).
     #[inline]
     pub(in crate::movement) fn prices_shore(&self, edge: Edge) -> bool {
         edge.from.water() != edge.to.water()
-            && !(self.started_embarked && edge.from.claimed_water)
+            && !(self.started_embarked && (edge.from.claimed_water || edge.to.claimed_water))
     }
 
     #[inline(always)]
