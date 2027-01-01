@@ -85,6 +85,10 @@ impl MinorSeat {
         opening: bool,
     ) {
         targets.observe(v);
+        self.city_targets.unrevealed =
+            (v.plot_count() - v.player().discovered.iter_ones().count()) as i32;
+        self.city_targets.not_visible =
+            (v.plot_count() - v.player().visible.iter_ones().count()) as i32;
         let lines = &mut self.activation.battle;
         lines.war_starts = v.war_starts();
         lines.targets.clear();

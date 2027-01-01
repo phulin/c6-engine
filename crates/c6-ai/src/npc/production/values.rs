@@ -251,22 +251,21 @@ impl<'a> Evaluation<'a> {
         } else {
             self.military.unit_income(self.v, self.c, u)?
         };
-        let convoy =
-            if k == UnitKind::SupplyConvoy && !self.v.owned_units().any(|(_, u)| u.kind == k) {
-                self.v
-                    .units_in_slot_order()
-                    .take(51)
-                    .filter(|(_, u)| {
-                        let d = self.v.rules().unit(u.kind);
-                        d.domain == c6_rules::Domain::Land && d.is_combat()
-                    })
-                    .filter_map(|(id, _)| self.v.current_unit_cost(id))
-                    .map(|cost| (0.33_f32 * cost as f32) as i32 * 256)
-                    .max()
-                    .unwrap_or(0)
-            } else {
-                0
-            };
+        let convoy = if k == UnitKind::SupplyConvoy && !self.military.idle_convoy {
+            self.v
+                .units_in_slot_order()
+                .take(51)
+                .filter(|(_, u)| {
+                    let d = self.v.rules().unit(u.kind);
+                    d.domain == c6_rules::Domain::Land && d.is_combat()
+                })
+                .filter_map(|(id, _)| self.v.current_unit_cost(id))
+                .map(|cost| (0.33_f32 * cost as f32) as i32 * 256)
+                .max()
+                .unwrap_or(0)
+        } else {
+            0
+        };
         Some(self.stream(income, turn) + convoy)
     }
 
@@ -746,12 +745,12 @@ impl<'a> Evaluation<'a> {
         }
         points += 50 * 256 * (1 + v.player().era as i32) * emergencies;
         let mut pv = value::fixed(points, self.discount, turn);
-        if k == ProjectKind::EarthSatellite {
-            // ExploreMapEffect rounds the two discounted amounts separately.
-            for ticks in [
-                (v.plot_count() - v.player().discovered.iter_ones().count()) as i32 * 256,
-                (v.plot_count() - v.player().visible.iter_ones().count()) as i32 * 128,
-            ] {
+        if k == ProjectKind::EarthSatellite
+            && let Some(targets) = self.targets
+        {
+            // ExploreMapEffect reads the last target scan. Discount each
+            // amount independently, even if exploration has since continued.
+            for ticks in [targets.unrevealed * 256, targets.not_visible * 128] {
                 pv += c6_core::Q8::floor_whole(value::fixed(ticks, self.discount, turn));
             }
         }

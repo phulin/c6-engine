@@ -78,8 +78,15 @@ impl MinorSeat {
             self.savings.best_trade(v),
             self.preferences.naval,
         );
-        scores.deposits.clone_from(&self.deposits);
-        scores.defenders(v, &self.standing);
+        // Research precedes the new CityBuild survey. Keep the previous
+        // counts only for cities still held by the same owner.
+        scores
+            .deposits
+            .extend(self.deposits.iter().filter_map(|&(id, generation, k)| {
+                (v.own_city(id)?.ownership_generation == generation).then_some(k)
+            }));
+        scores.gold_bonus = self.savings.gold_bonus;
+        scores.defenders(v, &self.standing, &self.operations);
         let requests = self.requests(v);
         for science in [true, false] {
             if science && !technology {

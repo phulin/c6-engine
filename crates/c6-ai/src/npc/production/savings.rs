@@ -10,7 +10,7 @@ const RESERVE: usize = 0;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Savings {
-    pub(super) gold_bonus: i64,
+    pub(in crate::npc) gold_bonus: i64,
     pub(super) trade: super::trade::Trade,
     pub(super) refits: super::refit::Triggers,
     balance: i64,

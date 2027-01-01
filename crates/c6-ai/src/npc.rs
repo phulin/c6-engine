@@ -110,7 +110,7 @@ pub struct MinorSeat {
     patrols: [Option<tactics::Patrol>; 2],
     pub city_targets: CityTargets,
     pub observations: Vec<Sighting>,
-    deposits: Vec<c6_core::ResourceKind>,
+    deposits: Vec<(CityId, u32, c6_core::ResourceKind)>,
     previews: research::Previews,
     preferences: research::Preferences,
     named_veterans: Vec<c6_core::UnitId>,

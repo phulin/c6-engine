@@ -20,6 +20,7 @@ pub(super) struct Scores<'a> {
     horizon: i32,
     discount: i32,
     cities: Vec<Evaluation<'a>>,
+    pub(super) gold_bonus: i64,
     pub(super) deposits: Vec<c6_core::ResourceKind>,
     desired: Option<TechKind>,
     wars: i32,
@@ -66,6 +67,7 @@ impl<'a> Scores<'a> {
             None
         };
         Self {
+            gold_bonus: 0,
             deposits: Vec::new(),
             desired,
             wars: military.major_wars,
@@ -86,9 +88,10 @@ impl<'a> Scores<'a> {
         &mut self,
         v: &PlayerView<'_>,
         army: &crate::npc::homeland::StandingArmy,
+        operations: &[crate::npc::NpcOperation],
     ) {
         for city in &mut self.cities {
-            city.military.assigned(v, army);
+            city.military.assigned(v, army, operations);
         }
         if let Some(city) = self.cities.first() {
             self.combat = city.military.combat_preference();
@@ -122,7 +125,8 @@ impl<'a> Scores<'a> {
             .filter(|(_, u)| v.rules().unit(u.kind).upgrade_to == Some(d.kind))
         {
             let price = v.base_upgrade_price(u.kind).unwrap();
-            score += (average - value::gold(v, (price * 256 / 100) as i32)).max(20 * ONE);
+            score += (average - value::weighted_gold(self.gold_bonus, (price * 256 / 100) as i32))
+                .max(20 * ONE);
         }
         score
     }

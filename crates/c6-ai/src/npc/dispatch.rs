@@ -369,7 +369,11 @@ impl MinorSeat {
                                 && m.resource.is_some()
                                 && m.improvement.is_none()
                             {
-                                self.deposits.push(m.resource);
+                                self.deposits.push((
+                                    city.id,
+                                    city.ownership_generation,
+                                    m.resource,
+                                ));
                             }
                         }
                     }

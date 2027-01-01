@@ -15,6 +15,7 @@ pub(in crate::npc) struct Military {
     pub major_wars: i32,
     pub any_threat: bool,
     pub(in crate::npc) preference: i32,
+    pub(super) idle_convoy: bool,
     pub(in crate::npc) naval: bool,
     prior_techs: c6_core::BitMask128,
     opponents: Vec<(UnitKind, bool, c6_core::PlayerId)>,
@@ -292,6 +293,9 @@ impl Military {
             defensive,
             any_threat,
             // Free Cities skip CalculateDefendersNeeded.
+            idle_convoy: v
+                .owned_units()
+                .any(|(_, u)| u.kind == UnitKind::SupplyConvoy),
             naval: false,
             preference: 256
                 + boost
@@ -460,7 +464,14 @@ impl Military {
         &mut self,
         v: &PlayerView<'_>,
         army: &crate::npc::homeland::StandingArmy,
+        operations: &[crate::npc::NpcOperation],
     ) {
+        if self.idle_convoy {
+            self.idle_convoy = v.owned_units().any(|(id, u)| {
+                u.kind == UnitKind::SupplyConvoy
+                    && !operations.iter().any(|op| op.members().contains(&id))
+            });
+        }
         if v.player().kind == PlayerKind::CityState {
             self.preference -= 25 * army.assigned_count(v);
         }

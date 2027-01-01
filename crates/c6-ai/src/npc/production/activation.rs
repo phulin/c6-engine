@@ -81,7 +81,7 @@ impl MinorSeat {
                     self.activation.efficiency_techs,
                     &self.reviews,
                 );
-                military.assigned(v, &self.standing);
+                military.assigned(v, &self.standing, &self.operations);
                 military.naval = self.preferences.naval;
                 Evaluation::new(v, forecast, &outputs, research, military, best).off_turn(
                     &self.prices,
@@ -178,7 +178,7 @@ impl MinorSeat {
                     self.activation.efficiency_techs,
                     &self.reviews,
                 );
-                military.assigned(v, &self.standing);
+                military.assigned(v, &self.standing, &self.operations);
                 military.naval = self.preferences.naval;
                 let eval = Evaluation::new(
                     v,
@@ -217,7 +217,7 @@ impl MinorSeat {
             self.activation.efficiency_techs,
             &self.reviews,
         );
-        military.assigned(v, &self.standing);
+        military.assigned(v, &self.standing, &self.operations);
         military.naval = self.preferences.naval;
         let eval = Evaluation::new(
             v,
@@ -347,7 +347,7 @@ impl MinorSeat {
                             }
                             let mut military =
                                 Military::reviewed(v, c, &self.observations, prior, &self.reviews);
-                            military.assigned(v, &self.standing);
+                            military.assigned(v, &self.standing, &self.operations);
                             military.naval = self.preferences.naval;
                             let eval =
                                 Evaluation::new(
