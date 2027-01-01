@@ -334,6 +334,20 @@ impl GameState {
         }
     }
 
+    // Machu Picchu changes district adjacency across the empire without
+    // changing ordinary land yields or appeal.
+    pub(super) fn district_adjacencies(&mut self, city: CityId) {
+        let Some(c) = self.cities.get(city) else {
+            return;
+        };
+        for i in 0..c.districts.len() {
+            let id = self.cities.get(city).unwrap().districts[i];
+            if let Some(d) = self.districts.get(id) {
+                self.tile_output(&[d.plot]);
+            }
+        }
+    }
+
     pub(super) fn tile_output(&mut self, plots: &[PlotId]) {
         for &p in plots {
             let i = p.index();
@@ -404,7 +418,7 @@ impl GameState {
         }
     }
 
-    fn refresh_regional(&mut self, id: CityId) {
+    pub(super) fn refresh_regional(&mut self, id: CityId) {
         let Some(city) = self.cities().get(id) else {
             return;
         };

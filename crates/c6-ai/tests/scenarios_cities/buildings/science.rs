@@ -62,7 +62,15 @@ fn machu_picchu_uses_the_proposed_district_even_on_an_empty_site() {
             plot: plot(5),
         },
     );
-    let id = s.board().district(plot(5)).unwrap();
+    let id = w.board().district(plot(5)).unwrap();
+    let host = w.board().city_owner(plot(12)).unwrap();
+    for (owner, expected) in [(B, 0), (A, 100)] {
+        w.transfer_city(host, owner);
+        assert_eq!(
+            economy::district_output(w.state(), id).unwrap().production,
+            expected
+        );
+    }
     let sim = Simulator::from_snapshot(s);
     check(&sim, 100);
     assert_eq!(

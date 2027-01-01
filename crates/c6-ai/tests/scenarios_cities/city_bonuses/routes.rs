@@ -134,6 +134,12 @@ fn singapore_counts_distinct_foreign_major_partners_per_origin_outside_route_yie
                 assert_eq!(economy::city_yields(w.state(), home).production, before);
             }
         }
+        let with_bonus = economy::city_yields(w.state(), home).production;
+        w.remove_envoys(A, C, 1);
+        assert_eq!(output(w), initial);
+        assert!(economy::city_yields(w.state(), home).production < with_bonus);
+        w.add_envoys(A, C, 1);
+        assert_eq!(economy::city_yields(w.state(), home).production, with_bonus);
     });
 }
 

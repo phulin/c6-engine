@@ -181,8 +181,14 @@ impl WorldMut<'_> {
             self.empire_income(id);
         } else if !sites.is_empty() || power || grants || output {
             for city in self.state.players.get(id).unwrap().cities.clone() {
-                // Test the site, not the entire predicate. Adjacency and
-                // population thresholds are evaluated by the yield calculation.
+                // Power also changes income at recipients of regional buildings.
+                if power {
+                    self.state.power_changed(city);
+                    if !self.state.derived().providers[city.index()].is_empty() {
+                        self.state.refresh_regional(city);
+                    }
+                }
+                // The yield calculation evaluates adjacency and population thresholds.
                 if sites.iter().any(|&predicate| {
                     use c6_rules::Predicate::*;
                     let site = match predicate {
@@ -210,9 +216,6 @@ impl WorldMut<'_> {
                 }) {
                     self.state.local_income(city);
                     continue;
-                }
-                if power {
-                    self.state.power_changed(city);
                 }
                 if grants {
                     self.state.city_grants_changed(city);

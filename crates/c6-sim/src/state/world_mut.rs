@@ -1301,6 +1301,7 @@ impl<'a> WorldMut<'a> {
         });
         let mut empire_plots = majority;
         let mut empire_cities = majority;
+        let mut adjacency = false;
         for edit in buildings
             .chain(wonders.iter().copied().map(CityChange::Wonder))
             .chain(majority.then_some(CityChange::Religion))
@@ -1311,6 +1312,7 @@ impl<'a> WorldMut<'a> {
                         row.def.channel,
                         c6_rules::Channel::Appeal | c6_rules::Channel::FeatureAppeal
                     );
+                adjacency |= row.def.channel == c6_rules::Channel::DistrictAdjacencyFlat;
                 empire_cities |= row.def.target == c6_rules::TargetKind::City;
             }
             self.state.unit_effects_changed(id, edit);
@@ -1329,6 +1331,9 @@ impl<'a> WorldMut<'a> {
             }
             for city in cities {
                 if Some(city) != local && (empire_cities || city == capital) {
+                    if adjacency {
+                        self.state.district_adjacencies(city);
+                    }
                     self.state.local_income(city);
                 }
             }
@@ -1394,7 +1399,7 @@ impl<'a> WorldMut<'a> {
         match bonus {
             None | Some(NanMadol | Vilnius) => self.empire_income(id),
             Some(Geneva | Taruga) => self.state.player_output(id),
-            Some(Anshan | Kandy | Johannesburg | Muscat | Cardiff) => {
+            Some(Anshan | Kandy | Johannesburg | Muscat | Singapore | Cardiff) => {
                 for city in self.state.players.get(id).unwrap().cities.clone() {
                     match bonus {
                         Some(Anshan | Kandy) => {

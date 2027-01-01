@@ -1106,6 +1106,14 @@ impl WorldMut<'_> {
                 self.state.owned_yields(&cities);
             } else {
                 self.state.refresh_nearby_yields(plot);
+                if effects
+                    .iter()
+                    .any(|m| m.channel == Channel::DistrictAdjacencyFlat)
+                {
+                    for city in self.state.players.get(owner).unwrap().cities.clone() {
+                        self.state.district_adjacencies(city);
+                    }
+                }
                 if effects.iter().any(|m| m.target == TargetKind::City) {
                     self.empire_income(owner);
                 }
