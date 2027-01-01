@@ -146,12 +146,18 @@ impl City {
         if amount < 0 {
             return;
         }
-        if let Some(entry) = self.faiths.iter_mut().find(|e| e.religion == religion) {
+        let next = if let Some(entry) = self.faiths.iter_mut().find(|e| e.religion == religion) {
             entry.pressure_q8 = entry.pressure_q8.saturating_add(amount);
+            entry.pressure_q8
         } else {
             self.faiths.push(CityFaith::new(religion, amount));
+            amount
+        };
+        if next > 0 {
+            self.update_majority();
+        } else {
+            self.ensure_pressure();
         }
-        self.ensure_pressure();
     }
 
     pub fn remove_pressure_q8(&mut self, religion: ReligionId, amount: i32) {
@@ -262,7 +268,8 @@ impl City {
                 0
             };
         };
-        allocation(&self.faiths, i, self.population).0 as u16
+        let total = self.faiths.iter().map(|e| i64::from(e.pressure_q8)).sum();
+        allocation(&self.faiths, i, self.population, total).0 as u16
     }
 
     pub fn majority_religion(&self) -> Option<ReligionId> {
@@ -280,43 +287,54 @@ impl City {
         }
         // A larger pressure cannot receive fewer seats. With equal pressure
         // the later entry wins both apportionment and the final majority tie.
-        let (index, entry) = self
-            .faiths
-            .iter()
-            .enumerate()
-            .max_by_key(|(_, e)| e.pressure_q8)?;
-        let religion = entry.religion;
-        if religion.is_none() || entry.pressure_q8 <= 0 {
+        let mut index = 0;
+        let mut largest = 0;
+        let mut sum = 0;
+        for (i, row) in self.faiths.iter().enumerate() {
+            sum += i64::from(row.pressure_q8);
+            if row.pressure_q8 >= largest {
+                largest = row.pressure_q8;
+                index = i;
+            }
+        }
+        if largest <= 0 {
             return None;
         }
-        let (followers, total) = allocation(&self.faiths, index, population);
+        let religion = self.faiths[index].religion.into_option()?;
+        let (followers, total) = allocation(&self.faiths, index, population, sum);
         (2 * followers >= total).then_some((religion, followers as u16))
     }
 }
 
 /// Rank one remainder without allocating a list of temporary follower records.
 /// The Q8 divisor is truncated before the second division, as in XP2.
-fn allocation(rows: &[CityFaith], index: usize, population: u16) -> (i64, i64) {
+fn allocation(rows: &[CityFaith], index: usize, population: u16, total: i64) -> (i64, i64) {
     let pop = i64::from(population);
     if pop == 0 {
         return (0, 0);
     }
-    let total = rows.iter().map(|e| i64::from(e.pressure_q8)).sum::<i64>();
     let quota = total / pop;
     if quota == 0 {
         return (0, pop);
     }
     let pressure = i64::from(rows[index].pressure_q8);
     let remainder = pressure % quota;
-    let mut assigned = 0;
+    let whole = pressure / quota;
+    let mut assigned = whole;
     let mut ahead = 0;
-    for (i, entry) in rows.iter().enumerate() {
+    // Only later rows beat this one on an equal remainder.
+    for entry in &rows[..index] {
         let n = i64::from(entry.pressure_q8);
         assigned += n / quota;
-        ahead += i64::from((n % quota, i) > (remainder, index));
+        ahead += i64::from(n % quota > remainder);
+    }
+    for entry in &rows[index + 1..] {
+        let n = i64::from(entry.pressure_q8);
+        assigned += n / quota;
+        ahead += i64::from(n % quota >= remainder);
     }
     let bonus = remainder > 0 && assigned + ahead < pop;
-    (pressure / quota + i64::from(bonus), assigned.max(pop))
+    (whole + i64::from(bonus), assigned.max(pop))
 }
 
 #[cfg(test)]
@@ -343,7 +361,12 @@ mod tests {
                         let rows = pressures.map(|v| CityFaith::new(ReligionId::NONE, v));
                         for (i, n) in seats.into_iter().enumerate() {
                             assert_eq!(
-                                allocation(&rows, i, population),
+                                allocation(
+                                    &rows,
+                                    i,
+                                    population,
+                                    i64::from(pressures.iter().sum::<i32>())
+                                ),
                                 (n.into(), population.into()),
                                 "{pressures:?} at population {population}"
                             );
