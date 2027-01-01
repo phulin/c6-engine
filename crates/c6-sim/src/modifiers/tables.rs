@@ -423,7 +423,15 @@ impl Table {
         if add {
             // All rows refer to the same compiled entries allocation. Preserve
             // catalog order within each channel even when a card is reinserted.
-            let key = |r: &CompiledModifier| (r.def.channel as u8, std::ptr::from_ref(r));
+            // Promotions follow the base rows in grant order.
+            let key = |r: &CompiledModifier| {
+                let order = if matches!(r.source, ModifierSource::Promotion(_)) {
+                    usize::MAX
+                } else {
+                    std::ptr::from_ref(r).addr()
+                };
+                (r.def.channel as u8, order)
+            };
             let i = self.conditional.partition_point(|row| key(row) <= key(m));
             self.conditional.insert(i, m);
             *mask |= bit;

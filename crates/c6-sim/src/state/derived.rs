@@ -1421,6 +1421,17 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
     let project = ProductionItem::Project(c6_core::ProjectKind::CampusResearchGrants);
     assert_eq!(economy::production_yield(w.state(), city, project), preview);
     check(w.state());
+    use c6_core::PolicyKind::{Agoge, FlowerPower, GodKing, UrbanPlanning};
+    for cards in [
+        vec![Agoge, UrbanPlanning],
+        vec![UrbanPlanning, GodKing],
+        vec![GodKing, FlowerPower, Agoge],
+    ] {
+        w.set_active_policies(actor, cards);
+        check(w.state());
+    }
+    w.clear_active_policies(actor);
+    check(w.state());
     w.clear_city_queue(city);
     check(w.state());
 }
