@@ -406,9 +406,9 @@ impl Simulator {
         // City-states also keep this snapshot. In Standard 45, 253132,
         // an archer reveals a scout after activation. The builder at
         // 253153 still walks into its reach.
-        if self.state.external_controller(actor)
-            && matches!(player_kind, PlayerKind::Major | PlayerKind::CityState)
-        {
+        // The same rule covers a barbarian pair: moving the Builder
+        // can hide an enemy before its escort receives the next order.
+        if self.state.external_controller(actor) {
             let mut q = crate::movement::SpatialQueries::with_scratch(
                 &self.state,
                 actor,
