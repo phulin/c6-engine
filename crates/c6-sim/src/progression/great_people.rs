@@ -324,7 +324,10 @@ fn spawn_plot(s: &GameState, actor: PlayerId, class: Class) -> Option<PlotId> {
         .districts_in_slot_order()
         .filter_map(|id| s.districts().get(id))
     {
-        if !s.board().terrain(d.plot).is_water()
+        // GetBestSpawnLocation tests the plot's domain mask. A submerged
+        // lot retains its land domain until reacquired (Windows 52, 2005794).
+        if (!s.board().terrain(d.plot).is_water()
+            || s.board().submerged_land_domain.contains(d.plot.index()))
             && !crate::movement::infrastructure::dual_domain(s, d.plot)
         {
             continue;
