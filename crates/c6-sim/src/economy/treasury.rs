@@ -307,39 +307,17 @@ pub(crate) fn budget(
                 siphoned +=
                     i64::from(c.siphoned_gold.min((opening.income.gold / 256) as i32)) * 100;
             }
-            for bi in c.buildings.iter_ones() {
-                let building = &rules.buildings[bi];
-                if c.pillaged_buildings.contains(bi) {
-                    if !building.blocks_coastal_flooding {
-                        damaged_buildings += building.maintenance;
-                    }
-                } else if building.blocks_coastal_flooding {
-                    bldg_maint += crate::climate::coast::multiplier(state, c);
-                } else {
-                    bldg_maint += building.maintenance;
-                }
-            }
-            // HasDistrict and AreAllPillaged are independent predicates.
-            // Different instances of one type can satisfy the two checks.
-            let mut completed = c6_core::BitMask64::EMPTY;
-            let mut intact = c6_core::BitMask64::EMPTY;
-            for &did in &c.districts {
-                let Some(d) = state.districts().get(did) else {
-                    continue;
-                };
-                if d.completed {
-                    completed.insert(d.kind.index());
-                }
-                if !d.pillaged {
-                    intact.insert(d.kind.index());
-                    if d.completed {
-                        reported_districts += rules.district(d.kind).maintenance;
-                    }
-                }
-            }
-            completed.0 &= intact.0;
-            for i in completed.iter_ones() {
-                district_maint += rules.districts[i].maintenance;
+            let costs = state.derived().parts[cid.index()]
+                .as_ref()
+                .unwrap()
+                .maintenance;
+            bldg_maint += costs.buildings;
+            damaged_buildings += costs.damaged;
+            district_maint += costs.districts;
+            reported_districts += costs.reported_districts;
+            // Flood barriers scale with the current climate and lowlands.
+            if costs.barriers != 0 {
+                bldg_maint += costs.barriers * crate::climate::coast::multiplier(state, c);
             }
         }
     });

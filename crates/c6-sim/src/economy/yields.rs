@@ -647,6 +647,15 @@ fn production_kind_percent(
     (bonus * 100 + 128) >> 8
 }
 
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct CityMaintenance {
+    pub buildings: i32,
+    pub damaged: i32,
+    pub barriers: i32,
+    pub districts: i32,
+    pub reported_districts: i32,
+}
+
 #[derive(Clone)]
 pub(crate) struct CityParts {
     pub(crate) output: OpeningYields,
@@ -660,6 +669,7 @@ pub(crate) struct CityParts {
     pub(crate) flat: Yields,
     fixed: Yields,
     structure_housing: i32,
+    pub(super) maintenance: CityMaintenance,
     appeal_housing: bool,
     pub(crate) works: Yields,
     pub(crate) powered: bool,
@@ -698,6 +708,7 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
     let output = |p| plot_yields(state, p, Some(city.owner));
     let mut y = output(city.plot);
     let mut amenities = amenities::LocalAmenities::new(state);
+    let mut maintenance = CityMaintenance::default();
     let mut structure_housing = 0;
     let mut appeal_housing = false;
 
@@ -711,8 +722,17 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
     }
     // Operating buildings.
     for bi in city.buildings.iter_ones() {
-        if !city.pillaged_buildings.contains(bi) {
-            let b = &rules.buildings[bi];
+        let b = &rules.buildings[bi];
+        if city.pillaged_buildings.contains(bi) {
+            if !b.blocks_coastal_flooding {
+                maintenance.damaged += b.maintenance;
+            }
+        } else {
+            if b.blocks_coastal_flooding {
+                maintenance.barriers += 1;
+            } else {
+                maintenance.buildings += b.maintenance;
+            }
             structure_housing += b.housing.max(0);
             if b.regional.is_none() {
                 amenities.base += b.amenities;
@@ -726,12 +746,21 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
     let (flat, mut power_bonus) = ctx.city_flat_yields();
     let mut plant_copy = 0;
     let mut specialties = 0;
+    // HasDistrict and AreAllPillaged may refer to different instances.
+    // Charge once per qualifying kind, report every intact completion.
+    let mut completed = c6_core::BitMask64::EMPTY;
+    let mut intact = c6_core::BitMask64::EMPTY;
     // The population policy adjusts buildings independently of district
     // damage. A pillaged district supplies no adjacency for the second tier.
     for &did in &city.districts {
-        if let Some(d) = state.districts().get(did)
-            && d.completed
-        {
+        if let Some(d) = state.districts().get(did) {
+            if !d.pillaged {
+                intact.insert(d.kind.index());
+            }
+            if !d.completed {
+                continue;
+            }
+            completed.insert(d.kind.index());
             let mut ctx = Evaluation::for_city(state, city_id);
             ctx.plot = Some(d.plot);
             let (raw, adj) = if d.pillaged {
@@ -771,6 +800,7 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
                 amenities.base += 1;
             }
             let district = rules.district(d.kind);
+            maintenance.reported_districts += district.maintenance;
             structure_housing += district.housing;
             appeal_housing |= !district.appeal_housing.is_empty();
             specialties += i32::from(district.specialty);
@@ -794,6 +824,11 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
             }
             y += adj;
         }
+    }
+
+    completed.0 &= intact.0;
+    for i in completed.iter_ones() {
+        maintenance.districts += rules.districts[i].maintenance;
     }
 
     // The internal district exists from the start of wonder construction.
@@ -830,6 +865,7 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
         flat,
         fixed: y,
         structure_housing,
+        maintenance,
         appeal_housing,
         works: crate::progression::works::owner_output(state, city).0,
         powered,

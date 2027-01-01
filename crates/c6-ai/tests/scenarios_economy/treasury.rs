@@ -24,3 +24,41 @@ fn deficits_apply_amenity_loss_and_disband_unpromoted_paid_units_first() {
     }
     assert_eq!(s.players().get(A).unwrap().gold, 100);
 }
+
+#[test]
+fn operating_costs_and_category_reports_diverge_on_damage() {
+    use c6_core::{BuildingKind::Library, DistrictKind::Campus};
+    use c6_sim::{economy::treasury::gold_budget, state::ProductionItem};
+
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 3);
+        found(w, B, 16);
+        let base = gold_budget(w.state(), A);
+        let district = i64::from(w.rules().district(Campus).maintenance) * 100;
+        let building = i64::from(w.rules().building(Library).maintenance) * 100;
+        assert!(district > 0 && building > 0);
+        economy::complete_item(
+            w,
+            city,
+            ProductionItem::District {
+                kind: Campus,
+                plot: plot(4),
+            },
+        );
+        let site = w.board().district(plot(4)).unwrap();
+        w.add_city_building(city, Library);
+        let intact = gold_budget(w.state(), A);
+        assert_eq!(intact.districts, base.districts + district);
+        assert_eq!(intact.buildings, base.buildings + building);
+        w.pillage_building(city, Library);
+        w.set_district_pillaged(site, true);
+        let damaged = gold_budget(w.state(), A);
+        assert_eq!(damaged.districts, base.districts);
+        assert_eq!(damaged.buildings, base.buildings);
+        assert_eq!(damaged.reported_districts, base.reported_districts);
+        assert_eq!(
+            damaged.reported_buildings,
+            base.reported_buildings + building
+        );
+    });
+}
