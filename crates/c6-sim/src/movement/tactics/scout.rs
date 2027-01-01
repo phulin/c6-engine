@@ -11,7 +11,6 @@ impl<'a> SpatialQueries<'a> {
         let tribe = self.state.tribes().get(id.index())?;
         let player = self.state.players().get(self.actor)?;
         if player.kind != crate::state::PlayerKind::Barbarian
-            || !tribe.alive
             || tribe.scout != scout
             || tribe.report.is_none()
             || tribe.returning
