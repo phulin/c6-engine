@@ -393,6 +393,10 @@ pub(crate) fn activate_front(w: &mut WorldMut<'_>, city: CityId) {
                 ProductionItem::District { kind, plot } => {
                     start_district(w, city, kind, plot);
                 }
+                ProductionItem::RepairDistrict(id) => {
+                    let d = w.state().districts().get(id).unwrap();
+                    start_district(w, city, d.kind, d.plot);
+                }
                 _ => {}
             }
             if let Some(id) = site(w, city, order.item)
