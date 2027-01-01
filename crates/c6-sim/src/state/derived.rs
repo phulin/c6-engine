@@ -1168,7 +1168,7 @@ impl GameState {
         self.plot_income(plots.into_iter(), cities, true, false);
     }
 
-    fn plot_income(
+    pub(super) fn plot_income(
         &mut self,
         plots: impl Iterator<Item = PlotId>,
         cities: &[CityId],
@@ -2236,5 +2236,13 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
     w.remove_city_building(city, BuildingKind::ResearchLab);
     w.remove_city_building(city, BuildingKind::Library);
     w.remove_district(district);
+    check(w.state());
+
+    // Nazca Lines affect even the city center, which has no worker.
+    w.set_terrain(center, Terrain::Desert, false);
+    w.set_improvement(plot, ImprovementKind::NazcaLine);
+    let food = economy::city_yields(w.state(), city).food;
+    w.grant_civic(actor, c6_core::CivicKind::CivilService);
+    assert_eq!(economy::city_yields(w.state(), city).food, food + 100);
     check(w.state());
 }

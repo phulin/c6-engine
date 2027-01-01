@@ -83,13 +83,11 @@ impl WorldMut<'_> {
                         }
                     }
                 }
-                if !plots.is_empty() {
-                    self.state.tile_output(&plots);
-                }
                 if row.city_modifiers {
+                    self.state.tile_output(&plots);
                     self.state.reprice_structures(city);
                 } else if !plots.is_empty() {
-                    self.state.refresh_workers(city);
+                    self.state.plot_income(plots.into_iter(), &[], false, false);
                 }
             }
         }
