@@ -27,15 +27,16 @@ pub(super) fn water_allowed(state: &GameState, player: &Player) -> bool {
             .has_flag(c6_rules::RuleFlag::TraderEmbark)
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Domain {
     Land,
     Water,
     Both,
 }
 
-#[derive(Clone, Copy)]
-struct Tile {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Tile {
+    center: bool,
     domain: Domain,
     station: Option<CityId>,
     hazardous: bool,
@@ -54,61 +55,29 @@ const UNSEEN: Label = Label {
     parent: PlotId::NONE,
 };
 
-/// Live terrain as one player's traders cross it. PathValid treats every
-/// plot as visible, and only asks whether a major has revealed it.
-pub(super) struct Map<'a> {
-    pub(super) state: &'a GameState,
-    pub(super) player: &'a Player,
-    water: bool,
-    sea_range: u32,
-    /// Each tile is resolved on first use. None within is impassable.
-    tiles: Vec<OnceCell<Option<Tile>>>,
-    portals: OnceCell<Links>,
-}
-
-impl Map<'_> {
-    // PathValid reads combined revelation on every step into a tile.
-    // Territory ownership cannot replace a survey for a major.
-    fn revealed(&self, p: PlotId) -> bool {
-        self.player.kind != PlayerKind::Major || self.player.discovered.contains(p.index())
-    }
-
-    fn tile(&self, p: PlotId) -> Option<Tile> {
-        *self.tiles[p.index()].get_or_init(|| {
-            if self.revealed(p) {
-                self.resolve(p)
-            } else {
-                None
-            }
-        })
-    }
-
-    fn resolve(&self, p: PlotId) -> Option<Tile> {
-        let b = self.state.board();
+// Only access depends on the trader. The physical entry price, domain
+// and refueling site change with the plot, independently of the observer.
+impl Tile {
+    pub(crate) fn at(state: &GameState, p: PlotId) -> Option<Self> {
+        let b = state.board();
         let t = b.terrain(p);
         if t == Terrain::Mountain || b.blocked_feature(p) {
             return None;
         }
-        let center = self.state.city_at_plot(p);
-        if center.is_some_and(|(_, c)| self.state.is_at_war(self.player.id, c.owner)) {
-            return None;
-        }
+        let center = state.city_at_plot(p);
         let station = center.map(|(id, _)| id).or_else(|| {
-            let district = self.state.districts().get(b.district(p)?)?;
-            self.state
+            let district = state.districts().get(b.district(p)?)?;
+            state
                 .rules()
                 .district(district.kind)
                 .free_embark
                 .then_some(district.city)
         });
-        let domain = if dual_domain(self.state, p) {
+        let domain = if dual_domain(state, p) {
             Domain::Both
         // Trade::Movement checks the city's valid domains for crossings
         // and refueling. PathCost still prices the physical coast below.
         } else if t.is_water() && !b.submerged_land_domain.contains(p.index()) {
-            if !self.water {
-                return None;
-            }
             Domain::Water
         } else {
             Domain::Land
@@ -130,11 +99,54 @@ impl Map<'_> {
                     .map_or_else(|| feature.movement_surcharge(), |s| u32::from(s.surcharge)))
         };
         Some(Tile {
+            center: center.is_some(),
             domain,
             station,
             hazardous: b.feature_danger(p, feature) > 0,
             cost: 100 + surcharge,
         })
+    }
+}
+
+/// Live terrain as one player's traders cross it. PathValid treats every
+/// plot as visible, and only asks whether a major has revealed it.
+pub(super) struct Map<'a> {
+    pub(super) state: &'a GameState,
+    pub(super) player: &'a Player,
+    water: bool,
+    sea_range: u32,
+    tiles: &'a [Option<Tile>],
+    portals: OnceCell<Links>,
+}
+
+impl Map<'_> {
+    // PathValid reads combined revelation on every step into a tile.
+    // Territory ownership cannot replace a survey for a major.
+    fn revealed(&self, p: PlotId) -> bool {
+        self.player.kind != PlayerKind::Major || self.player.discovered.contains(p.index())
+    }
+
+    #[inline]
+    fn tile(&self, p: PlotId) -> Option<Tile> {
+        if !self.revealed(p) {
+            return None;
+        }
+        self.resolve(p)
+    }
+
+    #[inline]
+    fn resolve(&self, p: PlotId) -> Option<Tile> {
+        let tile = self.tiles[p.index()]?;
+        if (!self.water && tile.domain == Domain::Water)
+            || (tile.center
+                && self
+                    .state
+                    .city_at_plot(p)
+                    .is_some_and(|(_, c)| self.state.is_at_war(self.player.id, c.owner)))
+        {
+            return None;
+        }
+        Some(tile)
     }
 
     fn refuels(&self, origin: CityId, id: CityId) -> bool {
@@ -212,21 +224,39 @@ impl Floods {
         });
     }
 
-    pub(crate) fn tile(&mut self, g: &c6_core::HexGeometry, p: PlotId, viewer: Option<PlayerId>) {
-        self.0.get_mut().unwrap().retain(|f| {
-            let visited = |p: PlotId| {
-                f.closed.contains(p.index())
-                    || f.detours
-                        .as_ref()
-                        .is_some_and(|d| d.visited.contains(p.index()))
-            };
-            // Only the discovering player's routes gain access to a plot.
-            viewer.is_some_and(|id| id != f.actor)
-                || !visited(p)
-                    && !g
-                        .neighbors_raw(p)
-                        .into_iter()
-                        .any(|n| n.is_some() && visited(n))
+    pub(crate) fn tile(
+        &mut self,
+        board: &crate::state::Board,
+        p: PlotId,
+        viewer: Option<PlayerId>,
+    ) {
+        let adjacent = board.geometry().neighbors_raw(p);
+        self.0.get_mut().unwrap().retain_mut(|f| {
+            if viewer.is_some_and(|id| id != f.actor) {
+                return true;
+            }
+            // A remote portal exit can be reached without visiting any
+            // neighbor. Keep the conservative restart for tunnel maps.
+            if board.mountain_changes().next().is_some() {
+                return false;
+            }
+            let affected =
+                std::iter::once(p).chain(adjacent.into_iter().filter_map(PlotId::into_option));
+            if f.detours
+                .as_ref()
+                .is_some_and(|d| affected.clone().any(|q| d.visited.contains(q.index())))
+            {
+                Arc::make_mut(f).detours = None;
+            }
+            // The first possible change is the earliest expansion that
+            // inspected this tile, including a rejected or unrevealed edge.
+            let first = affected
+                .filter(|q| f.closed.contains(q.index()))
+                .map(|q| f.labels[q.index()].cost)
+                .min();
+            let Some(cost) = first else { return true };
+            let keep = f.frontiers.partition_point(|snap| snap.cost < cost);
+            Arc::make_mut(f).restore(keep)
         });
     }
 }
@@ -255,6 +285,7 @@ pub(super) struct Flood {
 // the order of equal scores in the open list is part of XP2's answer.
 #[derive(Clone)]
 struct Frontier {
+    cost: u32,
     entered: usize,
     hazards: usize,
     stations: usize,
@@ -307,6 +338,10 @@ impl Flood {
             return false;
         };
         let keep = self.frontiers.partition_point(|f| f.entered <= index);
+        self.restore(keep)
+    }
+
+    fn restore(&mut self, keep: usize) -> bool {
         self.frontiers.truncate(keep);
         let Some(frontier) = self.frontiers.last() else {
             return false;
@@ -377,6 +412,7 @@ impl Flood {
             // Space snapshots by discoveries so short searches pay no copy cost.
             if self.entered.len() >= (self.frontiers.len() + 1) * 128 && !self.open.is_empty() {
                 self.frontiers.push(Frontier {
+                    cost,
                     entered: self.entered.len(),
                     hazards: self.hazards.len(),
                     stations: self.stations.len(),
@@ -596,7 +632,7 @@ impl<'a> Search<'a> {
                 player,
                 water: water_allowed(state, player),
                 sea_range,
-                tiles: vec![OnceCell::new(); state.board().plot_count()],
+                tiles: &state.derived().trade_tiles,
                 portals: OnceCell::new(),
             },
             restrict_land,

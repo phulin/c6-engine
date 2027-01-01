@@ -54,6 +54,7 @@ pub(crate) struct Derived {
     pub(crate) map: Arc<LiveMap>,
     pub(crate) trade: crate::economy::trade::TradeIncome,
     pub(crate) hazards: Vec<(PlotId, u16)>,
+    pub(crate) trade_tiles: Arc<Vec<Option<economy::trade::Tile>>>,
     pub(crate) floods: crate::economy::trade::Floods,
     pub(crate) frontiers: Vec<Vec<economy::borders::Candidate>>,
     city_plots: Vec<Arc<[PlotId]>>,
@@ -119,6 +120,11 @@ impl GameState {
                 .collect(),
             blocks: vec![0; count.div_ceil(64)],
             tiles: Arc::new(tiles),
+            trade_tiles: Arc::new(
+                (0..count)
+                    .map(|i| economy::trade::Tile::at(self, PlotId::from_index(i)))
+                    .collect(),
+            ),
             guidance: vec![0; self.players().slot_count()],
             tile_tick: vec![0; count],
             player_tick: vec![0; self.players().slot_count()],
@@ -1067,13 +1073,27 @@ impl GameState {
         // Centers and canal crossings have a fixed cost regardless of roads.
         if self.city_at_plot(p).is_none() && !crate::movement::infrastructure::dual_domain(self, p)
         {
-            self.derived_mut().floods.price_changed(p);
+            let tile = economy::trade::Tile::at(self, p);
+            let d = self.derived_mut();
+            Arc::make_mut(&mut d.trade_tiles)[p.index()] = tile;
+            d.floods.price_changed(p);
         }
     }
 
     pub(super) fn trade_tile_changed(&mut self, p: PlotId, viewer: Option<PlayerId>) {
+        if viewer.is_some_and(|id| {
+            self.players
+                .get(id)
+                .is_some_and(|p| p.kind != super::PlayerKind::Major)
+        }) {
+            return;
+        }
         let d = Arc::make_mut(&mut self.derived.values);
-        d.floods.tile(self.board.geometry(), p, viewer);
+        d.floods.tile(&self.board, p, viewer);
+        if viewer.is_none() {
+            let tile = economy::trade::Tile::at(self, p);
+            Arc::make_mut(&mut self.derived_mut().trade_tiles)[p.index()] = tile;
+        }
     }
     pub(super) fn resource_knowledge_changed(
         &mut self,
@@ -1413,6 +1433,8 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
                     .collect::<Vec<_>>(),
             )
         };
+        assert_eq!(s.derived().trade_tiles, fresh.derived().trade_tiles);
+        assert_eq!(s.derived().city_plots, fresh.derived().city_plots);
         assert_eq!(snapshot(s), snapshot(&fresh));
         for (id, p) in s.players().iter() {
             for bonus in [false, true] {

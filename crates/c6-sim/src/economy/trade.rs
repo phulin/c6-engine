@@ -3,7 +3,7 @@
 
 mod income;
 mod path;
-pub(crate) use path::Floods;
+pub(crate) use path::{Floods, Tile};
 mod travel;
 use crate::WorldMut;
 use crate::state::{GameState, TradeRoute};

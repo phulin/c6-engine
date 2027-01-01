@@ -144,7 +144,7 @@ fn resumed_searches_match_independent_ones_in_any_order() {
 }
 
 #[test]
-fn road_edits_preserve_the_same_paths_as_fresh_searches() {
+fn road_and_discovery_edits_preserve_the_same_paths_as_fresh_searches() {
     let actor = PlayerId::new(0);
     let mut reused_prefix = false;
     let entered = |s: &GameState| {
@@ -168,6 +168,15 @@ fn road_edits_preserve_the_same_paths_as_fresh_searches() {
                 p,
                 [RouteTier::Ancient, RouteTier::Railroad, RouteTier::None][k as usize % 3],
             );
+            let survey = PlotId::new(noise(seed, k + 200) % SIZE);
+            let known = s
+                .players()
+                .get(actor)
+                .unwrap()
+                .discovered
+                .contains(survey.index());
+            s.world_mut(&mut runtime)
+                .set_plot_discovered(actor, survey, !known);
             let after = entered(&s);
             reused_prefix |= after > 0 && after < before;
             let mut search = Search::new(&s, actor);
