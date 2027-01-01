@@ -191,6 +191,9 @@ impl Queue {
     }
 }
 
+// Bits 0..=6 are directions. A flat fog move can make a wait eligible
+// for the goal test without leaving a direction worth expanding.
+const SETTLE_ONLY: u8 = 1 << 7;
 const BASE: u32 = 2 * 256;
 const WATER_PENALTY: u32 = 1000;
 const PRICE_SCALE: u32 = 1000;
@@ -492,7 +495,7 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
             }
             if SOLO && full.total == node.total {
                 directions = full.retry;
-                if directions == 0 {
+                if directions == 0 || directions == SETTLE_ONLY && node.total < finish_at {
                     continue;
                 }
             }
@@ -637,6 +640,29 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
         // Lowest bit first preserves the direction order. Leave bit 6
         // set until all portal exits have been considered.
         let mut directions = directions & if exits.is_empty() { 0x3f } else { 0x7f };
+        // For an ordinary unknown child of a fog node the charge, arrival
+        // balances and score depend only on this departure. Keep special
+        // destinations and visibility transitions on the ordinary path.
+        let fog_step = if flat_fog
+            && directions != 0
+            && !mode.policy.exploring()
+            && mode.policy.exploration != Exploration::CampPatrol
+        {
+            let water = node.at.embarked || q.profile.lead.domain == c6_rules::Domain::Sea;
+            cached_arrival(q, node.at, p, water, node.parent == NONE, Mp::ONE, Mp::MAX).map(
+                |(mut at, mp)| {
+                    if node.water_stop {
+                        at.remaining = Mp::ZERO;
+                    }
+                    // Both endpoints are unknown. Outside exploration, the
+                    // price of an unknown stop is independent of its plot.
+                    let value = score_step(q, mode, at, mp, source, from);
+                    (at, add(node.known, value))
+                },
+            )
+        } else {
+            None
+        };
         let mut portals = exits.iter();
         while directions != 0 {
             let dir = directions.trailing_zeros() as usize;
@@ -667,289 +693,318 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
             }
             let flags = q.nav.flags(to);
             let known = flags.revealed();
-            let masked = q.nav.masked_tile(to, flags);
-            let mut limit = Mp::MAX;
-            if bounded {
-                let mut budget = *best - base - 1;
-                if known && mode.prefer_land && masked.water() {
-                    if budget < WATER_PENALTY * 256 {
-                        continue;
-                    }
-                    budget -= WATER_PENALTY * 256;
-                }
-                limit = Mp::from_q8(budget / PRICE_SCALE);
-                if limit < floor {
-                    continue;
-                }
-            }
-            let cached = if SOLO && !PROBE && !planning && dir < 6 && known && flags.explored() {
-                terrain.map(|row| row[dir])
-            } else {
-                None
-            };
-            if let Some(raw) = cached {
-                // This matches the cached domain. Occupants and closed
-                // borders can only further restrict terrain admission.
-                if raw == u16::MAX {
-                    continue;
-                }
-                // A fresh mover may pay only its balance. A later refill
-                // costs at least one MP, on top of a voluntary wait.
-                let cap = if node.parent == NONE && !node.at.remaining.is_zero() {
-                    node.at.remaining
-                } else {
-                    node.at.remaining + Mp::ONE
-                };
-                if u32::from(raw) > limit.q8() && limit < cap {
-                    continue;
-                }
-            }
-            // AddReachablePosition checks placement even at the frontier.
-            // Preserve the observed occupancy and control masks.
-            let tile = if mode.policy.exploration == Exploration::CampPatrol && !known {
-                q.nav.beyond(to)
-            } else {
-                masked
-            };
-            if q.blocked_by_fire(tile, to) {
-                continue;
-            }
-            // Placement checks embarked defenders even through fog on a
-            // revealed water tile. Keep their other effects out of sight.
-            let hidden_defender = known
-                && !flags.visible()
-                && tile.water()
-                && mode.u.embarked
-                && embarked_defender(mode.state, mode.u, to);
-            // PathValid blocks at a hostile city or defender only in sight.
-            // One in fog can be an intermediate step (Standard 55583 and
-            // 69854), but not for a ranged unit, which IsValidLocation
-            // rejects anywhere explored (Standard 44, 131934 and 45, 204042),
-            // even at an encampment (43, 215626) or as part of an escort.
-            let mut guarded = flags.guarded();
-            if !planning && guarded == Some(true) && !flags.visible() && q.projection.is_some() {
-                if q.profile.moving_members().any(|m| m.ranged_dominant) {
-                    continue;
-                }
-                if goal != to {
-                    guarded = None;
-                }
-            }
-            let defended = planning
-                && (guarded == Some(true) || q.nav.occupants(to).defender(q.profile.formations));
-            if controlled && !defended {
-                continue;
-            }
-            let mut departure = node.at;
-            let mut water_stop = false;
-            // The cached price already includes terrain and river rules.
-            // Keep occupancy, control, domain changes and fog on ordered_step.
-            let (mut at, mut cost) = if let Some(raw) = cached
-                && guarded.is_none()
-                && flags.empty()
-                && !hidden_defender
-                && from.water() == tile.water()
-                && departure.embarked == q.profile.lead.embarked_at(tile)
-                && !slowed(to)
-            {
-                if q.profile
-                    .lead
-                    .denied_by(flags.closed(), q.nav.map.site(to).owner)
-                    || departure.turn == 0
-                        && q.avoid.is_some_and(|risk| {
-                            risk.levels[to.index()] != 0 && (!risk.water_only || tile.water())
-                        })
-                {
-                    continue;
-                }
-                let step = Mp::from_q8(raw.into());
-                let charge = step + departure.exit_cost;
-                let available = departure.remaining;
-                // A wait can gain by capping an expensive step at the
-                // refill or avoiding a stack penalty. Ordinary stops add
-                // at most 7 * 256, covered by the unused balance above.
-                if retry != u8::MAX
-                    && charge >= available
-                    && (mode.state.has_any_unit(to)
-                        || charge > available + q.profile.path_base(tile.water()))
-                {
-                    retry |= 1 << dir;
-                }
-                let Some(arrival) = cached_arrival(
-                    q,
-                    departure,
-                    to,
-                    tile.water(),
-                    node.parent == NONE,
-                    step,
-                    limit,
-                ) else {
-                    continue;
-                };
-                arrival
-            } else if cached.is_some()
-                && guarded == Some(false)
-                && q.profile.lead.blocked_district(guarded)
-            {
-                // A foreign, non-hostile defense cannot be removed by
-                // projecting an attack. Keep the original wait decision.
-                retry |= 1 << dir;
-                continue;
-            } else if let Some(raw) = cached
-                && guarded.is_none()
-                && flags.empty()
-                && !hidden_defender
-                && !slowed(to)
-            {
-                retry |= 1 << dir;
-                if q.profile
-                    .lead
-                    .denied_by(flags.closed(), q.nav.map.site(to).owner)
-                    || departure.turn == 0
-                        && q.avoid.is_some_and(|risk| {
-                            risk.levels[to.index()] != 0 && (!risk.water_only || tile.water())
-                        })
-                {
-                    continue;
-                }
-                let Some(step) = cached_shore(
-                    q,
-                    departure,
-                    to,
-                    from,
-                    tile,
-                    node.parent == NONE,
-                    Mp::from_q8(raw.into()),
-                    limit,
-                ) else {
-                    continue;
-                };
-                step
-            } else if flat_fog
+            let (at, score, water_stop) = if let Some((at, score)) = fog_step
                 && !known
                 && dir < 6
                 && !flags.explored()
                 && flags.empty()
                 && !slowed(to)
             {
-                // Keep the wait scan as for a full evaluation. An unseen
-                // water stop still consumes the balance after the step.
-                retry |= 1 << dir;
-                water_stop = node.water_stop;
-                let water = departure.embarked || q.profile.lead.domain == c6_rules::Domain::Sea;
-                let Some(step) =
-                    cached_arrival(q, departure, to, water, node.parent == NONE, Mp::ONE, limit)
-                else {
+                retry |= SETTLE_ONLY;
+                // An ordinary deep-fog step always costs one movement point.
+                // Waiting adds the unused balance and cannot avoid a stack
+                // penalty on an unknown child. Leave the wait in the queue.
+                if bounded && score >= *best {
                     continue;
-                };
-                step
-            } else {
-                let mut edge = q.nav.edge_tiles(p, from, tile, to, dir, check_shore);
-                edge.guarded = guarded;
-                if hidden_defender {
-                    edge.occupants.embarked_layers |=
-                        mode.state.rules().unit(mode.u.kind).layer_mask();
                 }
-                if mode.policy.knowledge != Knowledge::Observed {
-                    // CalculateMovementPoints prices the real board if either
-                    // end is explored. Deeper steps retain the domain of the
-                    // first one (Standard 17434, 30016 and 32891).
-                    match (revealed, known) {
-                        (false, true) => {
-                            // Price a return to explored terrain from the actual
-                            // shore. The first unknown step may have been land
-                            // even when the last one was water (Windows 53, 490015).
-                            edge.from = q.nav.beyond(p);
-                            if q.profile.lead.domain == c6_rules::Domain::Land {
-                                departure.embarked = edge.from.water() && !edge.from.land();
-                                if departure.embarked
-                                    && !tile.water()
-                                    && !q.profile.can_land_from_frontier(tile, dir)
-                                {
-                                    continue;
-                                }
-                            }
+                (Arrival { plot: to, ..at }, score, node.water_stop)
+            } else {
+                let masked = q.nav.masked_tile(to, flags);
+                let mut limit = Mp::MAX;
+                if bounded {
+                    let mut budget = *best - base - 1;
+                    if known && mode.prefer_land && masked.water() {
+                        if budget < WATER_PENALTY * 256 {
+                            continue;
                         }
-                        (true, false) if !q.profile.naval_lead() => {
-                            // PathValid checks crossings only into revealed
-                            // terrain, including landings (Windows 56, 871989).
-                            edge.from = edge.from.without_cliffs();
-                            let live = q.nav.beyond(to);
-                            if !live.water() {
-                                // Standard 44, 287455. A road into unexplored
-                                // rainforest.
-                                edge.to = live.across_frontier(q.profile.lead.domain);
-                            } else if q.profile.lead.can_embark {
-                                // Standard 45, 236361. A builder pays embarkation
-                                // on the first unknown coast, whatever its depth.
-                                // PathValid only checks CanEmbarkTo for a
-                                // revealed child (Windows 56, 519863).
-                                edge.to = TileNav::unexplored(c6_rules::Domain::Sea);
-                            } else {
-                                // A ship does not embark. Unknown ocean uses
-                                // the sea refill (Windows 53, 574320).
-                                water_stop = q.profile.lead.domain == c6_rules::Domain::Land;
-                            }
-                        }
-                        (false, false) => {
-                            water_stop = node.water_stop;
-                            let domain = if departure.embarked {
-                                c6_rules::Domain::Sea
-                            } else {
-                                q.profile.lead.domain
-                            };
-                            edge.from = TileNav::unexplored(domain);
-                            edge.to = edge.from;
-                        }
-                        _ => {}
+                        budget -= WATER_PENALTY * 256;
+                    }
+                    limit = Mp::from_q8(budget / PRICE_SCALE);
+                    if limit < floor {
+                        continue;
                     }
                 }
-                retry |= 1 << dir;
-                let Some(step) = q.ordered_step::<SOLO>(
-                    mode,
-                    departure,
-                    node.parent == NONE,
-                    to,
-                    edge,
-                    limit,
-                    slowed(to),
-                ) else {
-                    continue;
+                let cached = if SOLO && !PROBE && !planning && dir < 6 && known && flags.explored()
+                {
+                    terrain.map(|row| row[dir])
+                } else {
+                    None
                 };
-                step
-            };
-            if water_stop {
-                at.remaining = Mp::ZERO;
-            }
-            if planning {
-                if defended {
-                    cost = cost + at.remaining;
-                    at.remaining = Mp::ZERO;
-                    at.exit_cost = Mp::ZERO;
+                if let Some(raw) = cached {
+                    // This matches the cached domain. Occupants and closed
+                    // borders can only further restrict terrain admission.
+                    if raw == u16::MAX {
+                        continue;
+                    }
+                    // A fresh mover may pay only its balance. A later refill
+                    // costs at least one MP, on top of a voluntary wait.
+                    let cap = if node.parent == NONE && !node.at.remaining.is_zero() {
+                        node.at.remaining
+                    } else {
+                        node.at.remaining + Mp::ONE
+                    };
+                    if u32::from(raw) > limit.q8() && limit < cap {
+                        continue;
+                    }
                 }
-                s.visits.push(Visit {
-                    at,
-                    parent: p,
-                    first: slot.0 != s.generation,
-                    defended,
-                });
-                if dominated {
+                // AddReachablePosition checks placement even at the frontier.
+                // Preserve the observed occupancy and control masks.
+                let tile = if mode.policy.exploration == Exploration::CampPatrol && !known {
+                    q.nav.beyond(to)
+                } else {
+                    masked
+                };
+                if q.blocked_by_fire(tile, to) {
                     continue;
                 }
-            }
-            if to == goal && !at.can_stop {
-                // Standard 206994. A settler blocks a builder's
-                // arrival this turn. The search ends here instead
-                // of detouring to use the future-stack exemption.
-                return false;
-            }
-            if PROBE && (slot.0 == s.generation || !at.can_stop) {
-                continue;
-            }
-            let score = if PROBE {
-                q.goal.map_or(0, |g| q.geom.distance(to, g))
-            } else {
-                add(node.known, score_step(q, mode, at, cost, flags, masked))
+                // Placement checks embarked defenders even through fog on a
+                // revealed water tile. Keep their other effects out of sight.
+                let hidden_defender = known
+                    && !flags.visible()
+                    && tile.water()
+                    && mode.u.embarked
+                    && embarked_defender(mode.state, mode.u, to);
+                // PathValid blocks at a hostile city or defender only in sight.
+                // One in fog can be an intermediate step (Standard 55583 and
+                // 69854), but not for a ranged unit, which IsValidLocation
+                // rejects anywhere explored (Standard 44, 131934 and 45, 204042),
+                // even at an encampment (43, 215626) or as part of an escort.
+                let mut guarded = flags.guarded();
+                if !planning && guarded == Some(true) && !flags.visible() && q.projection.is_some()
+                {
+                    if q.profile.moving_members().any(|m| m.ranged_dominant) {
+                        continue;
+                    }
+                    if goal != to {
+                        guarded = None;
+                    }
+                }
+                let defended = planning
+                    && (guarded == Some(true)
+                        || q.nav.occupants(to).defender(q.profile.formations));
+                if controlled && !defended {
+                    continue;
+                }
+                let mut departure = node.at;
+                let mut water_stop = false;
+                // The cached price already includes terrain and river rules.
+                // Keep occupancy, control, domain changes and fog on ordered_step.
+                let (mut at, mut cost) = if let Some(raw) = cached
+                    && guarded.is_none()
+                    && flags.empty()
+                    && !hidden_defender
+                    && from.water() == tile.water()
+                    && departure.embarked == q.profile.lead.embarked_at(tile)
+                    && !slowed(to)
+                {
+                    if q.profile
+                        .lead
+                        .denied_by(flags.closed(), q.nav.map.site(to).owner)
+                        || departure.turn == 0
+                            && q.avoid.is_some_and(|risk| {
+                                risk.levels[to.index()] != 0 && (!risk.water_only || tile.water())
+                            })
+                    {
+                        continue;
+                    }
+                    let step = Mp::from_q8(raw.into());
+                    let charge = step + departure.exit_cost;
+                    let available = departure.remaining;
+                    // A wait can gain by capping an expensive step at the
+                    // refill or avoiding a stack penalty. Ordinary stops add
+                    // at most 7 * 256, covered by the unused balance above.
+                    if retry != u8::MAX
+                        && charge >= available
+                        && (mode.state.has_any_unit(to)
+                            || charge > available + q.profile.path_base(tile.water()))
+                    {
+                        retry |= 1 << dir;
+                    }
+                    let Some(arrival) = cached_arrival(
+                        q,
+                        departure,
+                        to,
+                        tile.water(),
+                        node.parent == NONE,
+                        step,
+                        limit,
+                    ) else {
+                        continue;
+                    };
+                    arrival
+                } else if cached.is_some()
+                    && guarded == Some(false)
+                    && q.profile.lead.blocked_district(guarded)
+                {
+                    // A foreign, non-hostile defense cannot be removed by
+                    // projecting an attack. Keep the original wait decision.
+                    retry |= 1 << dir;
+                    continue;
+                } else if let Some(raw) = cached
+                    && guarded.is_none()
+                    && flags.empty()
+                    && !hidden_defender
+                    && !slowed(to)
+                {
+                    retry |= 1 << dir;
+                    if q.profile
+                        .lead
+                        .denied_by(flags.closed(), q.nav.map.site(to).owner)
+                        || departure.turn == 0
+                            && q.avoid.is_some_and(|risk| {
+                                risk.levels[to.index()] != 0 && (!risk.water_only || tile.water())
+                            })
+                    {
+                        continue;
+                    }
+                    let Some(step) = cached_shore(
+                        q,
+                        departure,
+                        to,
+                        from,
+                        tile,
+                        node.parent == NONE,
+                        Mp::from_q8(raw.into()),
+                        limit,
+                    ) else {
+                        continue;
+                    };
+                    step
+                } else if flat_fog
+                    && !known
+                    && dir < 6
+                    && !flags.explored()
+                    && flags.empty()
+                    && !slowed(to)
+                {
+                    // The unknown step costs one MP on either departure. A wait
+                    // pays the unused balance too and cannot avoid stacking or
+                    // control here. Keep its pop and the normal settlement test.
+                    retry |= SETTLE_ONLY;
+                    water_stop = node.water_stop;
+                    let water =
+                        departure.embarked || q.profile.lead.domain == c6_rules::Domain::Sea;
+                    let Some(step) = cached_arrival(
+                        q,
+                        departure,
+                        to,
+                        water,
+                        node.parent == NONE,
+                        Mp::ONE,
+                        limit,
+                    ) else {
+                        continue;
+                    };
+                    step
+                } else {
+                    let mut edge = q.nav.edge_tiles(p, from, tile, to, dir, check_shore);
+                    edge.guarded = guarded;
+                    if hidden_defender {
+                        edge.occupants.embarked_layers |=
+                            mode.state.rules().unit(mode.u.kind).layer_mask();
+                    }
+                    if mode.policy.knowledge != Knowledge::Observed {
+                        // CalculateMovementPoints prices the real board if either
+                        // end is explored. Deeper steps retain the domain of the
+                        // first one (Standard 17434, 30016 and 32891).
+                        match (revealed, known) {
+                            (false, true) => {
+                                // Price a return to explored terrain from the actual
+                                // shore. The first unknown step may have been land
+                                // even when the last one was water (Windows 53, 490015).
+                                edge.from = q.nav.beyond(p);
+                                if q.profile.lead.domain == c6_rules::Domain::Land {
+                                    departure.embarked = edge.from.water() && !edge.from.land();
+                                    if departure.embarked
+                                        && !tile.water()
+                                        && !q.profile.can_land_from_frontier(tile, dir)
+                                    {
+                                        continue;
+                                    }
+                                }
+                            }
+                            (true, false) if !q.profile.naval_lead() => {
+                                // PathValid checks crossings only into revealed
+                                // terrain, including landings (Windows 56, 871989).
+                                edge.from = edge.from.without_cliffs();
+                                let live = q.nav.beyond(to);
+                                if !live.water() {
+                                    // Standard 44, 287455. A road into unexplored
+                                    // rainforest.
+                                    edge.to = live.across_frontier(q.profile.lead.domain);
+                                } else if q.profile.lead.can_embark {
+                                    // Standard 45, 236361. A builder pays embarkation
+                                    // on the first unknown coast, whatever its depth.
+                                    // PathValid only checks CanEmbarkTo for a
+                                    // revealed child (Windows 56, 519863).
+                                    edge.to = TileNav::unexplored(c6_rules::Domain::Sea);
+                                } else {
+                                    // A ship does not embark. Unknown ocean uses
+                                    // the sea refill (Windows 53, 574320).
+                                    water_stop = q.profile.lead.domain == c6_rules::Domain::Land;
+                                }
+                            }
+                            (false, false) => {
+                                water_stop = node.water_stop;
+                                let domain = if departure.embarked {
+                                    c6_rules::Domain::Sea
+                                } else {
+                                    q.profile.lead.domain
+                                };
+                                edge.from = TileNav::unexplored(domain);
+                                edge.to = edge.from;
+                            }
+                            _ => {}
+                        }
+                    }
+                    retry |= 1 << dir;
+                    let Some(step) = q.ordered_step::<SOLO>(
+                        mode,
+                        departure,
+                        node.parent == NONE,
+                        to,
+                        edge,
+                        limit,
+                        slowed(to),
+                    ) else {
+                        continue;
+                    };
+                    step
+                };
+                if water_stop {
+                    at.remaining = Mp::ZERO;
+                }
+                if planning {
+                    if defended {
+                        cost = cost + at.remaining;
+                        at.remaining = Mp::ZERO;
+                        at.exit_cost = Mp::ZERO;
+                    }
+                    s.visits.push(Visit {
+                        at,
+                        parent: p,
+                        first: slot.0 != s.generation,
+                        defended,
+                    });
+                    if dominated {
+                        continue;
+                    }
+                }
+                if to == goal && !at.can_stop {
+                    // Standard 206994. A settler blocks a builder's
+                    // arrival this turn. The search ends here instead
+                    // of detouring to use the future-stack exemption.
+                    return false;
+                }
+                if PROBE && (slot.0 == s.generation || !at.can_stop) {
+                    continue;
+                }
+                let score = if PROBE {
+                    q.goal.map_or(0, |g| q.geom.distance(to, g))
+                } else {
+                    add(node.known, score_step(q, mode, at, cost, flags, masked))
+                };
+                (at, score, water_stop)
             };
             let child = Node {
                 at,
