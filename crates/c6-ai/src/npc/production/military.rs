@@ -572,7 +572,10 @@ mod tests {
     #[test]
     fn fresh_reinforcement_requires_an_oil_surplus_but_retained_request_only_checks_stock() {
         let rules = c6_rules::stock_rules();
-        let tank = rules.units.iter().find(|d| d.key == "tank").unwrap();
+        // XP2 checks the actual training resource (Niter) separately
+        // from the Oil upkeep row selected by the AI unit index.
+        let musketman = rules.unit(UnitKind::Musketman);
+        assert_eq!(musketman.ai_maintenance(), Some(c6_core::ResourceKind::Oil));
         let oil = rules.resource(c6_core::ResourceKind::Oil);
         for (stock, demand, fresh, retained) in [
             (1, 2, true, true),
@@ -585,8 +588,8 @@ mod tests {
                     let center = w.state().cities().get(city).unwrap().plot;
                     w.set_resource(center, c6_core::ResourceKind::Oil);
                     w.grant_tech(actor, oil.reveal_tech.unwrap());
-                    w.grant_tech(actor, tank.prereq_tech.unwrap());
-                    w.set_strategic_stock(actor, c6_core::ResourceKind::Oil, stock);
+                    w.grant_tech(actor, musketman.prereq_tech.unwrap());
+                    w.set_strategic_stock(actor, c6_core::ResourceKind::Niter, stock);
                     w.add_power_fuel(actor, (c6_core::ResourceKind::Oil, demand));
                 },
                 |eval| {
@@ -595,12 +598,15 @@ mod tests {
                     let choose = |previous| {
                         eval.military
                             .reinforcement(v, c6_core::PlayerId::new(1), previous, |k| {
-                                (k == tank.kind).then_some(false)
+                                (k == musketman.kind).then_some(false)
                             })
                     };
-                    assert_eq!(choose(None), fresh.then_some(tank.kind));
-                    assert_eq!(choose(Some(tank.kind)), retained.then_some(tank.kind));
-                    assert_eq!(eval.military.efficiencies(v, tank).1, 256);
+                    assert_eq!(choose(None), fresh.then_some(musketman.kind));
+                    assert_eq!(
+                        choose(Some(musketman.kind)),
+                        retained.then_some(musketman.kind)
+                    );
+                    assert_eq!(eval.military.efficiencies(v, musketman).1, 256);
                 },
             );
         }
