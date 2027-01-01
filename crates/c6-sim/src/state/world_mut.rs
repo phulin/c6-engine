@@ -1547,7 +1547,7 @@ impl WorldMut<'_> {
         self.state.city_effects_changed(&cities, edit);
     }
 
-    fn empire_tables(&mut self, id: PlayerId) {
+    fn configure_empire_tables(&mut self, id: PlayerId) {
         if id.is_none() {
             return;
         }

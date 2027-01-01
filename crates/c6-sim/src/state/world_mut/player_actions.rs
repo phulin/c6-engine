@@ -729,14 +729,14 @@ impl WorldMut<'_> {
     pub fn set_human_difficulty(&mut self, id: PlayerId, value: Option<Difficulty>) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.set_human_difficulty(value);
-            self.empire_tables(id);
+            self.configure_empire_tables(id);
             self.state.player_output(id);
         }
     }
     pub fn set_computer_difficulty(&mut self, id: PlayerId, value: Option<Difficulty>) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.set_computer_difficulty(value);
-            self.empire_tables(id);
+            self.configure_empire_tables(id);
             self.state.player_output(id);
         }
     }

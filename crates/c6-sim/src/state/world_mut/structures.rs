@@ -580,7 +580,7 @@ impl WorldMut<'_> {
         player.original_capital = to;
         player.home_continent = Some(self.state.board.continent(city.plot));
         self.state.envoy_thresholds(owner);
-        self.empire_tables(owner);
+        // Capital and home-continent tests use the current seat during income calculation.
         self.empire_income(owner);
         self.state.player_trade(owner);
         self.set_city_is_original_capital(original, false);

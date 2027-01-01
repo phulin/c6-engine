@@ -307,7 +307,7 @@ impl WorldMut<'_> {
                 .changes
                 .diplomacy_changed(&mut self.state.derived, other, defeated);
         }
-        self.empire_tables(defeated);
+        self.empire_effects_changed(defeated, c6_rules::modifier::CityChange::Patronage);
         self.empire_income(defeated);
         self.state.player_trade(defeated);
     }

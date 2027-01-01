@@ -249,7 +249,7 @@ impl WorldMut<'_> {
                 self.state.cities.get_mut(id).unwrap().extra_palace_slots =
                     if leader == Some(Leader::Mvemba) { 4 } else { 0 };
             }
-            self.empire_tables(player);
+            self.configure_empire_tables(player);
             let cities = self.state.players.get(player).unwrap().cities.clone();
             self.state.owned_yields(&cities);
             self.state.player_trade(player);
