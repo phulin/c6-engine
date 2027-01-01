@@ -1,5 +1,6 @@
 use super::*;
 impl Evaluation<'_> {
+    #[inline]
     pub fn matches(&self, pred: &Predicate) -> bool {
         matches!(pred, Predicate::Always) || self.evaluate(pred).unwrap_or(false)
     }

@@ -32,6 +32,8 @@ impl GovernorKind {
     /// XP2 caps lifetime points by all promotion definitions, including
     /// appointments and leader-specific titles.
     pub const TITLE_LIMIT: u8 = (Self::COUNT + GovernorPromotion::ALL.len()) as u8;
+    pub const GARRISON_LOYALTY: i32 = 4;
+    pub const EMISSARY_LOYALTY: i32 = 2;
     pub const BISHOP_PRESSURE_PERCENT: i32 = 100;
     pub const GRAND_INQUISITOR_STRENGTH: i32 = 10;
     pub const fn turns_to_establish(self) -> u8 {
@@ -57,26 +59,6 @@ pub(crate) fn install(rules: &mut crate::Ruleset) {
             op,
         })
     };
-    // Regional loyalty is credited to the governor's player, including when
-    // the governor is visiting a City-State. The plot is the receiving center.
-    add(
-        Plot,
-        LoyaltyPerTurn,
-        All(vec![
-            EstablishedPromotion(GarrisonCommander),
-            FriendlyTerritory,
-        ]),
-        Add(4),
-    );
-    add(
-        Plot,
-        LoyaltyPerTurn,
-        All(vec![
-            EstablishedPromotion(Emissary),
-            Not(Box::new(FriendlyTerritory)),
-        ]),
-        Add(2),
-    );
     add(
         City,
         PressurePercent,

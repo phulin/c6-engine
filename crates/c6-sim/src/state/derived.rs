@@ -693,6 +693,13 @@ impl GameState {
         }
     }
 
+    pub(super) fn loyalty_modifiers(&mut self, city: CityId, old: i16, new: i16) {
+        let rules = self.rules();
+        self.derived_mut()
+            .effects
+            .change_loyalty(rules, city, old, new);
+    }
+
     pub(super) fn city_tables(&mut self, id: CityId) {
         self.refresh_city_effects(&[id], true);
     }

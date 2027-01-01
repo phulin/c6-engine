@@ -59,6 +59,33 @@ impl Effects {
         plot.plot = Some(c.plot);
         *slot = Some(Arc::new([table, Table::build(plot, TargetKind::Plot)]));
     }
+    // Only the percentage channels use the global loyalty bands. The
+    // Monument's flat culture also depends on its operating status.
+    pub(crate) fn change_loyalty(
+        &mut self,
+        rules: &c6_rules::CompiledRules,
+        city: CityId,
+        old: i16,
+        new: i16,
+    ) {
+        let Some(slot) = self.cities[city.index()].as_mut() else {
+            return;
+        };
+        for channel in [Channel::YieldPercent, Channel::LoyaltyGrowthPercent] {
+            for row in rules.modifiers.slice(TargetKind::City, channel) {
+                if let (Predicate::CityLoyalty { min, max }, ModifierOp::AddPercent(amount)) =
+                    (&row.def.predicate, &row.def.op)
+                {
+                    let band = *min..=*max;
+                    let delta = i32::from(band.contains(&new)) - i32::from(band.contains(&old));
+                    if delta != 0 {
+                        Arc::make_mut(slot)[0].scalars[channel as usize] += amount * delta;
+                    }
+                }
+            }
+        }
+    }
+
     pub(crate) fn refresh_unit(&mut self, s: &GameState, id: UnitId) {
         self.units.resize(s.units().slot_count(), None);
         let ctx = Evaluation::for_unit(s, id);
@@ -233,6 +260,7 @@ fn settled(p: &Predicate) -> bool {
     use Predicate::*;
     match p {
         Always
+        | MajorHandicap { .. }
         | HasTech(_)
         | HasCivic(_)
         | Retired(_)
@@ -359,8 +387,12 @@ impl Table {
         }
         // A retained specialty requirement overrides the count until
         // the policy is detached. Nested count checks use current districts.
+        let loyalty_band = matches!(
+            channel,
+            Channel::YieldPercent | Channel::LoyaltyGrowthPercent
+        ) && matches!(m.def.predicate, Predicate::CityLoyalty { .. });
         let live = matches!(m.def.predicate, Predicate::SpecialtyDistricts(_))
-            || !settled(&m.def.predicate)
+            || (!loyalty_band && !settled(&m.def.predicate))
             || channel == Channel::BuildingYieldPercent
             || (m.def.target == TargetKind::City && itemized(channel))
             || district_bonus(m).is_some();
@@ -395,7 +427,14 @@ impl Table {
                     *scalar = adjust(ctx.state.game_speed().adjust(n))
                 }
                 ModifierOp::Add(n) | ModifierOp::AddPercent(n) => *scalar = adjust(n),
-                ModifierOp::AddYields(y) => {
+                ModifierOp::HandicapScale { .. } => {
+                    *scalar = adjust(ctx.scalar_rows(channel, 0, std::iter::once(m), |_, _| {}));
+                }
+                ModifierOp::AddYields(_) | ModifierOp::HandicapYields { .. } => {
+                    let y = match m.def.op {
+                        ModifierOp::AddYields(y) => y,
+                        _ => ctx.sum_entries(std::iter::once(m), channel, None),
+                    };
                     if let Some(row) = self.yields.iter_mut().find(|row| row.0 == channel) {
                         if add {
                             row.1 += y;
@@ -506,6 +545,7 @@ impl<'a> Evaluation<'a> {
             TargetKind::Player
         })
     }
+    #[inline]
     pub(super) fn table(&self, target: TargetKind) -> Option<&'a Table> {
         use TargetKind::*;
         let p = self.player?;

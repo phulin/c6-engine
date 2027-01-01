@@ -264,6 +264,9 @@ impl WorldMut<'_> {
         }
         // Only the Monument's extra culture enters fixed income.
         let new = self.state.cities.get(id).unwrap().loyalty;
+        if old != new {
+            self.state.loyalty_modifiers(id, old, new);
+        }
         if (old == 100) != (new == 100) {
             self.state.local_income(id);
         } else {

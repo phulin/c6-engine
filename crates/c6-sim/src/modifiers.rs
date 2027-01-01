@@ -123,16 +123,22 @@ pub(crate) fn coastal_wonders<'a>(
 
 /// Sum scalar modifiers for `(target, channel)`.
 impl Evaluation<'_> {
+    #[inline]
     pub fn sum_i32(&self, target: TargetKind, channel: Channel) -> i32 {
         if let Some(table) = self.table(target) {
             let base = table.scalars[channel as usize];
             if !table.has_rows(channel) {
                 return base;
             }
-            return self.scalar_rows(channel, base, table.live(self, channel), |_, _| {});
+            return self.conditional_sum(table, channel, base);
         }
         self.scalar_contributions(target, channel, |_, _| {})
     }
+    #[inline(never)]
+    fn conditional_sum(&self, table: &tables::Table, channel: Channel, base: i32) -> i32 {
+        self.scalar_rows(channel, base, table.live(self, channel), |_, _| {})
+    }
+
     pub(crate) fn scalar_contributions(
         &self,
         target: TargetKind,

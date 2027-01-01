@@ -203,22 +203,25 @@ fn pressure_for_owner(
         {
             apply(4 * ONE);
         }
-        for &(governor, site, turns) in &p.governors.sites {
-            if turns < governor.turns_to_establish()
-                || p.governor_assignments[governor as usize] != site
-                || p.governors.earned[governor as usize] & !1 == 0
-            {
-                continue;
-            }
-            let Some(source) = state.cities().get(site) else {
-                continue;
-            };
-            if state.board().geometry().distance(city.plot, source.plot) > LOYALTY_RADIUS + 1 {
-                continue;
-            }
-            let mut ctx = Evaluation::for_city_as(state, id, site);
-            ctx.plot = Some(city.plot);
-            apply(ONE * ctx.sum_i32(TargetKind::Plot, Channel::LoyaltyPerTurn));
+        // The receiving plot's actual owner selects the promotion, even
+        // during capture previews. Amani can be posted in a foreign city.
+        let (title, amount) = if state.board().owner(city.plot) == Some(id) {
+            (
+                c6_rules::GovernorPromotion::GarrisonCommander,
+                GovernorKind::GARRISON_LOYALTY,
+            )
+        } else {
+            (
+                c6_rules::GovernorPromotion::Emissary,
+                GovernorKind::EMISSARY_LOYALTY,
+            )
+        };
+        let site = p.governor_assignments[title.governor() as usize];
+        if p.has_established_promotion(site, title)
+            && let Some(source) = state.cities().get(site)
+            && state.board().geometry().distance(city.plot, source.plot) <= LOYALTY_RADIUS + 1
+        {
+            apply(ONE * amount);
         }
     }
 
