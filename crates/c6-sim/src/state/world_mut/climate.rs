@@ -308,9 +308,22 @@ impl WorldMut<'_> {
             .find(|w| w.prevents_floods)
             .and_then(|w| self.state.operating_wonder_city(w.kind))
         {
-            let plots = self.state.cities.get(city).unwrap().territory.clone();
-            self.state.weather_yields(&plots);
+            self.refresh_floodplain_faith(city);
         }
+    }
+
+    pub(super) fn refresh_floodplain_faith(&mut self, city: c6_core::CityId) {
+        let plots: Vec<_> = self
+            .state
+            .cities
+            .get(city)
+            .unwrap()
+            .territory
+            .iter()
+            .copied()
+            .filter(|&p| !self.board().floodplain_rivers(p).is_empty())
+            .collect();
+        self.state.weather_yields(&plots);
     }
 
     pub fn record_event_count(

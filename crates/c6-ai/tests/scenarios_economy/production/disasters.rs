@@ -157,6 +157,12 @@ fn great_bath_tracks_flood_history_and_protects_at_half_fertility() {
             economy::plot_yields(sim.state(), plot(3), Some(A)).faith,
             if damaged { 0 } else { 100 }
         );
+        // The opposite floodplain lies two tiles from the wonder.
+        sim.world_mut().set_wonder_pillaged(plot(1), !damaged);
+        assert_eq!(
+            economy::plot_yields(sim.state(), plot(3), Some(A)).faith,
+            if damaged { 100 } else { 0 }
+        );
     }
 }
 

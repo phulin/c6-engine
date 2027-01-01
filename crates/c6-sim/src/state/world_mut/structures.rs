@@ -1015,7 +1015,13 @@ impl WorldMut<'_> {
             self.runtime.changes.supply.insert(owner.index());
             self.state.envoy_thresholds(owner);
             self.empire_tables(owner);
-            let effects = &self.state.rules().wonder(kind).modifiers;
+            let def = self.state.rules().wonder(kind);
+            // Great Bath credits earlier floods across the host city. Damage
+            // or removal withdraws that same credit, even on distant plots.
+            if def.prevents_floods {
+                self.refresh_floodplain_faith(id);
+            }
+            let effects = &def.modifiers;
             // Some wonders (Eiffel Tower, Huey Teocalli) affect every city.
             if effects.iter().any(|m| {
                 m.target == TargetKind::Plot
