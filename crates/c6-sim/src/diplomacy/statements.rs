@@ -306,7 +306,12 @@ pub(crate) fn start(w: &mut WorldMut<'_>, requester: PlayerId) {
 
 pub(crate) fn settle(w: &mut WorldMut<'_>, requester: PlayerId) {
     let turn = w.state().turn();
-    for i in 0..w.state().players().slot_count() {
+    for i in w
+        .state()
+        .diplomacy()
+        .statement_targets(requester)
+        .iter_ones()
+    {
         let target = PlayerId::from_index(i);
         let mut req = w.state().diplomacy().requirements(requester, target);
         if req.ignored_pledges != 0 {

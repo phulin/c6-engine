@@ -398,6 +398,25 @@ impl DiplomacyMatrix {
         self.cells[i].influence_blocked = blocked;
     }
 
+    /// Only these pairs can change during statement settlement. Merge the
+    /// sparse pledges and the history row in player slot order.
+    pub(crate) fn statement_targets(&self, owner: PlayerId) -> BitMask64 {
+        let mut targets = BitMask64::EMPTY;
+        for (from, to, req) in &self.requirements {
+            if *from == owner && req.ignored_pledges != 0 {
+                targets.insert(to.index());
+            }
+        }
+        let start = owner.index() * self.stride;
+        for (i, relation) in self.cells[start..start + self.stride].iter().enumerate() {
+            let history = &relation.history;
+            if history.demands.value != 0 || history.denounced_on.is_some() {
+                targets.insert(i);
+            }
+        }
+        targets
+    }
+
     pub(in crate::state) fn set_history(
         &mut self,
         a: PlayerId,
