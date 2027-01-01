@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 pub struct UnitGrants {
     /// A modifier attached to this ship, separate from inheritable abilities.
     pub sea_movement: i32,
+    pub(crate) embarked_after_finish: bool,
     pub religious_shores: bool,
     pub(crate) retained_guidance: bool,
     pub experience_percent: i32,

@@ -350,7 +350,7 @@ impl Member {
         MoveClass(
             self.domain,
             self.can_embark,
-            self.started_embarked,
+            self.formation_domain == Domain::Sea,
             self.ocean,
             self.exemptions,
         )
@@ -494,7 +494,11 @@ impl Member {
             projects_attack: def.is_combat() || def.flags.theological_attack,
             ranged_dominant: def.ranged.max(def.bombard) > def.melee,
             started_embarked: u.embarked,
-            formation_domain: if u.embarked { Domain::Sea } else { def.domain },
+            formation_domain: if u.embarked && !s.unit_grants(u.id).embarked_after_finish {
+                Domain::Sea
+            } else {
+                def.domain
+            },
             captures: def.can_capture_on_entry(),
             can_embark: def.domain != Domain::Sea
                 && (embark(p)

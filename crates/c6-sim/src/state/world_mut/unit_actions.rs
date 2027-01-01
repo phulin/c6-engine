@@ -70,8 +70,21 @@ impl WorldMut<'_> {
 
     pub fn set_unit_movement(&mut self, id: UnitId, value: MovementPoints) {
         if let Some(u) = self.state.units.get_mut(id) {
+            if u.movement != value
+                && let Some(g) = self.state.unit_grants.get_mut(id.index())
+            {
+                g.embarked_after_finish = false;
+            }
             u.movement = value;
         }
+    }
+
+    // InitUnit finishes moves before SetEmbarked. The unit is at sea,
+    // but the formation prices crossings as land until SyncMovesRemaining
+    // updates its attributes (Windows 53, 1785786).
+    pub(crate) fn embark_reinforcement(&mut self, id: UnitId) {
+        self.set_unit_embarked(id, true);
+        self.grants(id).unwrap().embarked_after_finish = true;
     }
 
     pub fn begin_unit_turn(
@@ -82,6 +95,9 @@ impl WorldMut<'_> {
         eligible_to_heal: bool,
     ) {
         if let Some(u) = self.state.units.get_mut(id) {
+            if let Some(g) = self.state.unit_grants.get_mut(id.index()) {
+                g.embarked_after_finish = false;
+            }
             u.movement = movement;
             u.movement_start = movement;
             u.has_moved = false;
