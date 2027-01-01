@@ -8,12 +8,10 @@ mod travel;
 use crate::WorldMut;
 use crate::state::{GameState, TradeRoute};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
-#[cfg(test)]
-pub(crate) use travel::settle_route;
+
 pub use travel::settle_routes;
 pub(crate) use travel::{
-    advance_route, annex, apply_establish_route, complete_route, connect_capital, extend_routes,
-    refresh_itineraries,
+    annex, apply_establish_route, connect_capital, extend_routes, refresh_itineraries, settle_route,
 };
 
 pub const LAND_TRADE_RANGE: u32 = 15;

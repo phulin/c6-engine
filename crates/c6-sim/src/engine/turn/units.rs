@@ -98,20 +98,19 @@ impl Simulator {
                 // Dispatch already consumed the first step. Recheck the
                 // live edge in case an earlier operation recalled the unit.
                 let route = self.state.trade_routes().iter().find_map(|(key, route)| {
-                    (route.trader_unit == id
-                        && route.owner == actor
-                        && route.started_turn < self.state.turn())
-                    .then_some(key)
+                    (route.trader_unit == id).then_some((key, route.started_turn))
                 });
-                if let Some(key) = route {
-                    let movement = u.movement;
-                    let can_move = !movement.is_zero();
-                    let returned =
-                        crate::economy::trade::advance_route(&mut self.world_mut(), key, can_move);
-
-                    if returned {
-                        crate::economy::trade::complete_route(&mut self.world_mut(), key);
+                if let Some((key, start)) = route {
+                    if start < self.state.turn() {
+                        let can_move = !u.movement.is_zero();
+                        crate::economy::trade::settle_route(&mut self.world_mut(), key, can_move);
                     }
+                    continue;
+                }
+                // RelocateTrader clears orders only if the trader changes
+                // plots. Otherwise CheckComplete ends the orphaned order here.
+                if matches!(u.orders.operation, Some(Active(EstablishTradeRoute { .. }))) {
+                    movement::orders::clear(&mut self.world_mut(), id, true);
                     continue;
                 }
             }

@@ -185,6 +185,10 @@ impl WorldMut<'_> {
         if let Some(unit) = self.state.units.get_mut(trader) {
             unit.last_trade_partner = recipient;
         }
+        self.set_unit_orders(
+            trader,
+            UnitOrders::active(crate::state::UnitOperation::EstablishTradeRoute { destination }),
+        );
         let started_turn = route.started_turn;
         let id = self.state.trade_routes.insert(route);
         let edge = self.trade_edge(origin, destination);

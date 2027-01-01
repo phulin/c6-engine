@@ -292,3 +292,31 @@ fn spent_trader_checks_actual_home_and_retains_cursor_after_path_refresh() {
     let (h, _) = w.state().trade_history().next().unwrap();
     assert_eq!((h.index, h.outward, h.removals), (0, false, 2));
 }
+
+// Windows 55, 498810 and 500178. Losing the destination while the trader
+// is home leaves MakeTradeRoute in place until the replacement deactivates it.
+#[test]
+fn replacing_a_cancelled_route_at_home_still_spends_the_traders_moves() {
+    let (mut state, home, port, _, trader) = crossing();
+    unlock(&mut state.world_mut(&mut crate::SimRuntime::setup()));
+    let mut sim = checkpoint(&state);
+    send(&mut sim, trader, port);
+    let id = sim.state().trade_routes().iter().next().unwrap().0;
+    let origin = sim.state().cities().get(home).unwrap().plot;
+    let mut w = sim.world_mut();
+    w.move_unit(trader, origin);
+    w.set_unit_embarked(trader, false);
+    w.cancel_trade_route(id);
+    assert!(w.unit(trader).has_pending_operation());
+    w.begin_unit_turn(trader, c6_core::MovementPoints::from_whole(2), 1, true);
+    assert!(trade::prepare_route(w.state(), ROME, trader, port).is_ok());
+    let request = Command::Unit(UnitOrder::EstablishTradeRoute {
+        trader,
+        destination: port,
+    });
+    assert!(!sim.submit_operation(ROME, request).unwrap());
+    let u = sim.state().units().get(trader).unwrap();
+    assert!(u.movement.is_zero());
+    assert!(u.has_pending_operation());
+    assert!(sim.state().trade_routes().is_empty());
+}

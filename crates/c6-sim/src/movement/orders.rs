@@ -356,7 +356,9 @@ pub(crate) fn clear(w: &mut WorldMut<'_>, id: UnitId, wake: bool) {
     if matches!(
         u.orders.kind(),
         Some(crate::state::UnitOperation::EstablishTradeRoute { .. })
-    ) {
+    ) && !super::placement::cancel_active_trade(w, id)
+    {
+        // Deactivate finishes moves even if the route has already gone.
         super::finish_preserving_activity(w, id);
     }
     let u = w.unit(id);

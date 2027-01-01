@@ -235,7 +235,7 @@ pub(crate) fn settle_route(world: &mut WorldMut<'_>, id: TradeRouteId, can_move:
 
 /// Move the trader and report whether CheckComplete should expire its route.
 /// FinishMoves still sees the route on the final step home.
-pub(crate) fn advance_route(world: &mut WorldMut<'_>, id: TradeRouteId, can_move: bool) -> bool {
+fn advance_route(world: &mut WorldMut<'_>, id: TradeRouteId, can_move: bool) -> bool {
     let Some(r) = world.state().trade_routes().get(id) else {
         return false;
     };
@@ -301,8 +301,9 @@ pub(crate) fn advance_route(world: &mut WorldMut<'_>, id: TradeRouteId, can_move
     remaining == 0
 }
 
-pub(crate) fn complete_route(world: &mut WorldMut<'_>, id: TradeRouteId) {
+fn complete_route(world: &mut WorldMut<'_>, id: TradeRouteId) {
     if let Some(route) = world.remove_trade_route(id) {
+        world.complete_operation(route.trader_unit);
         // ExpireRoute creates both posts before cleanup signals
         // successful completion to the era manager.
         for city in [route.origin, route.destination] {

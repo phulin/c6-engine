@@ -130,7 +130,6 @@ impl WorldMut<'_> {
             u.acted_this_turn = true;
         }
         self.set_unit_embarked(id, embarked);
-        self.set_unit_orders(id, UnitOrders::IDLE);
     }
     pub fn finish_unit_step(
         &mut self,
