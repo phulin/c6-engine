@@ -6,7 +6,7 @@ use crate::npc::{ActivationPhase, production::EconomicActivation, research::Trac
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::npc) struct HomelandPass {
     pub(in crate::npc) settlers: Option<crate::npc::settlement::Plan>,
-    pub(super) outside: Option<Vec<(UnitId, Option<(PlotId, Option<c6_core::ImprovementKind>)>)>>,
+    pub(super) outside: Option<Vec<(UnitId, (PlotId, Option<c6_core::ImprovementKind>))>>,
     pub(super) evacuations: Option<Vec<refuge::Evacuation>>,
 }
 

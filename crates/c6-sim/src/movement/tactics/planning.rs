@@ -8,6 +8,8 @@ pub struct PlannedPosition {
     /// One-based, including a possible delay after a second-turn move.
     pub turn: u32,
     pub occupant: Option<UnitId>,
+    /// Placement can veto the bid after the tactical damage forecast.
+    pub blocked: bool,
 }
 
 impl SpatialQueries<'_> {
@@ -253,7 +255,7 @@ impl SpatialQueries<'_> {
             if source.unit_remaining.is_none() {
                 continue;
             }
-            if !check_occupant
+            let blocked = !check_occupant
                 && player.kind != crate::state::PlayerKind::Major
                 && plot != u.plot
                 && self.state.units_at(plot).any(|id| {
@@ -261,10 +263,7 @@ impl SpatialQueries<'_> {
                         other.owner != self.actor
                             && self.state.rules().unit(other.kind).formation == def.formation
                     })
-                })
-            {
-                continue;
-            }
+                });
             if !melee
                 && !capture
                 && (support || range > 2)
@@ -328,6 +327,7 @@ impl SpatialQueries<'_> {
                 plot,
                 turn: at.turn + 1 + u32::from(delay),
                 occupant,
+                blocked,
             });
             // XP2 keeps the first six distinct origins per target in child visit order.
             if positions.len() == 6 {

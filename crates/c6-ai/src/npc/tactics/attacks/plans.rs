@@ -318,6 +318,9 @@ impl Plans {
                     for p in q.candidate_positions(u.id, AttackMode::Melee, e.plot, true) {
                         let damage = 150;
                         source.potential_kill |= damage > i32::from(e.hp);
+                        if p.blocked {
+                            continue;
+                        }
                         source.attacks.push(Prediction {
                             target: CombatTarget::Unit(e.id),
                             target_plot: e.plot,
@@ -418,9 +421,11 @@ impl Source {
             }
         } else {
             for p in q.candidate_positions(u.id, AttackMode::Melee, e.plot, true) {
-                if !self.occupations[before..]
-                    .iter()
-                    .any(|x| x.origin == p.plot)
+                self.potential_kill |= damage > i32::from(e.hp);
+                if !p.blocked
+                    && !self.occupations[before..]
+                        .iter()
+                        .any(|x| x.origin == p.plot)
                 {
                     self.occupations.push(Entry {
                         target: e.id,
@@ -469,7 +474,9 @@ impl Source {
             for p in positions {
                 let prediction = Prediction::simulate(v, u, a, p.plot, p.turn, priority);
                 self.potential_kill |= prediction.damage > i32::from(a.target_hp);
-                self.attacks.push(prediction);
+                if !p.blocked {
+                    self.attacks.push(prediction);
+                }
             }
             break;
         }

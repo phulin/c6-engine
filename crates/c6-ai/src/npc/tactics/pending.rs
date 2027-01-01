@@ -206,8 +206,18 @@ impl Activation {
                 if v.visible_target(mode, plot) != Some(target) {
                     return None;
                 }
-                targets.refresh(v);
-                rampage::attack(v, targets, u, mode, plot)
+                // The target belongs to the rampage that selected it,
+                // which need not be this attacker's original tribe.
+                if v.can_attack(u.id, mode, plot) {
+                    self.queue(FinishMoves(u.id));
+                    Some(Command::Combat(CombatOrder::Attack {
+                        attacker: u.id,
+                        mode,
+                        plot,
+                    }))
+                } else {
+                    finish(v, u.id)
+                }
             }
             RampageOccupy { unit, plot, target } => {
                 let unit = assigned(unit, Some(plot))?.id;

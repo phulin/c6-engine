@@ -208,6 +208,7 @@ impl SpatialQueries<'_> {
             let sets_one = exposure || capture && range > 0;
             let mut tiles = Vec::new();
             let mut movable_land = Vec::new();
+            let mut raid_targets = Vec::new();
             let mut guarded = Vec::new();
             let mut ranged_guards = Vec::new();
             // Ranged units can take a settler by entering its tile. For
@@ -307,10 +308,9 @@ impl SpatialQueries<'_> {
                     };
                     if raid && mode == Influence::Military && !s.board().terrain(from).is_water() {
                         movable_land.push(from);
-                    } else {
-                        for (p, _) in g.in_radius(from, range) {
-                            add(p)
-                        }
+                    }
+                    for (p, _) in g.in_radius(from, range) {
+                        add(p)
                     }
                     if capture && budget.is_some_and(MovementPoints::is_zero) {
                         return;
@@ -366,6 +366,9 @@ impl SpatialQueries<'_> {
                                         && !player.remembered[p.index()].terrain.is_water()
                                 }
                             {
+                                if mode == Influence::Military {
+                                    raid_targets.push(p);
+                                }
                                 add(p)
                             }
                         }
@@ -398,7 +401,13 @@ impl SpatialQueries<'_> {
             tiles.dedup();
             movable_land.sort_unstable();
             movable_land.dedup();
-            tiles.extend(movable_land);
+            // Movable tiles are excluded from the ranged set. Only the
+            // separate coastal raid ring may contribute a second hit.
+            tiles.extend(
+                movable_land
+                    .into_iter()
+                    .filter(|p| raid_targets.contains(p)),
+            );
             let power = if sets_one { 1 } else { power };
             for p in &tiles {
                 map.sum[p.index()] += u32::from(power);

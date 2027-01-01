@@ -39,23 +39,6 @@ pub(super) fn act_on_tile(
         .then_some(Command::Combat(CombatOrder::Occupy(unit, action)))
 }
 
-pub(super) fn attack(
-    v: &PlayerView<'_>,
-    targets: &Targets,
-    u: &Unit,
-    mode: AttackMode,
-    plot: PlotId,
-) -> Option<Command> {
-    let owner = enemy(v, u)?;
-    (objective(v, targets, owner, plot) == Some(Objective::Attack)
-        && v.can_attack(u.id, mode, plot))
-    .then_some(Command::Combat(CombatOrder::Attack {
-        attacker: u.id,
-        mode,
-        plot,
-    }))
-}
-
 impl MinorSeat {
     pub(in crate::npc) fn rampage(
         &mut self,
@@ -122,21 +105,49 @@ impl MinorSeat {
                 continue;
             };
             if goal == Objective::Attack {
-                if let Some((prev, m)) = self.activation.rampagers.iter().find_map(|&prev| {
-                    [AttackMode::Ranged, AttackMode::Bombard]
+                // ExecuteAttack works through all ranged actors left over
+                // from earlier rampagers, including those outside range.
+                for &prev in &self.activation.rampagers {
+                    let Some(a) = v.own_unit(prev).filter(|a| !a.movement.is_zero()) else {
+                        continue;
+                    };
+                    let Some((m, reach)) = [AttackMode::Ranged, AttackMode::Bombard]
                         .into_iter()
-                        .find(|&m| v.can_attack(prev, m, plot))
-                        .map(|m| (prev, m))
-                }) {
+                        .find_map(|m| v.attack_range(prev, m).map(|r| (m, r)))
+                    else {
+                        continue;
+                    };
+                    if v.can_attack(prev, m, plot) {
+                        command = Some(Command::Combat(CombatOrder::Attack {
+                            attacker: prev,
+                            mode: m,
+                            plot,
+                        }));
+                        self.activation.queue(PendingStep::FinishMoves(prev));
+                    } else if let Some(cmd) =
+                        advance(v, q, &self.activation.battle.plans, a, m, reach, plot)
+                    {
+                        if let Some(from) = PendingStep::destination(&cmd)
+                            && let Some(target) = v.visible_target(m, plot)
+                        {
+                            self.activation.queue(PendingStep::RampageAttack {
+                                target,
+                                unit: PendingActor::for_unit(v, &self.operations, prev),
+                                from,
+                                plot,
+                                mode: m,
+                            });
+                        }
+                        command = Some(cmd);
+                    } else {
+                        continue;
+                    }
                     self.activation.done.push(prev);
                     self.activation.rampagers.retain(|&i| i != prev);
                     self.activation.progress = Progress::Rampage(slot);
-                    self.activation.queue(PendingStep::FinishMoves(prev));
-                    command = Some(Command::Combat(CombatOrder::Attack {
-                        attacker: prev,
-                        mode: m,
-                        plot,
-                    }));
+                    break;
+                }
+                if command.is_some() {
                     break;
                 }
             }

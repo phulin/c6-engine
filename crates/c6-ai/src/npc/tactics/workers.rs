@@ -665,12 +665,16 @@ impl Contracts {
                 } else if let Some(k) = v.first_improvement_site(plot) {
                     previous = Some((plot, Some(k)));
                 }
-                orders.push((unit, previous));
+                if let Some(request) = previous {
+                    orders.push((unit, request));
+                }
             }
             orders.reverse();
             activation.homeland_pass().outside = Some(orders);
         }
-        while let Some((unit, request)) = activation.homeland_pass().outside.as_mut()?.pop() {
+        while let Some((unit, (plot, improvement))) =
+            activation.homeland_pass().outside.as_mut()?.pop()
+        {
             let Some(u) = v
                 .own_unit(unit)
                 .filter(|u| activation.homeland_recruit(v, u))
@@ -678,9 +682,6 @@ impl Contracts {
                 continue;
             };
             activation.done.push(unit);
-            let Some((plot, improvement)) = request else {
-                continue;
-            };
             if let Some(improvement) = improvement {
                 if v.legal_improvements(unit).contains(&improvement) {
                     return Some(Command::Unit(UnitOrder::ImproveTile {

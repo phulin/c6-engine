@@ -222,23 +222,38 @@ impl MinorSeat {
                     break;
                 }
                 let plans = &self.activation.battle.plans;
-                if u.tribe
-                    .and_then(|t| v.own_tribe(t))
-                    .is_some_and(|t| t.defender == unit)
-                    && !v.units_in_slot_order().any(|(id, a)| {
-                        self.activation.available(id)
-                            && eligible_unit(v, a, &self.operations)
-                            && !a
-                                .tribe
-                                .and_then(|t| v.own_tribe(t))
-                                .is_some_and(|t| t.defender == id)
-                            && plans.reaches(id, p, 1)
-                    })
-                {
-                    continue;
-                }
                 if !plans.reaches(unit, p, 1) {
                     continue;
+                }
+                let defender = |id, a: &Unit| {
+                    v.player().kind == PlayerKind::CityState && self.standing.contains(id)
+                        || a.tribe
+                            .and_then(|t| v.own_tribe(t))
+                            .is_some_and(|t| t.defender == id)
+                };
+                if defender(unit, u) {
+                    // Before the first field unit there is a single waiting
+                    // slot. Each new eligible defender replaces its predecessor.
+                    let mut seen = false;
+                    let mut waiting = None;
+                    let mut admitted = false;
+                    for (id, a) in v.units_in_slot_order() {
+                        if !self.activation.available(id)
+                            || !eligible_unit(v, a, &self.operations)
+                            || !plans.reaches(id, p, 1)
+                        {
+                            continue;
+                        }
+                        if !defender(id, a) {
+                            admitted = !seen || waiting == Some(unit);
+                            break;
+                        }
+                        seen |= id == unit;
+                        waiting = Some(id);
+                    }
+                    if !admitted {
+                        continue;
+                    }
                 }
                 let (command, pending) = if p == u.plot {
                     if v.can_pillage(unit) {
