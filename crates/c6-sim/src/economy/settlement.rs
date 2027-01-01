@@ -521,9 +521,11 @@ fn trained_yields(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::UnitKind) {
         .sum_i32(TargetKind::City, Channel::TrainedCulturePercent);
     let cost = w.state().game_speed().adjust(def.cost);
     // BASILIKOI_PAIDES_SCIENCE_TRAINED_UNIT is a permanent grant.
-    // Pillaging stops training XP but leaves the science award (52, T362).
-    if c.has_building(c6_core::BuildingKind::BasilikoiPaides) {
-        crate::progression::instant_science(w, owner, cost * 25);
+    // It survives pillage and even the loss of the Encampment (52, T362 and T427).
+    let grants = i32::from(c.lost_basilikoi_grants)
+        + i32::from(c.has_building(c6_core::BuildingKind::BasilikoiPaides));
+    if grants != 0 {
+        crate::progression::instant_science(w, owner, cost * 25 * grants);
     }
     if culture > 0 {
         // ScaleByPercentage truncates to Q8 after speed adjusts the integer base cost.

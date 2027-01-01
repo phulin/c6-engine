@@ -562,6 +562,7 @@ impl<'a> WorldMut<'a> {
             let old = city.owner;
             if old != new_owner {
                 city.scottish_enlightenment = [0; 2];
+                city.lost_basilikoi_grants = 0;
                 city.inherit_religion(self.state.players.get(old).unwrap());
                 // Transfer destroys the old trade component. The new
                 // owner may receive a post via acquisition effects.
