@@ -1014,6 +1014,66 @@ fn entering_known_water_from_an_unexplored_coast_costs_one() {
     assert_eq!((path[2].turn, path[2].remaining), (0, Mp::ONE));
 }
 
+// Windows 54, 1029661. The last half point pays the shore exit in fog.
+#[test]
+fn the_exit_charge_replaces_the_step_between_two_unexplored_tiles() {
+    let mut state = tactical_board();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let actor = PlayerId::new(0);
+    let [start, coast, goal] = [51, 52, 53].map(PlotId::new);
+    for p in w.state().board().geometry().neighbors_raw(start) {
+        if p != coast {
+            w.set_terrain(p, Terrain::Mountain, false);
+        }
+    }
+    w.set_terrain(coast, Terrain::Coast, false);
+    w.set_terrain(goal, Terrain::Coast, false);
+    w.grant_tech(actor, TechKind::Shipbuilding);
+    w.grant_tech(actor, TechKind::SquareRigging);
+    let unit = spawn_unit(&mut w, actor, UnitKind::Cavalry, start, None);
+    w.set_unit_movement(unit, Mp::from_q8(896));
+    crate::visibility::refresh_all(&mut w);
+    for p in [coast, goal] {
+        w.set_plot_visible(actor, p, false);
+        w.set_plot_discovered(actor, p, false);
+    }
+    let mut q = SpatialQueries::new(w.state(), actor);
+    let path = q.ordered(unit, goal, Policy::MOVE).unwrap();
+    assert_eq!((path[0].plot, path[0].exit_cost), (coast, Mp::from_q8(128)));
+    assert_eq!((path[1].turn, path[1].remaining), (0, Mp::ZERO));
+}
+
+// Windows 53, 1148648. Disembarking onto a friendly religious unit
+// changes the live price of the next step before the stack is resolved.
+#[test]
+fn transit_over_a_friendly_apostle_reprices_the_next_embarkation() {
+    let mut state = tactical_board();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let actor = PlayerId::new(0);
+    let [home, start, land, goal] = [49, 51, 52, 53].map(PlotId::new);
+    let settler = spawn_unit(&mut w, actor, UnitKind::Settler, home, None);
+    let city = crate::lifecycle::apply_found_city(&mut w, actor, settler, home, String::new());
+    for p in [start, goal] {
+        w.set_terrain(p, Terrain::Coast, false);
+        w.claim_plot_for_city(city, p);
+    }
+    w.grant_tech(actor, TechKind::Shipbuilding);
+    spawn_unit(&mut w, actor, UnitKind::Apostle, land, None);
+    let unit = spawn_unit(&mut w, actor, UnitKind::Apostle, start, None);
+    w.set_unit_embarked(unit, true);
+    w.set_unit_movement(unit, Mp::from_whole(2));
+    let mut cursor = Cursor::new(w.state(), *w.unit(unit)).unwrap();
+    let landing = prepare_from(w.state(), &cursor, land, true, false).unwrap();
+    cursor.transit(w.state(), landing);
+    assert_eq!(cursor.current.movement, Mp::ONE);
+    assert!(matches!(
+        prepare_from(w.state(), &cursor, goal, false, false),
+        Err(MoveError::InsufficientMovement)
+    ));
+}
+
 // Windows 54, 526394. Norway's scout starts with three land moves.
 // The one-point exit charge is added on top of the control-zone cost.
 #[test]

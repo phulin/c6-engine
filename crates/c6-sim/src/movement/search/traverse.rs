@@ -255,14 +255,16 @@ impl Query<'_> {
                 self.nav
                     .destination_exempts(self.geom, &self.profile, to, water, goal)
             });
-        // CalculateMovementPoints adds the previous shore's exit cost
-        // after the control zone consumes the remaining moves. Windows
-        // 54, 526394 therefore needs another turn for the second tile.
-        let cost = if lock {
-            cross.step.cost.max(available)
+        // Between two unrevealed plots CalculateMovementPoints uses a
+        // pending shore charge *instead of* the flat step (Windows 54,
+        // 1029661). Known edges add it after the control-zone minimum.
+        let cost = if frontier && !a.exit_cost.is_zero() {
+            a.exit_cost
+        } else if lock {
+            cross.step.cost.max(available) + a.exit_cost
         } else {
-            cross.step.cost
-        } + a.exit_cost;
+            cross.step.cost + a.exit_cost
+        };
         let now = cross.affordable(self, initial, available, cost);
         if now {
             if cross.after_first && a.turn == 0 {

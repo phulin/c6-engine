@@ -293,12 +293,13 @@ pub fn evaluate_step(
             water = !profile::TileNav::live(state, from).land();
         }
     }
+    let mut departure = *state.units().get(lead).ok_or(MoveError::UnknownUnit)?;
+    departure.plot = from;
+    departure.embarked = water;
     group_step(
         state,
-        lead,
-        from,
+        &departure,
         to,
-        water,
         allow_pass_through_friendly,
         parked,
         false,
@@ -331,19 +332,18 @@ fn movement_edge(
 }
 
 fn group_step(
-    state: &crate::state::GameState,
-    unit_id: UnitId,
-    from: PlotId,
+    state: &GameState,
+    unit: &crate::state::Unit,
     to: PlotId,
-    embarked: bool,
     allow_pass_through_friendly: bool,
     parked: bool,
     tunnel: bool,
     arrival: bool,
 ) -> Result<StepCost, MoveError> {
     let rules = state.rules();
-
-    let unit = state.units().get(unit_id).ok_or(MoveError::UnknownUnit)?;
+    // Live movement reprices each crossing from the last step, including
+    // transit through a friendly stack before the board is updated.
+    let (unit_id, from, embarked) = (unit.id, unit.plot, unit.embarked);
     if !orders::accepts_move_to(rules, unit) {
         return Err(MoveError::CannotMoveTo);
     }
@@ -468,17 +468,7 @@ pub(crate) fn prepare_from(
         }
     }
     let parked = cursor.mooring.is_some();
-    let mut step = group_step(
-        state,
-        unit_id,
-        unit.plot,
-        to,
-        unit.embarked,
-        pass,
-        parked,
-        tunnel,
-        false,
-    )?;
+    let mut step = group_step(state, unit, to, pass, parked, tunnel, false)?;
     // MoveTo charges control in the formation's departure domain.
     // Placement recomputes the movement lock in the arrival domain.
     let price_control = if unit.embarked == step.next_embarked {
