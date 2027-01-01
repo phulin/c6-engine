@@ -163,6 +163,15 @@ impl GameState {
             guidance[owner.index()] += 1;
         } else {
             guidance[owner.index()] -= 1;
+            if guidance[owner.index()] == 0
+                && let Some(p) = self.players.get(owner)
+            {
+                for &unit in &p.units {
+                    if let Some(g) = self.unit_grants.get_mut(unit.index()) {
+                        g.retained_guidance = false;
+                    }
+                }
+            }
         }
     }
 

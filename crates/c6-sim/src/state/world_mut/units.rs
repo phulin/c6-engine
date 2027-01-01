@@ -79,9 +79,51 @@ impl WorldMut<'_> {
         self.place_member(id, to, false);
     }
 
+    // PlotAdjacentFriendlyUnitTagMatches listens for movement to a valid
+    // location. Losing a Guru leaves the requirement met for stationary
+    // neighbors while another grant of the ability survives.
+    fn guru_departure(&mut self, id: UnitId, removed: bool) {
+        let source = self.unit(id);
+        if source.plot.is_none() || self.rules().unit(source.kind).religious_heal == 0 {
+            return;
+        }
+        let owner = source.owner;
+        let plots = self.board().geometry().neighbors_raw(source.plot);
+        for plot in plots.into_iter().filter(|p| p.is_some()) {
+            let recipients: Vec<_> = self
+                .state
+                .units_at(plot)
+                .filter(|&other| {
+                    let u = self.unit(other);
+                    self.rules().unit(u.kind).religious_strength > 0
+                        && self
+                            .state
+                            .derived()
+                            .guidance
+                            .get(u.owner.index())
+                            .is_some_and(|&n| n > 0)
+                        && crate::progression::religion::guru::friendly(
+                            self.state(),
+                            u.owner,
+                            owner,
+                        )
+                })
+                .collect();
+            for other in recipients {
+                self.grants(other).unwrap().retained_guidance = removed;
+            }
+        }
+    }
+
     // An explicit Placement::Set removes and appends even a member
     // already at the destination of a partially displaced formation.
     pub(super) fn place_member(&mut self, id: UnitId, to: PlotId, explicit: bool) {
+        if explicit || self.unit(id).plot != to {
+            self.guru_departure(id, to.is_none());
+            if let Some(g) = self.state.unit_grants.get_mut(id.index()) {
+                g.retained_guidance = false;
+            }
+        }
         let (owner, from, tribe) = {
             let u = self.state.units.get_mut(id).expect("live unit");
             let from = u.plot;
@@ -232,6 +274,8 @@ impl WorldMut<'_> {
     fn remove_from_play(&mut self, id: UnitId, delayed: bool) -> Option<Unit> {
         self.break_escort(id);
         self.clear_displacement(id);
+        self.state.units.get(id)?;
+        self.guru_departure(id, true);
         let unit = self.state.units.remove(id)?;
         self.state.unlink_unit(id, unit.plot);
 

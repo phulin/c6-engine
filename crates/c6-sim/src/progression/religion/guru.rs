@@ -53,6 +53,12 @@ pub(crate) fn heal(w: &mut WorldMut<'_>, id: UnitId, targets: Vec<UnitId>) {
     super::spend_charges(w, id, 1);
 }
 
+pub(crate) fn friendly(s: &GameState, owner: PlayerId, guru: PlayerId) -> bool {
+    owner == guru
+        || s.living_allies(owner).any(|(ally, _)| ally == guru)
+        || s.suzerain(guru) == Some(owner)
+}
+
 // Each owner Guru grants the aura. Once granted, a nearby friendly
 // Guru satisfies its local requirement, including the recipient itself.
 pub(crate) fn sources<'a>(s: &'a GameState, u: &Unit) -> impl Iterator<Item = Option<PlotId>> + 'a {
@@ -70,11 +76,7 @@ pub(crate) fn sources<'a>(s: &'a GameState, u: &Unit) -> impl Iterator<Item = Op
         .into_iter()
         .flat_map(|s| s.units().iter())
         .filter_map(move |(_, other)| {
-            if !healer(other)
-                || !(owner == other.owner
-                    || s.living_allies(owner).any(|(ally, _)| ally == other.owner)
-                    || s.suzerain(other.owner) == Some(owner))
-            {
+            if !healer(other) || !friendly(s, owner, other.owner) {
                 return None;
             }
             let travels = other.id == id || (escort.is_some() && escort == other.escort);
@@ -97,6 +99,7 @@ pub(crate) fn observed_sources<'a>(
     })
 }
 pub(crate) fn guided_in(s: &GameState, u: &Unit, plot: PlotId, observer: Option<PlayerId>) -> bool {
-    observed_sources(s, u, observer)
-        .any(|p| p.is_none_or(|p| s.board().geometry().distance(p, plot) <= 1))
+    (plot == u.plot && s.unit_grants(u.id).retained_guidance)
+        || observed_sources(s, u, observer)
+            .any(|p| p.is_none_or(|p| s.board().geometry().distance(p, plot) <= 1))
 }

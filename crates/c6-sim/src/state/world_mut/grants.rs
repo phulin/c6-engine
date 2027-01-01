@@ -10,6 +10,7 @@ pub struct UnitGrants {
     /// A modifier attached to this ship, separate from inheritable abilities.
     pub sea_movement: i32,
     pub religious_shores: bool,
+    pub(crate) retained_guidance: bool,
     pub experience_percent: i32,
     pub training: TrainingFlags,
     pub stored_promotions: u8,
