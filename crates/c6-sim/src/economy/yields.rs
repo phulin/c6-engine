@@ -37,6 +37,10 @@ fn unworkable(s: &GameState, p: PlotId) -> bool {
 }
 
 impl TileDerived {
+    pub(crate) fn worker_yields(&self) -> Yields {
+        self.jobs.yields
+    }
+
     pub(crate) fn build(s: &GameState, p: PlotId) -> Self {
         let b = s.board();
         let (mut jobs, natural) = tile(s, p, b.owner(p));

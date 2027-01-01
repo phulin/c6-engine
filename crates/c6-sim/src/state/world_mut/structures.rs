@@ -143,7 +143,7 @@ impl WorldMut<'_> {
                 CityChange::Building(self.state.rules().buildings[i].kind),
             );
         }
-        self.city_membership_changed(owner, buildings, &[]);
+        self.city_membership_changed(owner, Some(city), buildings, &[]);
     }
 
     fn inherited_plots_changed(&mut self, id: CityId, wonders: &[WonderKind]) {
@@ -153,7 +153,7 @@ impl WorldMut<'_> {
         } else {
             self.state.touch_city(id);
             let owner = self.state.cities.get(id).unwrap().owner;
-            self.city_membership_changed(owner, c6_core::BitMask128::EMPTY, wonders);
+            self.city_membership_changed(owner, Some(id), c6_core::BitMask128::EMPTY, wonders);
         }
     }
 

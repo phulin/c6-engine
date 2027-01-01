@@ -807,7 +807,7 @@ impl<'a> WorldMut<'a> {
             self.map_changed(p, true);
         }
         self.detach_city(city_id, old_owner, true);
-        self.city_membership_changed(old_owner, buildings, &wonders);
+        self.city_membership_changed(old_owner, None, buildings, &wonders);
         self.check_occupation_claim(old_owner, new_owner);
         self.register_city_regions(new_owner, plot);
         if let Some(new_p) = self.state.players.get_mut(new_owner) {
@@ -822,7 +822,7 @@ impl<'a> WorldMut<'a> {
         }
         // This city alone changes leader, government, policies and local grants.
         self.state.city_tables(city_id);
-        self.city_membership_changed(new_owner, buildings, &wonders);
+        self.city_membership_changed(new_owner, Some(city_id), buildings, &wonders);
         self.attached_resources(territory);
         self.state.refresh_crossings(plot);
     }
@@ -887,7 +887,7 @@ impl<'a> WorldMut<'a> {
             self.remove_district(did);
         }
         self.detach_city(city_id, city.owner, false);
-        self.city_membership_changed(city.owner, city.buildings, &wonders);
+        self.city_membership_changed(city.owner, None, city.buildings, &wonders);
         self.clear_holy_city(city_id);
         // The previous majority belongs to the destroyed city. A new
         // settlement inherits the holy coordinates alone.
@@ -1273,6 +1273,7 @@ impl<'a> WorldMut<'a> {
     fn city_membership_changed(
         &mut self,
         id: PlayerId,
+        local: Option<CityId>,
         buildings: c6_core::BitMask128,
         wonders: &[WonderKind],
     ) {
@@ -1283,6 +1284,8 @@ impl<'a> WorldMut<'a> {
             return;
         };
         let cities = p.cities.clone();
+        let capital = p.capital;
+        let leader = p.leader;
         // Mvemba can gain or lose a founder's effects with the majority of his cities.
         let majority = p.leader == Some(c6_rules::Leader::Mvemba) && p.religion.is_none();
         self.state.player_tables(id);
@@ -1295,17 +1298,40 @@ impl<'a> WorldMut<'a> {
                     .any(|m| m.target == c6_rules::TargetKind::Player))
             .then_some(CityChange::EmpireBuilding(b.kind))
         });
+        let mut empire_plots = majority;
+        let mut empire_cities = majority;
         for edit in buildings
             .chain(wonders.iter().copied().map(CityChange::Wonder))
             .chain(majority.then_some(CityChange::Religion))
         {
+            for row in rules.modifiers.changed_rows(edit, leader) {
+                empire_plots |= row.def.target == c6_rules::TargetKind::Plot
+                    || matches!(
+                        row.def.channel,
+                        c6_rules::Channel::Appeal | c6_rules::Channel::FeatureAppeal
+                    );
+                empire_cities |= row.def.target == c6_rules::TargetKind::City;
+            }
             self.state.unit_effects_changed(id, edit);
             self.state.city_effects_changed(&cities, edit);
         }
         if majority {
             self.include_movement_classes(id);
         }
-        self.state.owned_yields(&cities);
+        // Only the transferred territory changes its owner. Keep the
+        // remaining cities' plots unless an empire grant reaches them.
+        if empire_plots {
+            self.state.owned_yields(&cities);
+        } else {
+            if let Some(city) = local {
+                self.state.owned_yields(&[city]);
+            }
+            for city in cities {
+                if Some(city) != local && (empire_cities || city == capital) {
+                    self.state.local_income(city);
+                }
+            }
+        }
         self.state.player_trade(id);
         if self
             .state
