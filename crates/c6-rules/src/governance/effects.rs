@@ -101,20 +101,7 @@ pub(super) fn effects(key: &str) -> Vec<ModifierDef> {
         "corvee" => vec![wonder(Era::Classical)],
         "gothic_architecture" => vec![wonder(Era::Renaissance)],
         "skyscrapers" => vec![wonder(Era::Future)],
-        "limes" => {
-            use c6_core::BuildingKind::*;
-            [AncientWalls, MedievalWalls, RenaissanceWalls, Tsikhe]
-                .into_iter()
-                .map(|b| {
-                    effect(
-                        City,
-                        BuildingProductionPercent,
-                        ProducingBuilding(b),
-                        AddPercent(100),
-                    )
-                })
-                .collect()
-        }
+        "limes" => ModifierDef::wall_production(100).into(),
         "insulae" => vec![effect(City, Housing, SpecialtyDistricts(2), Add(1))],
         "medina_quarter" => vec![effect(City, Housing, SpecialtyDistricts(3), Add(2))],
         "liberalism" => vec![effect(City, Amenities, SpecialtyDistricts(2), Add(1))],

@@ -420,10 +420,11 @@ pub(crate) fn populate(def: &mut LeaderDef) {
             river(D::IndustrialZone, production + production),
             river(D::TheaterSquare, culture + culture),
         ],
-        C::Georgia => vec![
-            city(BuildingProductionPercent, ProducingWalls, 50),
-            ModifierDef::flag(crate::RuleFlag::GoldenAgeQuests, Always),
-        ],
+        C::Georgia => {
+            let mut rows = Vec::from(ModifierDef::wall_production(50));
+            rows.push(ModifierDef::flag(crate::RuleFlag::GoldenAgeQuests, Always));
+            rows
+        }
         C::Cree => vec![
             effect(
                 Player,

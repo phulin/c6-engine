@@ -549,6 +549,21 @@ pub struct CompiledModifier {
 }
 
 impl ModifierDef {
+    // Both Limes and Georgia have separate Star Fort and Tsikhe rows.
+    // Replacement mapping makes both apply to the Tsikhe (55, 611822).
+    pub(crate) fn wall_production(percent: i32) -> [Self; 4] {
+        use c6_core::BuildingKind::*;
+        [AncientWalls, MedievalWalls, RenaissanceWalls, Tsikhe].map(|wall| {
+            Self::new(
+                TargetKind::City,
+                Channel::BuildingProductionPercent,
+                Predicate::ProducingBuilding(wall),
+                ModifierOp::AddPercent(percent),
+            )
+        })
+    }
+
+
     pub fn new(target: TargetKind, channel: Channel, predicate: Predicate, op: ModifierOp) -> Self {
         Self {
             target,
