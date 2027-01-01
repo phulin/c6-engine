@@ -883,7 +883,11 @@ impl Run {
         if super::controller::automatic_peace(a) {
             let actor = seat(number(a, "owner")?);
             let target = seat(number(a, "choice")?);
-            if self.sim.state().is_at_war(actor, target) {
+            let state = self.sim.state();
+            if state.is_at_war(actor, target)
+                && !(state.diplomacy().get(actor, target).war_changed_turn == state.turn()
+                    && self.controller.redeclared(a))
+            {
                 return Err(format!("expected peace between {actor:?} and {target:?}").into());
             }
             return Ok(());

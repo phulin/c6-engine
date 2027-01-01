@@ -79,6 +79,27 @@ impl Recorded {
         Ok(t.source.next().transpose()?)
     }
 
+    /// Governor reassignment can change a patron twice in one operation.
+    /// Only the last relation for a pair is observable when it returns.
+    pub(super) fn redeclared(&self, peace: &Value) -> bool {
+        let Some(parent) = peace["parent_action"].as_u64() else {
+            return false;
+        };
+        let mut t = self.0.lock().unwrap();
+        let same_request = |r: &Value| r["kind"] == "effect" && r["parent_action"] == parent;
+        while let Some(Ok(row)) = t.source.next_if(|v| v.as_ref().is_ok_and(&same_request)) {
+            t.observations.push_back(row);
+        }
+        t.observations
+            .iter()
+            .take_while(|r| same_request(r))
+            .any(|r| {
+                r["name"] == "declare_war"
+                    && (r["owner"] == peace["owner"] && r["choice"] == peace["choice"]
+                        || r["owner"] == peace["choice"] && r["choice"] == peace["owner"])
+            })
+    }
+
     pub(super) fn finish_request(&self) -> Result<()> {
         while let Some(row) = self.next()? {
             if is_input(&row) {
