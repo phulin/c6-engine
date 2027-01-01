@@ -127,8 +127,14 @@ impl crate::WorldMut<'_> {
                 // Movement::MoveTo ends the segment when the actual
                 // price exceeds the remaining budget. Disembarking can
                 // raise the cost of boarding again (Windows 53, 1027341).
-                Err(MoveError::InsufficientMovement) if segment.is_empty() => {
-                    return Transition::Wait;
+                Err(MoveError::InsufficientMovement) => {
+                    // Already traversed friendly stacks stay occupied until
+                    // the closing overstack pass (Windows 53, 1049622).
+                    return if segment.is_empty() {
+                        Transition::Wait
+                    } else {
+                        Transition::Advance(SegmentEnd::Stop)
+                    };
                 }
                 Err(_) => return Transition::Replan,
             }
