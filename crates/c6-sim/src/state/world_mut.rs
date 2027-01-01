@@ -566,6 +566,15 @@ impl<'a> WorldMut<'a> {
             .submerged_land_domain
             .contains(plot.index());
         let former = self.state.board.city_owner(plot);
+        let vacant = former.is_none()
+            && city.plot != plot
+            && self.state.board.improvement(plot).is_none()
+            && self.state.board.district(plot).is_none()
+            && self.state.board.wonder(plot).is_none()
+            && self.state.board.landmark(plot).is_none()
+            && self.state.board.resource(plot).is_none()
+            && !(self.state.board.terrain(plot) == c6_rules::Terrain::Coast
+                && city.has_operating_building(c6_core::BuildingKind::NavigationSchool));
         self.state.board.annex(plot, owner);
 
         self.state.board.city_owner[plot.index()] = city_id;
@@ -587,6 +596,8 @@ impl<'a> WorldMut<'a> {
             .is_some_and(|k| self.state.rules().improvement(k).prevents_drought)
         {
             self.state.owned_yields(&[city_id]);
+        } else if vacant {
+            self.state.refresh_land_jobs(plot, city_id);
         } else {
             self.state.refresh_nearby_yields(plot);
         }

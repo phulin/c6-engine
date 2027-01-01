@@ -346,6 +346,7 @@ impl WorldMut<'_> {
         let mut drought = false;
         let mut dome = false;
         let mut camp_or_pasture = false;
+        let mut amenities = false;
         for kind in kinds.into_iter().flatten().filter(|k| k.is_some()) {
             let def = self.state.rules().improvement(kind);
             if def.tunnel {
@@ -353,6 +354,16 @@ impl WorldMut<'_> {
             }
             renewable |= def.renewable_power > 0;
             drought |= def.prevents_drought;
+            amenities |= def.amenities != 0
+                || def.water_amenity
+                || def.amenity_limit_civic.is_some()
+                || (matches!(
+                    kind,
+                    ImprovementKind::Camp | ImprovementKind::Pasture | ImprovementKind::Plantation
+                ) && self
+                    .state
+                    .operating_wonder_city(c6_core::WonderKind::TempleArtemis)
+                    .is_some());
             camp_or_pasture |= matches!(kind, ImprovementKind::Camp | ImprovementKind::Pasture);
             dome |= def.city_state == Some(c6_rules::CityState::Samarkand);
         }
@@ -365,8 +376,10 @@ impl WorldMut<'_> {
             }
             if drought {
                 self.state.owned_yields(&[city]);
-            } else {
+            } else if renewable || amenities || self.board().resource(plot).is_some() {
                 self.state.refresh_nearby_yields(plot);
+            } else {
+                self.state.refresh_land_jobs(plot, city);
             }
             if renewable {
                 self.state.regional_power(city);

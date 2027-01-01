@@ -886,7 +886,7 @@ fn navigation_school_counts_assigned_coast_pairs_and_operating_specialist_and_pe
             },
         );
         w.add_city_building(city, BuildingKind::Library);
-        for x in [2, 6, 7, 8] {
+        for x in [2, 6, 7] {
             w.claim_plot_for_city(city, plot(x));
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
@@ -904,6 +904,9 @@ fn navigation_school_counts_assigned_coast_pairs_and_operating_specialist_and_pe
         let base = science(w);
         assert_eq!(slots(w), 1);
         w.add_city_building(city, school);
+        assert_eq!(science(w), base + 500);
+        w.set_terrain(plot(8), Terrain::Coast, false);
+        w.claim_plot_for_city(city, plot(8));
         assert_eq!(science(w), base + 600);
         assert_eq!(slots(w), 2);
         w.transfer_territory(other, plot(7));

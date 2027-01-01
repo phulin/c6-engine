@@ -333,7 +333,8 @@ impl GameState {
         self.tile(p).adjacent_terrain & !WATER != 0
     }
 
-    fn refresh_appeal(&mut self, plots: &[PlotId]) {
+    fn refresh_appeal(&mut self, plots: &[PlotId]) -> bool {
+        let mut district_changed = false;
         // Every appeal value must be current before calculating yields.
         for &p in plots {
             let i = p.index();
@@ -343,8 +344,12 @@ impl GameState {
                 .iter()
                 .find_map(|&(plot, value)| (plot == p).then_some(value))
                 .unwrap_or_else(|| crate::progression::parks::calculate_appeal(self, p));
-            Arc::make_mut(&mut self.derived_mut().tiles)[i].appeal = appeal;
+            if self.tile(p).appeal != appeal {
+                district_changed |= self.board.district(p).is_some();
+                Arc::make_mut(&mut self.derived_mut().tiles)[i].appeal = appeal;
+            }
         }
+        district_changed
     }
 
     // Machu Picchu changes district adjacency across the empire without
@@ -1058,9 +1063,27 @@ impl GameState {
     }
 
     pub(super) fn refresh_nearby_yields(&mut self, p: PlotId) {
+        let plots = self.nearby_tiles(p);
+        self.refresh_territory(plots, self.board().city_owner(p).as_slice());
+    }
+
+    /// An ordinary claim or improvement can change jobs and district
+    /// adjacency without changing the city's buildings or amenities.
+    pub(super) fn refresh_land_jobs(&mut self, p: PlotId, city: CityId) {
+        self.touch_city(city);
+        let mut plots = self.nearby_tiles(p);
+        plots.sort_unstable();
+        plots.dedup();
+        // Public Transport reads Neighborhood appeal independently of
+        // adjacency, so a district appeal change needs fixed output too.
+        let district_changed = self.refresh_appeal(&plots);
+        self.plot_income(plots.into_iter(), &[], district_changed);
+    }
+
+    fn nearby_tiles(&mut self, p: PlotId) -> Vec<PlotId> {
         // During map generation there is no territory to update.
         if self.cities().slot_count() == 0 {
-            return;
+            return Vec::new();
         }
         if self.board.owner(p).is_none() {
             self.border_plot(p);
@@ -1089,7 +1112,7 @@ impl GameState {
                 plots.extend_from_slice(&city.territory);
             }
         }
-        self.refresh_territory(plots, self.board().city_owner(p).as_slice());
+        plots
     }
 
     pub(super) fn refresh_era_yields(&mut self) {
@@ -1388,6 +1411,9 @@ impl GameState {
         new: crate::visibility::PlotKnowledge,
     ) {
         let plots = economy::adjacency::resource_dependents(self, viewer, plot, old, new);
+        if plots == [PlotId::NONE; 7] {
+            return;
+        }
         self.plot_income(
             plots.into_iter().filter_map(PlotId::into_option),
             &[],
