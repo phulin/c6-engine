@@ -49,23 +49,23 @@ impl crate::WorldMut<'_> {
         unit: Unit,
         steps: &[Waypoint],
         segment: &mut Vec<StepPlan>,
-    ) -> Option<SegmentEnd> {
+    ) -> Transition {
         segment.clear();
         let Ok(mut cursor) = movement::Cursor::new(self.state(), unit) else {
-            return None;
+            return Transition::Replan;
         };
         let observer = self.state().players().get(unit.owner).unwrap();
         for &waypoint in steps.iter().rev() {
             if waypoint.turn > self.state().turn()
                 || waypoint.plot.index() >= self.state().board().plot_count()
             {
-                return None;
+                return Transition::Replan;
             }
             // Standard 44, 278727. Crossing occupied plots can reveal
             // an obstruction at the planned stop. Execute the transit
             // steps first, then update the path with the new sight.
             if waypoint.unseen && !segment.is_empty() {
-                return Some(SegmentEnd::Transit);
+                return Transition::Advance(SegmentEnd::Transit);
             }
             let to = waypoint.plot;
             // A supplied leg skips GeneratePath. Check its visible nodes
@@ -89,7 +89,7 @@ impl crate::WorldMut<'_> {
                         Some(destination),
                     )
                 {
-                    return None;
+                    return Transition::Replan;
                 }
                 if (mode != MoveMode::Attack || to != destination)
                     && self.state().rules().unit(unit.kind).on_primary_layer()
@@ -101,33 +101,39 @@ impl crate::WorldMut<'_> {
                         })
                     })
                 {
-                    return None;
+                    return Transition::Replan;
                 }
             }
             if !waypoint.tunnel && cursor.select(self.state(), to).is_err() {
-                return None;
+                return Transition::Replan;
             }
             let prepare =
                 |pass| movement::prepare_from(self.state(), &cursor, to, pass, waypoint.tunnel);
             match prepare(false) {
                 Ok(plan) => {
                     segment.push(plan);
-                    return Some(SegmentEnd::Stop);
+                    return Transition::Advance(SegmentEnd::Stop);
                 }
                 Err(MoveError::BlockedByFriendlyStack) => {
                     let Ok(plan) = prepare(true) else {
-                        return None;
+                        return Transition::Replan;
                     };
                     if plan.triggers_zoc || plan.cost >= cursor.current.movement {
-                        return None;
+                        return Transition::Replan;
                     }
                     cursor.transit(self.state(), plan);
                     segment.push(plan);
                 }
-                Err(_) => return None,
+                // Movement::MoveTo ends the segment when the actual
+                // price exceeds the remaining budget. Disembarking can
+                // raise the cost of boarding again (Windows 53, 1027341).
+                Err(MoveError::InsufficientMovement) if segment.is_empty() => {
+                    return Transition::Wait;
+                }
+                Err(_) => return Transition::Replan,
             }
         }
-        None
+        Transition::Replan
     }
 
     fn visible_enemies(&self, actor: PlayerId) -> impl Iterator<Item = UnitId> + '_ {
@@ -515,9 +521,8 @@ impl crate::WorldMut<'_> {
         }
 
         match self.prepare_segment(cursor, steps, segment) {
-            Some(end) => Transition::Advance(end),
-            None if retry => Transition::Interrupted,
-            None => Transition::Replan,
+            Transition::Replan if retry => Transition::Interrupted,
+            next => next,
         }
     }
     fn replan(&mut self, route: &mut Route, cursor: &Unit) {
