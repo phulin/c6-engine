@@ -82,12 +82,25 @@ fn spawn(
                     u.plot == p && w.rules().unit(u.kind).on_primary_layer()
                 })
         })
-        .take(count)
         .collect::<Vec<_>>();
+    let mut remaining = count;
     for plot in plots {
-        let id = crate::world::spawn_unit(w, owner, kind, plot, None);
+        // InitUnit allocates a local slot before Placement checks borders.
+        // Failed placements survive until cleanup and affect the order of
+        // subsequent treasury disbands (Windows 56, turns 373–374).
+        let unit = crate::world::fresh_unit(w.state(), owner, kind, plot, None);
+        let id = w.spawn_unplaced(unit);
+        if !movement::can_enter_territory(w.state(), owner, w.state().board().owner(plot)) {
+            w.delay_unit_death(id);
+            continue;
+        }
+        w.place_recruit(id, plot, false);
         crate::progression::unit_created(w, id);
         f.roster.push(id);
+        remaining -= 1;
+        if remaining == 0 {
+            break;
+        }
     }
 }
 
