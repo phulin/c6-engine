@@ -1919,6 +1919,16 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
                 let f = checkpoint(&a)?;
                 if let Some(out) = trace.as_mut() {
                     let state = run.sim.state();
+                    let ages: Vec<_> = state
+                        .players()
+                        .iter()
+                        .take(6)
+                        .map(|(_, p)| {
+                            let age = p.ages.age;
+                            let flag = i8::from(age.is_golden()) - i8::from(age == c6_rules::Age::Dark);
+                            (flag, p.ages.era_score)
+                        })
+                        .collect();
                     let workers: Vec<_> = state
                         .cities()
                         .iter()
@@ -1949,7 +1959,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
                     writeln!(
                         out,
                         "{}",
-                        json!({"file":f.file,"workers":workers,"shores":shores})
+                        json!({"file":f.file,"workers":workers,"shores":shores,"ages":ages})
                     )?;
                 }
                 run.extra(&f)

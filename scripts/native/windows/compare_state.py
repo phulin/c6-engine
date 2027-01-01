@@ -7,6 +7,7 @@ import struct
 from pathlib import Path
 
 from boundaries import catalog, citizens
+from context import era_table
 from game import cities
 from roster import read_roster
 from saves import read_save
@@ -39,6 +40,19 @@ def workers(data, names):
         )
 
 
+def era_scores(data):
+    # Eras v30 writes 64 variable-length PlayerChoices, then three
+    # generations of 64 PlayerScores. Only the first is current.
+    start = era_table(data)
+    scores = data.index(struct.pack("<3i", 64, 30, 22), start + 158, start + 9000)
+    for seat in range(6):
+        version, length, *points = struct.unpack_from("<46i", data, scores + 4 + seat * 184)
+        if (version, length) != (30, 22):
+            raise ValueError(f"invalid player era scores for {seat}")
+        age = data[start + 22 + seat] - data[start + 90 + seat]
+        yield age, sum(points[:22])
+
+
 def influence(data, seats):
     # Each player's saved influence field is followed immediately by
     # another map-sized array. Check the complete seat sequence.
@@ -69,6 +83,9 @@ def compare(run, trace):
             continue
         file = row["file"]
         data = read_save(run / file)
+        for seat, (expected, got) in enumerate(zip(era_scores(data), row["ages"], strict=True)):
+            if expected != tuple(got):
+                yield file, "age_score", seat, expected, got
         actual = dict(row["workers"])
         for plot, expected in workers(data, names):
             got = sorted(actual.pop(plot))
