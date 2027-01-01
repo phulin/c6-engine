@@ -35,6 +35,16 @@ pub fn routes<'a>(
     actor: PlayerId,
     index: u16,
 ) -> impl Iterator<Item = DistrictKind> + 'a {
+    // SpyMoveToCity can choose a district still under construction.
+    exits(state, actor, index, false)
+}
+
+fn exits(
+    state: &GameState,
+    actor: PlayerId,
+    index: u16,
+    police: bool,
+) -> impl Iterator<Item = DistrictKind> + '_ {
     let rules = state.rules();
     let city = state
         .players()
@@ -52,7 +62,7 @@ pub fn routes<'a>(
                 .iter()
                 .filter_map(|&id| state.districts().get(id))
                 .any(|d| {
-                    d.completed
+                    (!police || d.completed)
                         && (d.kind == route
                             || rules.district(d.kind).replaces == Some(route)
                             || rules.district(route).replaces == Some(d.kind))
@@ -73,12 +83,12 @@ fn police(world: &mut WorldMut<'_>, actor: PlayerId, index: u16, route: District
         .unwrap_or_default()
         + 1;
     let weight = |k| max - turns(k);
-    let total = routes(world.state(), actor, index).map(weight).sum();
+    let total = exits(world.state(), actor, index, true).map(weight).sum();
     if total == 0 {
         return false;
     }
     let mut draw = world.draw_gameplay(total);
-    for k in routes(world.state(), actor, index) {
+    for k in exits(world.state(), actor, index, true) {
         let n = weight(k);
         if draw < n {
             return route == k;
