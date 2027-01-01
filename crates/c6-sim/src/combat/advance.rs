@@ -121,7 +121,16 @@ pub(super) fn civilian(
                     v,
                 )
         })
-        && let Ok(step) = movement::prepare_step(w.state(), owner, attacker, to)
+        && let Ok(step) = if w
+            .state()
+            .board()
+            .geometry()
+            .is_adjacent(w.unit(attacker).plot, to)
+        {
+            movement::prepare_step(w.state(), owner, attacker, to)
+        } else {
+            movement::infrastructure::crossing(w.state(), owner, attacker, to)
+        }
     {
         movement::apply_step(w, step);
     }

@@ -1,11 +1,12 @@
-//! Areas are partitioned by water and impassability. Only the first
-//! plot's mountain status qualifies the area for portal connections.
+//! Windows groups connected impassable land for portals. The area
+//! containing Vesuvius in seed 53 starts on plains and still links
+//! the tunnel on its last mountain (1714069).
 use c6_core::{BitSet, HexGeometry, PlotId};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Terrain {
     Entrance,
-    Barrier { mountain: bool, tunnel: bool },
+    Barrier { tunnel: bool },
     Other,
 }
 
@@ -24,14 +25,12 @@ pub(super) fn exits(
     if !seen.insert(start.index()) {
         return;
     }
-    let mut first = start;
     open.push(start);
     let mut cursor = 0;
     while cursor < open.len() {
         let p = open[cursor];
         cursor += 1;
-        first = first.min(p);
-        let active = matches!(inspect(p), Terrain::Barrier { tunnel: true, .. });
+        let active = matches!(inspect(p), Terrain::Barrier { tunnel: true });
         for n in g.neighbors_raw(p) {
             if n.is_none() {
                 continue;
@@ -42,11 +41,6 @@ pub(super) fn exits(
                 _ => {}
             }
         }
-    }
-    if !matches!(inspect(first), Terrain::Barrier { mountain: true, .. }) {
-        open.clear();
-        entrances.clear();
-        return;
     }
     entrances.sort_unstable();
     entrances.dedup();
@@ -99,7 +93,7 @@ impl Links {
         let mut max_span = 0;
         let mut areas = Vec::new();
         for start in sources.chain(changes().map(|(p, _, _)| p)) {
-            if !matches!(inspect(start), Terrain::Barrier { mountain: true, .. }) {
+            if !matches!(inspect(start), Terrain::Barrier { .. }) {
                 continue;
             }
             exits(
@@ -217,13 +211,9 @@ pub(super) fn order(
 }
 
 #[test]
-fn first_impassable_land_plot_determines_the_whole_area() {
+fn impassable_land_connects_tunnels_but_water_does_not() {
     let g = HexGeometry::new(8, 4, false);
-    for (first, middle, expected) in [
-        (false, true, false),
-        (true, false, true),
-        (true, true, true),
-    ] {
+    for middle in [Terrain::Barrier { tunnel: false }, Terrain::Other] {
         let mut ends = Vec::new();
         exits(
             &g,
@@ -232,18 +222,15 @@ fn first_impassable_land_plot_determines_the_whole_area() {
             &mut Vec::new(),
             &mut ends,
             |p| match p.index() {
-                8 | 13 => Terrain::Entrance,
-                9..=12 => Terrain::Barrier {
-                    mountain: match p.index() {
-                        9 => first,
-                        11 => middle,
-                        _ => true,
-                    },
-                    tunnel: matches!(p.index(), 10 | 12),
-                },
+                9 | 13 => Terrain::Entrance,
+                10 | 12 => Terrain::Barrier { tunnel: true },
+                11 => middle,
                 _ => Terrain::Other,
             },
         );
-        assert_eq!(ends.contains(&PlotId::new(13)), expected);
+        assert_eq!(
+            ends.contains(&PlotId::new(9)),
+            matches!(middle, Terrain::Barrier { .. })
+        );
     }
 }

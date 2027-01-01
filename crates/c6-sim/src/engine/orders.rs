@@ -511,7 +511,7 @@ impl crate::WorldMut<'_> {
         }
         // MoveTo::Update tests GetPathFirstNode. After a replan, that
         // can be an enemy at this turn's stop (Windows 56, 503616).
-        if attacking && !next.tunnel && !next.unseen {
+        if attacking && !next.unseen {
             let mode = self.attack_mode(&cursor);
             if let Ok(plan) =
                 crate::combat::prepare_unit_attack(self.state(), actor, unit, mode, next.plot)

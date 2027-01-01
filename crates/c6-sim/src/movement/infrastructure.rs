@@ -2,7 +2,7 @@
 use super::{MoveError, StepPlan};
 use crate::state::GameState;
 use c6_core::{BitSet, EntityId, PlayerId, PlotId, UnitId};
-use c6_rules::{DistrictRole, Terrain};
+use c6_rules::DistrictRole;
 
 /// Coastal centers include one-tile lakes. Completing a Canal or Panama
 /// also marks every adjacent city navigable, regardless of ownership.
@@ -90,7 +90,7 @@ pub fn can_build_adjacent(
 
 // Entrances can share a mountain or belong to one contiguous mountain range.
 // Search is only needed on an explicit crossing, never for ordinary map steps.
-pub(super) fn connected(state: &GameState, from: PlotId, to: PlotId) -> bool {
+pub(crate) fn connected(state: &GameState, from: PlotId, to: PlotId) -> bool {
     let rules = state.rules();
     let b = state.board();
     let g = b.geometry();
@@ -124,7 +124,6 @@ pub(super) fn connected(state: &GameState, from: PlotId, to: PlotId) -> bool {
                 Part::Other
             } else if !b.is_passable_land(p) {
                 Part::Barrier {
-                    mountain: b.terrain(p) == Terrain::Mountain,
                     tunnel: entrance(p),
                 }
             } else {

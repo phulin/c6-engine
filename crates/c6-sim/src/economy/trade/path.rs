@@ -165,7 +165,6 @@ impl Map<'_> {
                 Part::Other
             } else if b.is_impassable(p) {
                 Part::Barrier {
-                    mountain: t == Terrain::Mountain,
                     tunnel: self.entrance(p),
                 }
             } else {

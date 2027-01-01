@@ -203,7 +203,6 @@ impl LiveMap {
                     Part::Other
                 } else if tile.blocked() {
                     Part::Barrier {
-                        mountain: tile.mountain(),
                         tunnel: sites[p.index()].tunnel,
                     }
                 } else {

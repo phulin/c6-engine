@@ -2841,3 +2841,29 @@ fn a_projected_tunnel_step_can_reveal_its_exit() {
     let cursor = Cursor::new(s, *w.unit(id)).unwrap();
     assert_eq!(prepare_from(s, &cursor, to, false, true).unwrap().to, to);
 }
+
+// Windows 56, 1789301. The rival is a single path edge away only
+// after the mountain portal connects both districts.
+#[test]
+fn an_apostle_can_attack_the_other_end_of_a_tunnel() {
+    let mut state = tactical_board();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let owner = PlayerId::new(0);
+    let [from, mountain, to] = [51, 52, 53].map(PlotId::new);
+    w.set_terrain(mountain, Terrain::Mountain, false);
+    let unit = spawn_unit(&mut w, owner, UnitKind::Apostle, from, None);
+    let rival = spawn_unit(&mut w, PlayerId::new(2), UnitKind::Apostle, to, None);
+    w.set_unit_religion(unit, Some(c6_core::ReligionId::new(0)));
+    w.set_unit_religion(rival, Some(c6_core::ReligionId::new(1)));
+    w.set_plot_visible(owner, to, true);
+    let attack = |s: &GameState| {
+        crate::combat::prepare_unit_attack(s, owner, unit, c6_rules::AttackMode::Theological, to)
+    };
+    assert!(matches!(
+        attack(w.state()),
+        Err(crate::combat::CombatError::OutOfRange)
+    ));
+    w.set_improvement(mountain, c6_core::ImprovementKind::MountainTunnel);
+    assert!(attack(w.state()).is_ok());
+}

@@ -272,7 +272,13 @@ pub(crate) fn prepare_attack_from(
     let dist = state.board().geometry().distance(unit.plot, target_plot);
     let max_range =
         Reach::new(state, unit, mode).at(state, unit, unit.plot, projected.then_some(actor));
-    if (dist == 0 && def.domain != Domain::Air) || dist > max_range {
+    // MoveTo tests the first path node for combat, including the other
+    // end of a mountain tunnel (Windows 56, 1789301).
+    if dist == 0 && def.domain != Domain::Air
+        || dist > max_range
+            && !(matches!(mode, AttackMode::Melee | AttackMode::Theological)
+                && crate::movement::infrastructure::connected(state, unit.plot, target_plot))
+    {
         return Err(CombatError::OutOfRange);
     }
 

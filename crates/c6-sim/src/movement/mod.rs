@@ -695,6 +695,14 @@ pub(crate) fn projected_mooring(s: &GameState, viewer: PlayerId, to: PlotId) -> 
     })
 }
 
+// The range check already validated any non-adjacent tunnel link.
+fn combat_direction(s: &GameState, from: PlotId, to: PlotId) -> usize {
+    s.board()
+        .geometry()
+        .direction_between(from, to)
+        .map_or(6, |d| d as usize)
+}
+
 /// Test the attack edge independently of occupancy. The defender itself
 /// would make a normal movement step fail. Embarkation cannot be an attack.
 pub(crate) fn melee_approach(
@@ -704,14 +712,12 @@ pub(crate) fn melee_approach(
     target: PlotId,
     parked: bool,
 ) -> bool {
-    let Some(dir) = s.board().geometry().direction_between(u.plot, target) else {
-        return false;
-    };
+    let dir = combat_direction(s, u.plot, target);
     let Some(member) = profile::Melee::new(s, u) else {
         return false;
     };
     member.can_attack(
-        navigation::attack_edge(s, viewer, u.owner, u.plot, target, dir as usize),
+        navigation::attack_edge(s, viewer, u.owner, u.plot, target, dir),
         u.embarked,
         parked,
     )
@@ -724,8 +730,8 @@ pub(crate) fn religious_approach(
     u: &crate::state::Unit,
     target: PlotId,
 ) -> Option<profile::TerrainStep> {
-    let dir = s.board().geometry().direction_between(u.plot, target)?;
-    let edge = movement_edge(s, u, u.plot, target, dir as usize, Default::default());
+    let dir = combat_direction(s, u.plot, target);
+    let edge = movement_edge(s, u, u.plot, target, dir, Default::default());
     if u.escort.is_some() {
         profile::UnitMoveProfile::new(s, u)?
             .checked_step(edge, u.embarked, false)
@@ -747,7 +753,7 @@ pub(crate) fn combat_edge(
 ) -> (MovementPoints, bool) {
     let r = state.rules();
 
-    use profile::{Edge, Member, Occupants, TileNav};
+    use profile::{Member, Occupants};
     let u = state.units().get(id).unwrap();
     let mut occupants = Occupants::default();
     for other in state.units_at(to).filter_map(|id| state.units().get(id)) {
@@ -757,30 +763,16 @@ pub(crate) fn combat_edge(
             occupants.add(r.unit(other.kind), u.owner == other.owner, false, false);
         }
     }
-    let destination = TileNav::live(state, to);
-    let edge = Edge {
-        portal_river: false,
-        from: TileNav::live(state, u.plot),
-        offshore: destination.offshore(state.board().geometry(), u.plot, |p| {
-            TileNav::live(state, p)
-        }),
-        to: destination,
-        // Liberation may expel the attacker before the advance. A city
-        // edge ignores both directional costs (rivers and cliffs).
-        dir: if destination.city() {
-            0
-        } else {
-            state
-                .board()
-                .geometry()
-                .direction_between(u.plot, to)
-                .expect("adjacent melee") as usize
-        },
-        closed: false,
-        owner: state.board().owner(to),
-        guarded: None,
-        occupants,
+    // Liberation may expel the attacker before the advance. A city
+    // edge ignores both directional costs (rivers and cliffs).
+    let dir = if state.city_at_plot(to).is_some() {
+        0
+    } else {
+        combat_direction(state, u.plot, to)
     };
+    let mut edge = movement_edge(state, u, u.plot, to, dir, occupants);
+    edge.closed = false;
+    edge.guarded = None;
     let mut cost = MovementPoints::ZERO;
     let mut legal = true;
     let mut charge = |m: Member, embarked| {

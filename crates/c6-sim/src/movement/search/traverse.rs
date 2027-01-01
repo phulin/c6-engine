@@ -224,7 +224,6 @@ impl Query<'_> {
         let available = cross.available();
         let attack = order.can_attack()
             && self.goal == Some(to)
-            && edge.dir != 6
             && (edge.guarded == Some(true)
                 || edge.occupants.defender(cross.active.formations)
                 || cross.active.lead.stack == c6_rules::UnitDef::RELIGIOUS
