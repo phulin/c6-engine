@@ -293,7 +293,7 @@ fn pairidaeza_requires_early_empire_clear_land_and_no_adjacent_copy_even_if_pill
 }
 
 #[test]
-fn new_units_start_with_diplomatic_moves_while_existing_units_wait_for_refill() {
+fn persian_city_grants_have_the_war_bonus_in_their_allowance_before_refill() {
     scenario(&[PlayerKind::Major; 2], |w| {
         persia(w, A);
         let city = found(w, A, 2);
@@ -308,7 +308,8 @@ fn new_units_start_with_diplomatic_moves_while_existing_units_wait_for_refill() 
             .iter()
             .find(|(_, u)| u.kind == UnitKind::Builder)
             .unwrap();
-        assert_eq!(u.movement, MovementPoints::from_whole(4));
+        assert!(u.movement.is_zero());
+        assert_eq!(u.movement_start, MovementPoints::from_whole(4));
         assert_eq!(u.movement_start, max_movement(w.state(), u.id));
     });
 }

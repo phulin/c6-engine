@@ -70,6 +70,8 @@ fn yerevan_mont_st_michel_and_patron_saint_keep_grants_and_choices_separate() {
         produce(w, rival, ProductionItem::Unit(UnitKind::Apostle));
         let new = *w.state().players().get(A).unwrap().units.last().unwrap();
         let other = *w.state().players().get(B).unwrap().units.last().unwrap();
+        w.reset_unit_movement(new);
+        w.reset_unit_movement(other);
         w.set_unit_hp(new, 63);
         (old, new, other)
     });

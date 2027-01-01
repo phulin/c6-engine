@@ -657,7 +657,9 @@ fn sky_and_stars_doubles_air_strike_experience_before_the_cap() {
             complete(w, city, ProductionItem::Unit(UnitKind::Bomber));
             spawn(w, B, UnitKind::Infantry, 6);
             w.set_war(A, B, true);
-            w.state().flights()[0].unit
+            let plane = w.state().flights()[0].unit;
+            w.reset_unit_movement(plane);
+            plane
         });
         sim.execute(
             A,

@@ -14,7 +14,10 @@ fn train(w: &mut WorldMut<'_>, city: CityId, kind: UnitKind) -> UnitId {
         w.change_resource_stock(owner, resource, i32::from(def.resource_cost));
     }
     economy::complete_item(w, city, ProductionItem::Unit(kind));
-    w.state().flights().last().unwrap().unit
+    let plane = w.state().flights().last().unwrap().unit;
+    // These missions start after the owner's unit activation.
+    w.reset_unit_movement(plane);
+    plane
 }
 
 #[test]

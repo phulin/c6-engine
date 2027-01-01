@@ -547,6 +547,8 @@ fn hallyu_expands_new_rock_band_choices_without_rerolling_existing_offers() {
         found(w, B, 18);
         for city in [one, two] {
             economy::complete_item(w, city, c6_sim::state::ProductionItem::Unit(band));
+            let band = *w.state().players().get(A).unwrap().units.last().unwrap();
+            w.reset_unit_movement(band);
             slot(w, &["future_victory_culture"]);
         }
     });

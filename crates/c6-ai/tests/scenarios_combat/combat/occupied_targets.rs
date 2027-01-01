@@ -301,6 +301,7 @@ fn loaded_carrier_loses_the_plane_but_stops_the_melee_advance() {
                 c6_sim::state::ProductionItem::Unit(UnitKind::Fighter),
             );
             let plane = w.state().flights().last().unwrap().unit;
+            w.reset_unit_movement(plane);
             w.set_war(A, B, true);
             (carrier, plane, attacker)
         });

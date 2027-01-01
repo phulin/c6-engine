@@ -74,7 +74,11 @@ fn robot_tech_grants_preserve_auto_veterancy_and_zero_xp() {
         assert_eq!((u.level, u.xp), (2, 0));
         assert_eq!(
             u.movement,
-            MovementPoints::from_whole(u32::from(r.unit(u.kind).base_movement))
+            if id == new {
+                MovementPoints::ZERO
+            } else {
+                MovementPoints::from_whole(u32::from(r.unit(u.kind).base_movement))
+            }
         );
         assert_eq!(
             view.movement_allowance(id),
@@ -159,7 +163,9 @@ fn armor_and_anti_air_apply_to_different_defenders_in_forecasts_and_live_combat(
             found(w, B, 19);
             let robot = spawn(w, B, kind(), 6);
             let attacker = if air {
-                train(w, home, UnitKind::Bomber)
+                let plane = train(w, home, UnitKind::Bomber);
+                w.reset_unit_movement(plane);
+                plane
             } else {
                 spawn(w, A, kind(), 5)
             };
@@ -204,6 +210,7 @@ fn jump_requires_visibility_range_full_moves_and_a_legal_landing() {
         found(w, B, 20);
         research(w, A, "cybernetics");
         let robot = train(w, home, kind());
+        w.reset_unit_movement(robot);
         let charge = spawn(w, A, UnitKind::Builder, 5);
         w.link_escort(robot, charge);
         spawn(w, A, UnitKind::Warrior, 8);

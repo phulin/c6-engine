@@ -278,8 +278,8 @@ fn every_completed_dockyard_gives_victoria_the_strongest_ship_but_repairs_do_not
             let expected = if x == 10 { ship } else { unit("galley") };
             assert_eq!(u.kind, expected);
             let base = u32::from(r.unit(expected).base_movement);
-            assert_eq!(u.movement, MovementPoints::from_whole(base));
-            assert_eq!(u.movement_start, u.movement);
+            assert!(u.movement.is_zero());
+            assert_eq!(u.movement_start, MovementPoints::from_whole(base));
             assert_eq!(
                 c6_sim::movement::max_movement(w.state(), id),
                 MovementPoints::from_whole(base + 1)
