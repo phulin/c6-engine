@@ -309,7 +309,6 @@ impl Evaluation<'_> {
             HasDistrict(kind) => operating(city?).any(|d| is_kind(d.kind, *kind)),
             HasExactBuilding(kind) => city?.has_operating_building(*kind),
             HasBuilding(kind) => city?.has_operating_building(state.mapped_building(owner, *kind)),
-            IncomingTradeBonus(level) => city?.incoming_trade_bonuses >= *level,
             HasWorldWonder => {
                 let id = city?.id;
                 rules
@@ -711,7 +710,6 @@ impl Evaluation<'_> {
 
             // Trade
             InternationalRoute => foreign().is_some(),
-            Alliance(kind) => state.diplomacy().get(owner, partner()?).alliance_kind == Some(*kind),
             AlliedRoute => state.diplomacy().get(owner, foreign()?).alliance,
             SuzerainRoute => {
                 let partner = foreign()?;

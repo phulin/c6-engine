@@ -207,7 +207,11 @@ fn by_partner(state: &GameState, orig: &City, partner: PlayerId, channel: Channe
 }
 
 fn route_bonus(state: &GameState, orig: &City, partner: PlayerId) -> Yields {
-    let mut total = by_partner(state, orig, partner, Channel::TradeRouteBonus);
+    let mut total = state
+        .diplomacy()
+        .get(orig.owner, partner)
+        .alliance_kind
+        .map_or(Yields::ZERO, c6_rules::Alliance::trade_bonus);
     total.production += 100 * state.congress().member_trade(orig.owner, partner);
     if state
         .players()
@@ -351,7 +355,19 @@ pub(super) fn route_modifiers(
 ) -> Yields {
     let mut ctx = crate::modifiers::Evaluation::for_city(state, city.id);
     ctx.plot = Some(partner.plot);
-    ctx.sum_yields(c6_rules::TargetKind::City, channel)
+    let mut total = ctx.sum_yields(c6_rules::TargetKind::City, channel);
+    // Up to three Great Merchant grants pay both ends of an incoming
+    // international route. Use the same plot owner as InternationalRoute.
+    if matches!(channel, Channel::TradeReceived | Channel::TradeToOrigin)
+        && city.incoming_trade_bonuses != 0
+        && state
+            .board()
+            .owner(partner.plot)
+            .is_some_and(|id| id != city.owner)
+    {
+        total.gold += 200 * i32::from(city.incoming_trade_bonuses.min(3));
+    }
+    total
 }
 
 /// Settle both endpoints. A domestic route may pay distinct yields at both cities.

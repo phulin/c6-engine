@@ -315,7 +315,6 @@ channels! {
     GreatPersonActivationTiles: Flat,
     InfluencePercent: Percent,
     FriendlyNavalHealing: Flat,
-    TradeRouteBonus: Yields,
     LoyaltyGrowthPercent: Percent,
     ClearTerrainStartMovement: Flat,
     DistrictPlacementGoldPerAppeal: Flat,

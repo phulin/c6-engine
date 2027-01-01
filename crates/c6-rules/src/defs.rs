@@ -12,6 +12,19 @@ pub enum Alliance {
     Religious,
     Military,
 }
+
+impl Alliance {
+    pub fn trade_bonus(self) -> Yields {
+        match self {
+            Self::Economic => Yields::whole(0, 0, 4, 0, 0, 0),
+            Self::Research => Yields::whole(0, 0, 0, 2, 0, 0),
+            Self::Cultural => Yields::whole(0, 0, 0, 0, 2, 0),
+            Self::Religious => Yields::whole(0, 0, 0, 0, 0, 2),
+            Self::Military => Yields::ZERO,
+        }
+    }
+}
+
 use c6_core::{
     BitMask128, BuildingKind, CivicKind, DistrictKind, GovernmentKind, ImprovementKind, PolicyKind,
     ProjectKind, PromotionKind, ResourceKind, TechKind, UnitKind, WonderKind, Yields,

@@ -90,21 +90,6 @@ pub(super) fn install(r: &mut Ruleset) {
             op,
         });
     }
-    // Both XP2 endpoint calculations read the route's origin bonus.
-    // These are route modifiers, absent from the ignore-path forecast.
-    for (alliance, bonus) in [
-        (Alliance::Economic, Yields::whole(0, 0, 4, 0, 0, 0)),
-        (Alliance::Research, Yields::whole(0, 0, 0, 2, 0, 0)),
-        (Alliance::Cultural, Yields::whole(0, 0, 0, 0, 2, 0)),
-        (Alliance::Religious, Yields::whole(0, 0, 0, 0, 0, 2)),
-    ] {
-        r.global_modifiers.push(ModifierDef {
-            target: TargetKind::City,
-            channel: Channel::TradeRouteBonus,
-            predicate: Predicate::Alliance(alliance),
-            op: ModifierOp::AddYields(bonus),
-        });
-    }
     r.global_modifiers.push(ModifierDef {
         target: TargetKind::Player,
         channel: Channel::CombatStrength,

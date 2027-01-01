@@ -161,7 +161,6 @@ impl WorldMut<'_> {
                     | TradeToDestination
                     | TradeToOrigin
                     | TradeYieldPercent
-                    | TradeRouteBonus
                     | InternationalTradeYieldPercent
             );
         }

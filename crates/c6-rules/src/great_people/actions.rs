@@ -511,16 +511,6 @@ pub(crate) fn install(r: &mut Ruleset) {
         d.modifiers
             .push(add(City, TourismFlat, Retired(legacy), Add(10)));
     }
-    for channel in [TradeReceived, TradeToOrigin] {
-        for level in 1..=3 {
-            r.global_modifiers.push(add(
-                City,
-                channel,
-                All(vec![InternationalRoute, IncomingTradeBonus(level)]),
-                AddYields(gold(200)),
-            ));
-        }
-    }
     r.global_modifiers.push(ModifierDef::flag(
         crate::RuleFlag::DistrictCultureBombOwned,
         All(vec![
