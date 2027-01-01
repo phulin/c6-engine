@@ -618,7 +618,14 @@ impl Query<'_> {
         {
             return;
         }
-        let destination = self.nav.tile(to);
+        // Influence can reach the first unknown plot. Movement prices
+        // the actual terrain across that edge, then PathValid prevents
+        // expansion from the unknown parent (Windows 53, 554459).
+        let destination = if self.military_influence {
+            self.nav.beyond(to)
+        } else {
+            self.nav.tile(to)
+        };
         let slot = s.heads[to.index() * 2
             + (self.profile.lead.domain == c6_rules::Domain::Land && !destination.land()) as usize];
         if (SOLO || self.landing.is_none()) && slot.0 == s.generation {

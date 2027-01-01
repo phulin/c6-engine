@@ -339,15 +339,14 @@ impl crate::WorldMut<'_> {
             // Revealing a hostile or moving again does not refresh it.
             let initial = state
                 .initial_danger
-                .as_ref()
+                .as_deref()
                 .filter(|_| {
                     state.active_player() == actor
                         && (order.avoids_capture()
                             || order.danger == Danger::Embarked
                                 && state.rules().unit(cursor.kind).domain == c6_rules::Domain::Land)
-                })
-                .map(|risk| risk.for_goal(goal));
-            let order = initial.as_deref().map_or(order, |levels| {
+                });
+            let order = initial.map_or(order, |levels| {
                 if order.danger == Danger::Embarked {
                     order.avoiding_water(levels)
                 } else {

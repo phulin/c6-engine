@@ -30,7 +30,6 @@ pub mod transfer;
 pub(crate) mod villages;
 pub(crate) mod zoc;
 pub use navigation::NavView;
-pub(crate) use tactics::CivilianDanger;
 pub use tactics::{
     AttackPosition, ObservedStop, PlannedPosition, Pursuit, ReachPlan, SpatialQueries,
     SpatialScratch,

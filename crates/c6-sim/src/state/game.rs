@@ -283,7 +283,7 @@ game_state! {
     pub(in crate::state) revived_this_turn: BitMask64,
     pub(in crate::state) phase: Phase,
     pub(in crate::state) external_controllers: BitMask64,
-    pub(crate) initial_danger: Option<Box<crate::movement::CivilianDanger>>,
+    pub(crate) initial_danger: Option<Box<[u16]>>,
     #[serde(default)]
     pub(in crate::state) pending_capture: Option<PendingCapture>,
     pub(in crate::state) victory: Option<Victory>,

@@ -405,7 +405,7 @@ impl Simulator {
             && matches!(player_kind, PlayerKind::Major | PlayerKind::CityState)
         {
             let mut q = crate::movement::SpatialQueries::new(&self.state, actor);
-            self.state.initial_danger = Some(Box::new(q.civilian_danger()));
+            self.state.initial_danger = Some(q.observed_influence().into_boxed_slice());
         }
         self.resume_orders(actor);
 
