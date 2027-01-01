@@ -281,6 +281,7 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
             if controlled && !defended {
                 continue;
             }
+            let mut departure = node.at;
             let mut water_stop = false;
             if mode.policy.knowledge != Knowledge::Observed && dir < 6 {
                 // CalculateMovementPoints prices the real board if either
@@ -288,18 +289,18 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                 // first one (Standard 17434, 30016 and 32891).
                 match (mode.revealed.contains(p.index()), known) {
                     (false, true) => {
-                        // Seed 45, 58378. A known river on the way back.
-                        if tile.river((dir + 3) % 6) {
-                            edge.from = from.with_river(dir);
-                        }
-                        // PathValid checks a landing on explored ground even
-                        // from an unexplored coast (Standard seed 46, 109868).
-                        if !q.profile.naval_lead()
-                            && !tile.water()
-                            && q.nav.beyond(p).water()
-                            && !q.profile.can_land_from_frontier(tile, dir)
-                        {
-                            continue;
+                        // Price a return to explored terrain from the actual
+                        // shore. The first unknown step may have been land
+                        // even when the last one was water (Windows 53, 490015).
+                        edge.from = q.nav.beyond(p);
+                        if q.profile.lead.domain == c6_rules::Domain::Land {
+                            departure.embarked = edge.from.water() && !edge.from.land();
+                            if departure.embarked
+                                && !tile.water()
+                                && !q.profile.can_land_from_frontier(tile, dir)
+                            {
+                                continue;
+                            }
                         }
                     }
                     (true, false) if !q.profile.naval_lead() => {
@@ -307,7 +308,7 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                         if !live.water() {
                             // Standard 44, 287455. A road into unexplored
                             // rainforest.
-                            edge.to = live.across_frontier(tile);
+                            edge.to = live.across_frontier(q.profile.lead.domain);
                         } else if q.profile.lead.can_embark {
                             // Standard 45, 236361. A builder pays embarkation
                             // on the first unknown coast, whatever its depth.
@@ -316,12 +317,21 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                             water_stop = true;
                         }
                     }
-                    (false, false) => water_stop = node.water_stop,
+                    (false, false) => {
+                        water_stop = node.water_stop;
+                        let domain = if departure.embarked {
+                            c6_rules::Domain::Sea
+                        } else {
+                            q.profile.lead.domain
+                        };
+                        edge.from = TileNav::unexplored(domain);
+                        edge.to = edge.from;
+                    }
                     _ => {}
                 }
             }
             let Some((mut at, mut cost)) =
-                q.ordered_step::<SOLO>(mode, node.at, node.parent == NONE, to, edge)
+                q.ordered_step::<SOLO>(mode, departure, node.parent == NONE, to, edge)
             else {
                 continue;
             };

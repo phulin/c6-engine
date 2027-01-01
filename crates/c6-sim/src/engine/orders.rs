@@ -193,24 +193,28 @@ impl crate::WorldMut<'_> {
             && mode != MoveMode::Attack
             && player.human_difficulty.is_none()
             && !visible;
-        // A foreign military unit only blocks orders on its own layer.
-        // Standard 45, 222728 sends a missionary to an archer's tile.
+        // Placement checks defenders on the moving unit's layer. A
+        // missionary can target an archer (45, 222728), but a foreign
+        // missionary blocks a non-attack order even in fog (55, 502089).
+        let state = self.state();
+        let mover = state.rules().unit(u.kind);
         if (tactical || ordinary)
             && !u.movement.is_zero()
-            && self.state().rules().unit(u.kind).on_primary_layer()
-            && self.state().units_at(destination).any(|id| {
-                self.state().units().get(id).is_some_and(|v| {
-                    // A peaceful foreign warrior blocks a builder's
-                    // destination too (Online 54260).
-                    actor != v.owner
-                        && self.state().rules().unit(v.kind).on_primary_layer()
-                        && (self.state().is_at_war(actor, v.owner)
-                            || movement::orders::friendly_slot(self.state(), &u, v))
-                        && (projection.is_some_and(|p| p.route.known_only())
-                            || ordinary
-                            || in_fog
-                            || crate::visibility::sees_unit(self.state(), player, v))
-                })
+            && state.units_at(destination).any(|id| {
+                let Some(v) = state.units().get(id) else {
+                    return false;
+                };
+                let other = state.rules().unit(v.kind);
+                actor != v.owner
+                    && (mover.religious_strength > 0 && other.religious_strength > 0
+                        || mover.on_primary_layer()
+                            && other.on_primary_layer()
+                            && (state.is_at_war(actor, v.owner)
+                                || movement::orders::friendly_slot(state, &u, v)))
+                    && (projection.is_some_and(|p| p.route.known_only())
+                        || ordinary
+                        || in_fog
+                        || crate::visibility::sees_unit(state, player, v))
             })
         {
             movement::orders::clear(self, unit, true);

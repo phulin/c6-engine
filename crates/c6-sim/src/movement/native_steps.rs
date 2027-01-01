@@ -952,6 +952,57 @@ fn builder_move_pays_to_embark_on_the_first_unknown_coast() {
     assert_eq!((step.embarked, step.remaining), (true, Mp::ZERO));
 }
 
+// Windows 53, 490015. The unseen corridor starts on land and ends
+// at sea. The step back into known water costs one, not an embarkation.
+#[test]
+fn entering_known_water_from_an_unexplored_coast_costs_one() {
+    let mut state = tactical_board();
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let actor = PlayerId::new(0);
+    let [start, land, coast, goal] = [49, 50, 51, 52].map(PlotId::new);
+    w.set_terrain(coast, Terrain::Coast, false);
+    w.set_terrain(goal, Terrain::Coast, false);
+    w.grant_tech(actor, stock_rules().embark_tech.unwrap());
+    let unit = spawn_unit(&mut w, actor, UnitKind::Missionary, start, None);
+    w.set_unit_movement(unit, Mp::from_whole(4));
+    w.set_unit_movement_start(unit, Mp::from_whole(4));
+    crate::visibility::survey_world(&mut w, actor);
+    for p in [land, coast] {
+        w.set_plot_visible(actor, p, false);
+        w.set_plot_discovered(actor, p, false);
+    }
+    let mut q = SpatialQueries::new(w.state(), actor);
+    let path = q.ordered(unit, goal, Policy::MOVE).unwrap();
+    assert_eq!(path.len(), 3);
+    assert_eq!((path[2].turn, path[2].remaining), (0, Mp::ONE));
+}
+
+// Windows 52, 426292. An archer that started embarked has already
+// disembarked by the time it reaches the edge of the explored area.
+#[test]
+fn exploring_land_after_landing_does_not_embark_again() {
+    let mut state = tactical_board();
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let actor = PlayerId::new(0);
+    let [start, shore, goal] = [49, 50, 51].map(PlotId::new);
+    w.set_terrain(start, Terrain::Coast, false);
+    w.grant_tech(actor, stock_rules().embark_tech.unwrap());
+    let unit = spawn_unit(&mut w, actor, UnitKind::Archer, start, None);
+    w.set_unit_embarked(unit, true);
+    crate::visibility::survey_world(&mut w, actor);
+    w.set_plot_visible(actor, goal, false);
+    w.set_plot_discovered(actor, goal, false);
+    let mut q = SpatialQueries::new(w.state(), actor);
+    let path = q
+        .ordered(unit, goal, Policy::explore(false, false))
+        .unwrap();
+    assert_eq!(path[0].plot, shore);
+    assert!(!path[1].embarked);
+    assert_eq!(path[1].remaining, Mp::ONE);
+}
+
 // Standard seed 46, 109868. An unrevealed coast is a valid search
 // node, but a known shore beyond it must admit a landing.
 #[test]
@@ -2387,4 +2438,36 @@ fn a_visible_unfinished_wonder_exposes_adjacent_civilian_stops() {
             .unwrap();
         assert_eq!(path.last().unwrap().turn > 0, visible);
     }
+}
+
+// Windows 55, 502089. Another player's missionary entered the target
+// earlier that turn. It is outside the moving missionary's sight.
+#[test]
+fn projected_missionary_cannot_target_a_foreign_missionary_in_fog() {
+    let mut state = tactical_board();
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let actor = PlayerId::new(0);
+    let other = PlayerId::new(2);
+    spawn_unit(&mut w, actor, UnitKind::Settler, PlotId::new(48), None);
+    spawn_unit(&mut w, other, UnitKind::Settler, PlotId::new(11), None);
+    let start = PlotId::new(49);
+    let destination = PlotId::new(56);
+    let unit = spawn_unit(&mut w, actor, UnitKind::Missionary, start, None);
+    spawn_unit(&mut w, other, UnitKind::Missionary, destination, None);
+    w.set_unit_movement(unit, Mp::from_whole(4));
+    w.set_unit_movement_start(unit, Mp::from_whole(4));
+    crate::visibility::survey_world(&mut w, actor);
+    let mut sim = Simulator::from_snapshot(state);
+    sim.execute(
+        actor,
+        Command::Movement(MovementOrder::ProjectedMove {
+            unit,
+            destination,
+            known_only: false,
+            avoid_land_danger: true,
+        }),
+    )
+    .unwrap();
+    assert_eq!(sim.state().units().get(unit).unwrap().plot, start);
 }

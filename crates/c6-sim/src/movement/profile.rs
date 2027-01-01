@@ -69,12 +69,12 @@ impl TileNav {
     }
     /// Price the first step beyond the frontier. The path pays for the real
     /// ground and road, but PathValid only rejects terrain it has explored.
-    pub fn across_frontier(self, assumed: Self) -> Self {
+    pub fn across_frontier(self, domain: Domain) -> Self {
         Self {
-            bits: assumed.bits | self.bits & (HILLS | FEATURE | CITY),
+            bits: Self::unexplored(domain).bits | self.bits & (HILLS | FEATURE | CITY),
             route: self.route,
             polder: self.polder,
-            ..assumed
+            ..Self::default()
         }
     }
     pub fn new(
@@ -215,10 +215,6 @@ impl TileNav {
     }
     pub fn tunnel_exit(self) -> bool {
         self.land() && !self.water()
-    }
-    pub fn with_river(mut self, dir: usize) -> Self {
-        self.rivers |= 1 << dir;
-        self
     }
     pub fn without_rivers(mut self) -> Self {
         self.rivers &= !0x3f;
