@@ -138,10 +138,8 @@ impl<'a> PlayerView<'a> {
                     sums[0] += i32::from(s.rules().district(d.kind).plunder_amount);
                 }
             }
-            for &p in s.board().improvement_order() {
-                if s.board().improvement_owner(p) == Some(owner)
-                    && let Some(k) = s.board().improvement(p)
-                {
+            for &p in s.board().improvement_order(owner) {
+                if let Some(k) = s.board().improvement(p) {
                     sums[1] += i32::from(s.rules().improvement(k).plunder_amount);
                 }
             }

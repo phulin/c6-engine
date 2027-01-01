@@ -163,9 +163,9 @@ pub struct Board {
     pub(in crate::state) improvement: Vec<ImprovementKind>,
     #[serde(with = "crate::state::sparse")]
     pub(in crate::state) improvement_owner: Vec<PlayerId>,
-    /// Filter by improvement owner to recover each player's acquisition
-    /// order, including intervening sites within city borders.
-    improvement_order: Vec<PlotId>,
+    /// Each player's acquisition order includes intervening sites within
+    /// city borders. Removing one shifts that player's remaining sites.
+    improvement_order: Vec<Vec<PlotId>>,
     // Order of mountain improvement activation/removal is significant for
     // equal-cost paths. Rules determine which kinds supply portal links.
     mountain_changes: Vec<(PlotId, ImprovementKind, bool)>,
@@ -350,20 +350,26 @@ impl Board {
         [self.owner[p.index()], self.improvement_owner[p.index()]]
     }
 
-    pub fn improvement_order(&self) -> &[PlotId] {
-        &self.improvement_order
+    pub fn improvement_order(&self, owner: PlayerId) -> &[PlotId] {
+        self.improvement_order
+            .get(owner.index())
+            .map_or(&[], Vec::as_slice)
     }
 
     /// Called for a new or reconstructed site, including restoration
     /// after a city transfer. Repair alone preserves its position.
     pub(in crate::state) fn assign_improvement(&mut self, p: PlotId, owner: PlayerId) {
-        if self.improvement_owner(p).is_some() {
-            self.improvement_order.retain(|&id| id != p);
+        if let Some(previous) = self.improvement_owner(p) {
+            self.improvement_order[previous.index()].retain(|&id| id != p);
             self.outside_improvements.retain(|&id| id != p);
         }
         self.improvement_owner[p.index()] = owner;
         if owner.is_some() {
-            self.improvement_order.push(p);
+            if owner.index() >= self.improvement_order.len() {
+                self.improvement_order
+                    .resize_with(owner.index() + 1, Vec::new);
+            }
+            self.improvement_order[owner.index()].push(p);
             if self.owner(p) != Some(owner) {
                 self.outside_improvements.push(p);
             }

@@ -5,13 +5,7 @@ use c6_core::ImprovementKind;
 
 pub(super) fn opening(w: &mut WorldMut<'_>, actor: PlayerId) {
     let r = w.rules();
-    let b = w.state().board();
-    let mut sites: Vec<_> = b
-        .improvement_order()
-        .iter()
-        .copied()
-        .filter(|&p| b.improvement_owner(p) == Some(actor))
-        .collect();
+    let mut sites = w.state().board().improvement_order(actor).to_vec();
     if !w.state().flights().is_empty() {
         for &p in &sites {
             let s = w.state();

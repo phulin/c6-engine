@@ -47,15 +47,6 @@ fn install(w: &mut WorldMut<'_>, p: PlotId, k: ImprovementKind, owner: PlayerId)
     w.set_improvement_by(p, k, Some(owner));
 }
 
-fn controls(s: &GameState, player: PlayerId) -> Vec<PlotId> {
-    let b = s.board();
-    b.improvement_order()
-        .iter()
-        .copied()
-        .filter(|&p| b.improvement_owner(p) == Some(player))
-        .collect()
-}
-
 fn war(w: &mut WorldMut<'_>) {
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);
@@ -79,14 +70,14 @@ fn occupation_walks_live_slots_and_rechecks_the_former_tail() {
         w.damage_improvement(p);
     }
     let mut sim = ready(s);
-    assert_eq!(controls(sim.state(), CHINA), [d, a, c, b]);
+    assert_eq!(sim.state().board().improvement_order(CHINA), [d, a, c, b]);
     assert_eq!(combat::terrain_defense_bonus(sim.state(), d), 0);
     replay(&mut sim, Command::ForceEndTurn);
     let s = sim.state();
     assert_eq!(s.active_player(), CHINA);
     // Removing d skips a. Removing c leaves b in the old tail.
-    assert_eq!(controls(s, ROME), [d, c, b]);
-    assert_eq!(controls(s, CHINA), [a]);
+    assert_eq!(s.board().improvement_order(ROME), [d, c, b]);
+    assert_eq!(s.board().improvement_order(CHINA), [a]);
     for p in [a, b, c, d] {
         assert_eq!(s.board().owner(p), None);
         assert_eq!(s.board().is_improvement_pillaged(p), p == a);
@@ -102,7 +93,7 @@ fn occupation_walks_live_slots_and_rechecks_the_former_tail() {
             break;
         }
     }
-    assert_eq!(controls(sim.state(), ROME), [d, c, b, a]);
+    assert_eq!(sim.state().board().improvement_order(ROME), [d, c, b, a]);
     assert!(!sim.state().board().is_improvement_pillaged(a));
 }
 
@@ -135,8 +126,11 @@ fn an_intervening_city_improvement_counts_but_a_foreign_one_does_not() {
     }
     let mut sim = ready(s);
     replay(&mut sim, Command::ForceEndTurn);
-    assert_eq!(controls(sim.state(), ROME), [other, a, b]);
-    assert_eq!(controls(sim.state(), CHINA), [home, c, tunnel]);
+    assert_eq!(sim.state().board().improvement_order(ROME), [other, a, b]);
+    assert_eq!(
+        sim.state().board().improvement_order(CHINA),
+        [home, c, tunnel]
+    );
     assert_eq!(
         sim.state().board().outside_improvements(),
         [other, c, tunnel, a, b]
@@ -170,7 +164,7 @@ fn an_overrun_aircraft_can_reach_a_second_overrun_strip_before_capture() {
     w.base_aircraft(plane, Base::Airstrip(first));
     let mut sim = ready(s);
     replay(&mut sim, Command::ForceEndTurn);
-    assert_eq!(controls(sim.state(), ROME), [first, second]);
+    assert_eq!(sim.state().board().improvement_order(ROME), [first, second]);
     assert!(sim.state().flight(plane).is_none());
     assert!(sim.state().units().get(plane).is_none());
 }
@@ -210,7 +204,7 @@ fn border_purchase_reconstructs_only_foreign_sites_and_reorders_portals() {
         );
     }
     let s = sim.state();
-    assert_eq!(controls(s, ROME), [a, remote, b, t]);
+    assert_eq!(s.board().improvement_order(ROME), [a, remote, b, t]);
     assert_eq!(s.board().outside_improvements(), [remote]);
     assert!(s.board().is_improvement_pillaged(a));
     assert!(!s.board().is_improvement_pillaged(b));
@@ -253,7 +247,10 @@ fn structural_damage_repair_and_raze_keep_the_surviving_neutral_sites() {
         }),
     );
     assert_eq!(sim.state().units().get(unit).unwrap().charges, 2);
-    assert_eq!(controls(sim.state(), CHINA), [remote, a, b, t]);
+    assert_eq!(
+        sim.state().board().improvement_order(CHINA),
+        [remote, a, b, t]
+    );
     assert_eq!(combat::terrain_defense_bonus(sim.state(), a), 4);
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
@@ -263,9 +260,10 @@ fn structural_damage_repair_and_raze_keep_the_surviving_neutral_sites() {
     assert!(sim.state().board().is_improvement_pillaged(b));
     let mut restored = [a, b, t];
     restored.sort_unstable_by(|a, b| b.cmp(a));
-    assert_eq!(controls(sim.state(), ROME), restored);
+    assert_eq!(sim.state().board().improvement_order(ROME), restored);
     replay(&mut sim, decide(city, CaptureDisposition::Raze));
-    assert_eq!(sim.state().board().improvement_order(), [remote]);
+    assert_eq!(sim.state().board().improvement_order(CHINA), [remote]);
+    assert!(sim.state().board().improvement_order(ROME).is_empty());
     assert_eq!(combat::terrain_defense_bonus(sim.state(), a), 0);
     assert_eq!(
         sim.state().board().mountain_changes().last(),
@@ -307,7 +305,7 @@ fn submergence_releases_remote_sight_and_preserves_the_other_site() {
         }
         assert_eq!(sim.state(), copy.state());
     }
-    assert_eq!(controls(sim.state(), ROME), [b]);
+    assert_eq!(sim.state().board().improvement_order(ROME), [b]);
     assert_eq!(sim.state().board().outside_improvements(), [b]);
     for p in [a, b, c] {
         assert_eq!(sim.state().board().is_submerged(p), p != b);
@@ -343,12 +341,12 @@ fn neutral_repairs_follow_the_builder_and_removal_follows_control() {
             .is_err()
     );
     replay(&mut sim, work(BuilderAction::RepairImprovement));
-    assert_eq!(controls(sim.state(), CHINA), [fort, other]);
+    assert_eq!(sim.state().board().improvement_order(CHINA), [fort, other]);
     assert_eq!(combat::terrain_defense_bonus(sim.state(), fort), 4);
     assert_eq!(sim.state().units().get(builder).unwrap().charges, 2);
     replay(&mut sim, Command::ForceEndTurn);
-    assert_eq!(controls(sim.state(), ROME), [fort]);
-    assert_eq!(controls(sim.state(), CHINA), [other]);
+    assert_eq!(sim.state().board().improvement_order(ROME), [fort]);
+    assert_eq!(sim.state().board().improvement_order(CHINA), [other]);
     assert_eq!(sim.state().units().get(unit).unwrap().fortified_turns, 0);
     for _ in 0..5 {
         if sim.state().active_player() == ROME {
@@ -362,8 +360,10 @@ fn neutral_repairs_follow_the_builder_and_removal_follows_control() {
         panic!("expected one outpost after barbarian activation");
     };
     let b = sim.state().board();
-    assert_eq!(b.improvement_order(), [other, camp.plot]);
     let owner = b.improvement_owner(camp.plot).unwrap();
+    assert_eq!(b.improvement_order(CHINA), [other]);
+    assert!(b.improvement_order(ROME).is_empty());
+    assert_eq!(b.improvement_order(owner), [camp.plot]);
     assert_eq!(
         sim.state().players().get(owner).unwrap().kind,
         crate::state::PlayerKind::Barbarian
@@ -409,7 +409,10 @@ fn first_built_strip_gets_the_last_center_slot_before_a_neutral_strip() {
     replay(&mut sim, Command::ForceEndTurn);
     assert_eq!(sim.state().flight(first).unwrap().base, Base::Center(city));
     assert!(sim.state().units().get(second).is_none());
-    assert_eq!(controls(sim.state(), CHINA), [inside, outside]);
+    assert_eq!(
+        sim.state().board().improvement_order(CHINA),
+        [inside, outside]
+    );
 }
 
 #[test]
