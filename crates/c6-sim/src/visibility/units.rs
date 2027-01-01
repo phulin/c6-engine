@@ -49,15 +49,10 @@ impl Source {
     }
 }
 
-fn spy_source(r: &CompiledRules, owner: PlayerId, plot: PlotId) -> Option<Source> {
-    let def = r.units.iter().find(|d| d.flags.spy)?;
-    Some(Source {
-        owner,
-        plot,
-        kind: def.kind,
-        range: def.sight as u32,
-        through: false,
-    })
+fn spy_source(s: &GameState, owner: PlayerId, plot: PlotId) -> Source {
+    // A stationed spy receives the owner's unit sight modifiers too.
+    let spy = crate::world::fresh_unit(s, owner, c6_core::UnitKind::Spy, plot, None);
+    Source::resolve(s, &spy)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -144,7 +139,7 @@ pub(crate) fn spy(w: &mut WorldMut, owner: PlayerId, index: u16, to: Option<Plot
         w.forget_placed_sight(owner, key);
     }
     let after = to
-        .and_then(|p| spy_source(w.rules(), owner, p))
+        .map(|p| spy_source(w.state(), owner, p))
         .map(|src| Footprint::place(w, src));
     let targets = viewers(w, owner);
     apply(

@@ -42,7 +42,6 @@ impl Footprints {
     }
 
     pub(in crate::visibility) fn rebuild(&mut self, s: &GameState, players: BitMask64) {
-        let r = s.rules();
         self.units.resize(s.units().slot_count(), None);
         self.spies.resize_with(s.players().slot_count(), Vec::new);
         for i in players.iter_ones() {
@@ -68,8 +67,8 @@ impl Footprints {
                 if let Some(agent) = spy.filter(|a| a.on_map())
                     && let Some(at) = agent.station
                     && let Some(plot) = crate::espionage::post_plot(s, at)
-                    && let Some(src) = spy_source(r, p.id, plot)
                 {
+                    let src = spy_source(s, p.id, plot);
                     row[idx] = Some(restore(s, UnitInstance::Spy(idx as u16), src, Vec::new()));
                 }
             }
