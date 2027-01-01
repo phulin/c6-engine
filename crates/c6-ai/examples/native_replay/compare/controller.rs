@@ -37,6 +37,12 @@ pub(super) fn is_input(row: &Value) -> bool {
     ) || row["kind"] == "draw" && row["source"] == "controller"
 }
 
+pub(super) fn trader_recall(row: &Value) -> bool {
+    row["name"] == "finish_moves"
+        && row["unit_key"] == "UNIT_TRADER"
+        && row["callers"].get(3).is_some_and(|site| site == "3913ba")
+}
+
 pub(super) fn automatic_peace(row: &Value) -> bool {
     // City-states realign with their patron even when an envoy comes
     // from a quest or civic completion outside a player operation.
@@ -97,7 +103,15 @@ impl Recorded {
                 Some("clear") if row["phase"] == "opening" => (),
                 // A capture or suzerainty change may trigger diplomacy
                 // before the enclosing command asks for its next choice.
-                Some("action") if automatic_peace(&row) => (),
+                Some("action") if trader_recall(&row) || automatic_peace(&row) => (),
+                Some("result")
+                    if t.observations.back().is_some_and(|start| {
+                        trader_recall(start) && row["action"] == start["event_index"]
+                    }) =>
+                {
+                    ()
+                }
+
                 Some("action")
                     if row["name"] == "declare_war"
                         && matches!(

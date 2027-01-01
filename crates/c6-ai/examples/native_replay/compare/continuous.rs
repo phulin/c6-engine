@@ -959,10 +959,7 @@ impl Run {
         // XP2 recalls a trader inside the declaration, before resolving
         // allies and their random draws. The simulator has already returned
         // from the entire declaration. Check the recall as a nested result.
-        if a["name"] == "finish_moves"
-            && a["unit_key"] == "UNIT_TRADER"
-            && a["callers"].get(3).is_some_and(|site| site == "3913ba")
-        {
+        if super::controller::trader_recall(a) {
             let actor = seat(number(a, "owner")?);
             let id = *self
                 .units
@@ -1067,7 +1064,8 @@ impl Run {
         let name = a["name"].as_str().ok_or("no name")?;
         let player = s.players().get(actor).ok_or("missing player")?;
         let active = s.active_player();
-        let recipient_turn = name == "deal" && seat(number(a, "target")?) == active;
+        let recipient_turn = name == "deal" && seat(number(a, "target")?) == active
+            || name == "friendship" && seat(number(a, "choice")?) == active;
         if (actor != active && !recipient_turn) || a["turn"] != s.turn() {
             return Err(format!(
                 "expected {:?} on {}, got {:?} on {}",
@@ -1116,6 +1114,24 @@ impl Run {
                     target: seat(number(a, "choice")?),
                 }),
             ),
+            // Windows records both sides of an agreed declaration.
+            // The first call belongs to the active player, the second to the respondent.
+            "friendship" if a["flag"] == 1 => {
+                use c6_sim::diplomacy::deals::Order;
+                let other = seat(number(a, "choice")?);
+                let order = if actor == active {
+                    Order::Offer {
+                        to: other,
+                        terms: c6_sim::state::diplomacy::Terms {
+                            friendship: true,
+                            ..Default::default()
+                        },
+                    }
+                } else {
+                    Order::Accept { from: other }
+                };
+                self.issue(actor, Command::Deal(order))
+            }
             "denounce" if a["flag"] == 1 => self.issue(
                 actor,
                 Command::Diplomacy(DiplomacyOrder::Denounce {
