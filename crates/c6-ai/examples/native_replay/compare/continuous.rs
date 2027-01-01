@@ -163,7 +163,7 @@ impl Run {
         }
         self.upgraded_moves.clear();
         if !self.delayed_moves.is_empty() {
-            return Err("uncleared move on a delayed casualty".into());
+            return Err("uncleared move on a delayed unit".into());
         }
         // Windows records changes, but keeping the current government
         // after a civic unlock emits no order (56, Divine Right, turn 130).
@@ -995,7 +995,7 @@ impl Run {
                 Subject::ReturnedLevy(kind) => return self.sample(&a["after"], &kind).map(|_| ()),
                 Subject::DelayedMove(expected) => {
                     if a["starts"] != json!([]) || a["after"] != expected {
-                        return Err("move on a casualty started or changed the unit".into());
+                        return Err("move on a delayed unit started or changed the unit".into());
                     }
                     return Ok(());
                 }
@@ -1376,16 +1376,15 @@ impl Run {
                 }
                 let order =
                     orders::unit(&self.sim, &self.units, id, a).ok_or("unsupported unit order")?;
-                // Tactical AI can submit another move after a lethal attack.
-                // Manager::Activate leaves it pending until roster cleanup.
-                // No operation runs on the map. Verify the slot and the entire result.
+                // Tactical still visits delayed roster slots, including a
+                // reinforcement consumed by FormCorps. With moves left the
+                // invalid operation is removed immediately. An exhausted unit
+                // retains it until cleanup. Neither starts moving.
                 let before = &a["before"];
                 if name == "unit_operation"
                     && a["type_key"] == "UNITOPERATION_MOVE_TO"
                     && before["x"] == -9999
                     && before["y"] == -9999
-                    && before["damage"] == 100
-                    && before["moves"] == 0
                     && a["handler"] == 19
                     && a["append"] == 0
                 {
@@ -1395,8 +1394,8 @@ impl Run {
                         .players()
                         .get(actor)
                         .and_then(|p| p.delayed_unit_at(slot))
-                        .ok_or("missing delayed casualty")?;
-                    if hp > 0
+                        .ok_or("missing delayed unit")?;
+                    if before["damage"] != 100 - hp.max(0)
                         || !s
                             .rules()
                             .unit(kind)
@@ -1405,15 +1404,21 @@ impl Run {
                     {
                         return Err(format!("unexpected delayed unit {kind:?} with {hp} HP").into());
                     }
-                    let replacing = !self.delayed_moves.insert(id);
+                    let replacing = self.delayed_moves.remove(&id);
                     if before["queue"] != usize::from(replacing)
                         || before["front"] != if replacing { 19 } else { -1 }
                     {
-                        return Err("unexpected prior order on a delayed casualty".into());
+                        return Err("unexpected prior order on a delayed unit".into());
                     }
                     let mut expected = before.clone();
-                    expected["queue"] = json!(1);
-                    expected["front"] = json!(19);
+                    if number(before, "moves")? == 0 {
+                        self.delayed_moves.insert(id);
+                        expected["queue"] = json!(1);
+                        expected["front"] = json!(19);
+                    } else {
+                        expected["queue"] = json!(0);
+                        expected["front"] = json!(-1);
+                    }
                     self.pending = Some((event, Subject::DelayedMove(expected)));
                     return Ok(());
                 }
