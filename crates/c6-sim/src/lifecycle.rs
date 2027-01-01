@@ -229,7 +229,7 @@ pub(crate) fn create_city(
             .saturating_mul(2);
         crate::progression::religion::benefits::add_pressure(world, city_id, None, rel, amount);
     }
-    economy::reassign_citizens(world, city_id);
+    economy::citizens::founding_assignment(world, city_id);
     // During conversion the defending clan still occupies the center
     // until ChangeOwner runs immediately after creation.
     if settler_id.is_some() {

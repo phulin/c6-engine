@@ -285,7 +285,19 @@ fn allocate(worked: &mut Vec<PlotId>, slots: &[(PlotId, Score)], available: usiz
 }
 
 pub fn reassign_citizens(w: &mut WorldMut<'_>, id: CityId) {
-    assign(w, id, None);
+    assign(w, id, None, false);
+}
+
+pub(crate) fn founding_assignment(w: &mut WorldMut<'_>, id: CityId) {
+    // Placement::Set assigns citizens before AllCities receives OnCityBuilt.
+    // Huey's two city plot modifiers attach after this first choice (55, T382).
+    let s = w.state();
+    let before_huey = s
+        .operating_wonder_city(c6_core::WonderKind::HueyTeocalli)
+        .is_some_and(|city| {
+            s.cities().get(city).unwrap().owner == s.cities().get(id).unwrap().owner
+        });
+    assign(w, id, None, before_huey);
 }
 
 pub(crate) fn population_changed(w: &mut WorldMut<'_>, id: CityId, previous: u16) {
@@ -300,12 +312,12 @@ pub(crate) fn population_changed(w: &mut WorldMut<'_>, id: CityId, previous: u16
     crate::diplomacy::agendas::districts::changed(w, c.owner);
     crate::diplomacy::agendas::population_changed(w);
     if available != Some(0) {
-        assign(w, id, available);
+        assign(w, id, available, false);
     }
 }
 
 /// None reallocates all workers. Some(n) fills up to n additional jobs.
-fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>) {
+fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>, before_huey: bool) {
     let keep = additional.is_some();
     let s = w.state();
     let Some(c) = s.cities().get(id) else {
@@ -342,7 +354,14 @@ fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>) {
         // locks) and GetPlotForcedWorkers from the specialist capacity.
         let open = job.capacity.saturating_sub(existing).saturating_sub(forced);
         if open > 0 {
-            let score = Score::new(job.yields, focus);
+            let mut yields = job.yields;
+            if before_huey
+                && s.board().feature(plot) == c6_rules::Feature::Lake
+                && !s.board().has_structure(plot)
+            {
+                yields -= Yields::whole(1, 1, 0, 0, 0, 0);
+            }
+            let score = Score::new(yields, focus);
             slots.extend(std::iter::repeat_n((plot, score), open as usize));
         }
     }
