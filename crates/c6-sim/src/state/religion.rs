@@ -224,7 +224,7 @@ impl City {
 
     pub(in crate::state) fn population_pressure(&mut self, previous: u16) {
         if self.population > previous {
-            let faith = self.majority.unwrap_or(ReligionId::NONE);
+            let faith = self.majority_religion().unwrap_or(ReligionId::NONE);
             self.add_pressure_q8(faith, PER_CITIZEN * i32::from(self.population - previous));
         } else if self.population < previous {
             self.ensure_pressure();
@@ -250,6 +250,11 @@ impl City {
     }
 
     pub fn followers(&self, religion: ReligionId) -> u16 {
+        if let Some((leader, count)) = self.majority
+            && religion == leader
+        {
+            return count;
+        }
         let Some(i) = self.faiths.iter().position(|e| e.religion == religion) else {
             return if religion.is_none() && self.faiths.is_empty() {
                 self.population
@@ -261,14 +266,14 @@ impl City {
     }
 
     pub fn majority_religion(&self) -> Option<ReligionId> {
-        self.majority
+        self.majority.map(|(faith, _)| faith)
     }
 
     pub(in crate::state) fn update_majority(&mut self) {
         self.majority = self.calculate_majority();
     }
 
-    fn calculate_majority(&self) -> Option<ReligionId> {
+    fn calculate_majority(&self) -> Option<(ReligionId, u16)> {
         let population = self.population;
         if population == 0 {
             return None;
@@ -285,7 +290,7 @@ impl City {
             return None;
         }
         let (followers, total) = allocation(&self.faiths, index, population);
-        (2 * followers >= total).then_some(religion)
+        (2 * followers >= total).then_some((religion, followers as u16))
     }
 }
 

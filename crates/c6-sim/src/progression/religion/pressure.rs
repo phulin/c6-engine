@@ -2,6 +2,7 @@
 //! immediately, including in cities owned by another player.
 use super::{benefits::player_bonus, *};
 use crate::state::City;
+use c6_core::BitSet;
 use c6_rules::Alliance;
 
 pub(super) fn local_pressure(s: &GameState, city: &City, holy: CityId) -> i32 {
@@ -132,11 +133,15 @@ pub fn settle_pressure(w: &mut WorldMut<'_>, actor: PlayerId) {
     for (_, player) in s.players().iter() {
         cities.extend(player.cities_in_slot_order());
     }
-    let mut trade = if s.trade_routes().is_empty() {
-        Vec::new()
-    } else {
-        vec![TradePressure::default(); s.cities().slot_count()]
-    };
+    // Index by turn order so that a distant trade partner can convert
+    // before a nearby city, and a later source sees its new majority.
+    let mut rank = vec![0; s.cities().slot_count()];
+    for (i, id) in cities.iter().enumerate() {
+        rank[id.index()] = i;
+    }
+    let mut targets = BitSet::new(cities.len());
+    let mut local = BitSet::new(cities.len());
+    let mut trade = vec![TradePressure::default(); cities.len()];
     for &from in &cities {
         let s = w.state();
         let Some(source) = s.cities().get(from) else {
@@ -145,40 +150,57 @@ pub fn settle_pressure(w: &mut WorldMut<'_>, actor: PlayerId) {
         if source.majority_religion() != Some(faith) {
             continue;
         }
-        let plot = source.plot;
-        let mut base = local_pressure(s, source, holy);
-        let mut routes = None;
-        for &to in &cities {
-            if from == to {
-                continue;
+        local.clear();
+        if range <= crate::diplomacy::loyalty::LOYALTY_RADIUS + 1 {
+            for &(id, distance) in &s.derived().neighbors[from.index()] {
+                if distance <= range {
+                    local.insert(rank[id.index()]);
+                }
             }
+        } else {
+            // Itinerant Preachers reaches beyond the loyalty neighborhood.
+            for (i, &id) in cities.iter().enumerate() {
+                if s.board()
+                    .geometry()
+                    .distance(source.plot, s.cities().get(id).unwrap().plot)
+                    <= range
+                {
+                    local.insert(i);
+                }
+            }
+        }
+        targets.clear();
+        targets.union_with(&local);
+        let mut routes = s.trade_routes().len();
+        trade.fill(TradePressure::default());
+        route_pressure(s, from, |dest, outgoing, modifier| {
+            let i = rank[dest.index()];
+            targets.insert(i);
+            trade[i].include(outgoing, modifier);
+        });
+        targets.remove(rank[from.index()]);
+        let mut base = local_pressure(s, source, holy);
+        for i in targets.iter_ones() {
+            let to = cities[i];
             let s = w.state();
             let Some(target) = s.cities().get(to) else {
                 continue;
             };
-            let mut amount = if s.board().geometry().distance(plot, target.plot) <= range {
-                base
-            } else {
-                0
-            };
-            if !trade.is_empty() {
-                // Losing a patron may cancel a route between two
-                // destinations of the same source.
-                if Some(s.trade_routes().len()) != routes {
-                    routes = Some(s.trade_routes().len());
-                    trade.fill(TradePressure::default());
-                    route_pressure(s, from, |dest, outgoing, modifier| {
-                        trade[dest.index()].include(outgoing, modifier);
-                    });
-                }
-                amount += trade[to.index()].total();
+            // Losing a patron during conversion can cancel routes mid-pass.
+            if routes != s.trade_routes().len() {
+                routes = s.trade_routes().len();
+                trade.fill(TradePressure::default());
+                route_pressure(s, from, |dest, outgoing, modifier| {
+                    trade[rank[dest.index()]].include(outgoing, modifier);
+                });
             }
+            let amount = trade[i].total() + if local.contains(i) { base } else { 0 };
             if amount > 0 && !blocked(s, target, faith, actor) {
                 let minor = s
                     .players()
                     .get(target.owner)
                     .is_some_and(|p| p.kind == PlayerKind::CityState);
-                let old = benefits::Majority::of(w.cities().get(to).unwrap());
+                let old = benefits::Majority::of(target);
                 w.add_city_pressure_q8(to, faith, amount);
                 old.changed(w, to);
                 // An envoy earned here can grant or remove Jerusalem's

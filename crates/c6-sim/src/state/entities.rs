@@ -899,7 +899,7 @@ pub struct City {
     /// Ordered Q8 pressures. ReligionId::NONE is the unaffiliated population.
     pub faiths: Vec<crate::state::CityFaith>,
     /// Updated with pressure and population before conversion effects run.
-    pub majority: Option<ReligionId>,
+    pub majority: Option<(ReligionId, u16)>,
     pub inherited_religion: crate::state::InheritedReligion,
 }
 
