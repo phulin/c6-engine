@@ -217,6 +217,11 @@ fn eleanor_can_receive_two_rebellions_directly_in_city_order() {
         let c = sim.state().cities().get(city).unwrap();
         assert_eq!(c.owner, C);
         assert!(!c.occupied);
+        assert_eq!(c.identity.rebelled_from, Some(B));
+    }
+    sim.execute(C, Command::ForceEndTurn).unwrap();
+    for city in cities {
+        let c = sim.state().cities().get(city).unwrap();
         assert!(c.identity.rebelled_from.is_none());
     }
     assert!(sim.state().pending_capture().is_none());

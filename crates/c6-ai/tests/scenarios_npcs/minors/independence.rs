@@ -221,7 +221,11 @@ fn seeded_duel_free_city_patrols_reinforces_and_rejoins_across_npc_restore() {
         let s = runner.sim.state();
         let c = s.cities().get(city).unwrap();
         assert_eq!(c.owner, B);
-        assert!(c.identity.independent.is_none() && c.identity.accumulated.is_empty());
+        assert!(c.identity.independent.is_none());
+        // DoCityTransferred carries the identities over. The computer
+        // clears the outstanding decision without issuing a Keep command.
+        assert!(c.identity.rebelled_from.is_none());
+        assert!(c.identity.accumulated.iter().any(|&(p, n)| p == B && n > 0));
         assert!(guards.iter().all(|&id| s.units().get(id).is_none()));
         assert!(
             s.players().get(free).unwrap().alive
@@ -539,15 +543,15 @@ fn free_city_research_orders_survive_the_last_transfer_and_restore() {
             assert!(p.has_tech(TechKind::Mining) && p.has_civic(CivicKind::CodeOfLaws));
             assert!(p.current_civic.is_some() && p.current_tech.is_some());
             assert!(s.pending_capture().is_none());
-            assert!(
-                s.cities()
-                    .get(city)
-                    .unwrap()
-                    .identity
-                    .rebelled_from
-                    .is_none()
-            );
-            assert_eq!(restore(&sim).state(), s);
+            // The transfer happened during B's activation. C clears the
+            // unhandled decision at the end of its own turn.
+            assert_eq!(s.cities().get(city).unwrap().identity.rebelled_from, Some(B));
+            let mut restored = restore(&sim);
+            assert_eq!(restored.state(), s);
+            restored.execute(C, Command::ForceEndTurn).unwrap();
+            let c = restored.state().cities().get(city).unwrap();
+            assert_eq!(c.owner, C);
+            assert!(c.identity.rebelled_from.is_none());
             continue;
         }
         assert_eq!(s.active_player(), B);
