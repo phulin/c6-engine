@@ -40,6 +40,7 @@ pub enum Predicate {
     NearHolySite(u32),
     AdjacentDistrict(DistrictKind),
     ReligiousUnit,
+    HasReligiousUnit,
     GuidedReligiousUnit,
     InEscort,
     DistrictNearShallowWater(DistrictKind),

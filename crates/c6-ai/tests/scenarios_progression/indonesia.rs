@@ -284,21 +284,27 @@ fn faith_buys_jong_at_inland_harbor_without_niter_but_cannot_buy_the_replaced_fr
 }
 
 #[test]
-fn ignore_shores_uses_the_religious_layer_only_and_works_in_observed_routes() {
+fn a_religious_unit_grants_ignore_shores_to_gitarjas_whole_army() {
     let (mut sim, (apostle, worker)) = scenario(&[PlayerKind::Major; 2], |w| {
         indonesia(w);
         found(w, A, 2);
         found(w, B, 18);
         w.grant_tech(A, TechKind::Shipbuilding);
         w.set_terrain(plot(7), Terrain::Coast, false);
-        (
-            spawn(w, A, UnitKind::Apostle, 6),
-            spawn(w, A, UnitKind::Builder, 6),
-        )
+        let worker = spawn(w, A, UnitKind::Builder, 6);
+        let cost = |w: &WorldMut<'_>| prepare_step(w.state(), A, worker, plot(7)).unwrap().cost;
+        assert_eq!(cost(w), MovementPoints::from_whole(3));
+        // Windows 55, 607644 and 988799. A missionary or a newly
+        // purchased apostle also waives the surcharge for other units.
+        let missionary = spawn(w, A, UnitKind::Missionary, 5);
+        assert_eq!(cost(w), MovementPoints::ONE);
+        w.remove_unit(missionary);
+        assert_eq!(cost(w), MovementPoints::from_whole(3));
+        (spawn(w, A, UnitKind::Apostle, 6), worker)
     });
     assert_eq!(
         prepare_step(sim.state(), A, worker, plot(7)).unwrap().cost,
-        MovementPoints::from_whole(3)
+        MovementPoints::ONE
     );
     for x in [7, 8] {
         let plan = prepare_step(sim.state(), A, apostle, plot(x)).unwrap();
