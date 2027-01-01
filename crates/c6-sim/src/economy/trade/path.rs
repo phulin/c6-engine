@@ -38,7 +38,7 @@ enum Domain {
 pub(crate) struct Tile {
     center: bool,
     domain: Domain,
-    station: Option<CityId>,
+    station: CityId,
     hazardous: bool,
     cost: u32,
 }
@@ -101,7 +101,7 @@ impl Tile {
         Some(Tile {
             center: center.is_some(),
             domain,
-            station,
+            station: station.unwrap_or(CityId::NONE),
             hazardous: b.feature_danger(p, feature) > 0,
             cost: 100 + surcharge,
         })
@@ -134,15 +134,16 @@ impl Map<'_> {
         self.resolve(p)
     }
 
-    #[inline]
+    #[inline(always)]
     fn resolve(&self, p: PlotId) -> Option<Tile> {
         let tile = self.tiles[p.index()]?;
         if (!self.water && tile.domain == Domain::Water)
             || (tile.center
                 && self
                     .state
-                    .city_at_plot(p)
-                    .is_some_and(|(_, c)| self.state.is_at_war(self.player.id, c.owner)))
+                    .cities()
+                    .get(tile.station)
+                    .is_some_and(|c| self.state.is_at_war(self.player.id, c.owner)))
         {
             return None;
         }
@@ -227,17 +228,25 @@ impl Floods {
     pub(crate) fn tile(
         &mut self,
         board: &crate::state::Board,
+        rules: &c6_rules::CompiledRules,
         p: PlotId,
         viewer: Option<PlayerId>,
     ) {
+        let floods = self.0.get_mut().unwrap();
+        if floods.is_empty() {
+            return;
+        }
         let adjacent = board.geometry().neighbors_raw(p);
-        self.0.get_mut().unwrap().retain_mut(|f| {
+        // Only a tunnel can add nonlocal edges. For discovery the network
+        // itself is unchanged and only an exit next to a tunnel can open.
+        let portal = board.mountain_changes().any(|(site, kind, _)| {
+            rules.improvement(kind).tunnel && (viewer.is_none() || adjacent.contains(&site))
+        });
+        floods.retain_mut(|f| {
             if viewer.is_some_and(|id| id != f.actor) {
                 return true;
             }
-            // A remote portal exit can be reached without visiting any
-            // neighbor. Keep the conservative restart for tunnel maps.
-            if board.mountain_changes().next().is_some() {
+            if portal {
                 return false;
             }
             let affected =
@@ -391,7 +400,7 @@ impl Flood {
                 return false;
             };
             if p != self.start
-                && let Some(id) = map.tile(p).and_then(|tile| tile.station)
+                && let Some(id) = map.tiles[p.index()].and_then(|tile| tile.station.into_option())
                 && let Some(city) = map.state.cities().get(id)
                 && cost < self.labels[city.plot.index()].cost
                 && !map.refuels(self.key.unwrap().0, id)
@@ -465,18 +474,19 @@ impl Flood {
 
     fn expand(&mut self, map: &mut Map<'_>, p: PlotId, goal: PlotId, destination: Option<CityId>) {
         let (origin, restricted) = self.key.unwrap();
-        // A trader can leave a city its owner has never revealed.
+        // Every queued tile passed entry checks except the origin,
+        // which a trader can leave even if it was never revealed.
         let src = if p == self.start {
             map.resolve(p)
         } else {
-            map.tile(p)
+            map.tiles[p.index()]
         };
         let Some(src) = src else { return };
         let state = map.state;
         let g = state.board().geometry();
         let prev = self.labels[p.index()];
-        let refill = src.station.is_some_and(|id| map.refuels(origin, id));
-        let station = src.station.filter(|_| !refill);
+        let refill = src.station.is_some() && map.refuels(origin, src.station);
+        let station = src.station.into_option().filter(|_| !refill);
         if destination.is_none()
             && let Some(id) = station
             && !self.stations.iter().any(|&(city, _)| city == id)

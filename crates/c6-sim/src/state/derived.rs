@@ -1116,6 +1116,7 @@ impl GameState {
     }
 
     pub(super) fn discovery_changed(&mut self, p: PlotId, viewer: PlayerId, discovered: bool) {
+        let rules = self.rules();
         let d = Arc::make_mut(&mut self.derived.values);
         if let Some(&region) = self.board.camp_regions.get(p.index()) {
             let count = &mut d.surveyed[viewer.index()][usize::from(region)];
@@ -1130,14 +1131,15 @@ impl GameState {
             .get(viewer)
             .is_some_and(|p| p.kind == super::PlayerKind::Major)
         {
-            d.floods.tile(&self.board, p, Some(viewer));
+            d.floods.tile(&self.board, rules, p, Some(viewer));
         }
     }
 
     pub(super) fn trade_tile_changed(&mut self, p: PlotId) {
         let tile = economy::trade::Tile::at(self, p);
+        let rules = self.rules();
         let d = Arc::make_mut(&mut self.derived.values);
-        d.floods.tile(&self.board, p, None);
+        d.floods.tile(&self.board, rules, p, None);
         Arc::make_mut(&mut d.trade_tiles)[p.index()] = tile;
     }
 

@@ -197,3 +197,34 @@ fn road_and_discovery_edits_preserve_the_same_paths_as_fresh_searches() {
     }
     assert!(reused_prefix);
 }
+
+#[test]
+fn revealing_a_remote_tunnel_exit_reopens_an_exhausted_trade_search() {
+    let mut state = GameState::new(
+        Board::new(20, 8, false, Terrain::Mountain),
+        Default::default(),
+    );
+    let mut runtime = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut runtime);
+    let actor = w.add_player(
+        String::new(),
+        PlayerKind::Major,
+        c6_core::GovernmentKind::Chiefdom,
+    );
+    let plot = |x: u32| PlotId::new(80 + x);
+    for x in (1..=5).chain(12..=17) {
+        w.set_terrain(plot(x), Terrain::Grassland, false);
+        w.set_plot_discovered(actor, plot(x), true);
+    }
+    for x in [6, 11] {
+        w.set_improvement(plot(x), c6_core::ImprovementKind::MountainTunnel);
+    }
+    let [from, to] = [2, 16].map(|x| {
+        let settler = spawn_unit(&mut w, actor, c6_core::UnitKind::Settler, plot(x), None);
+        crate::lifecycle::apply_found_city(&mut w, actor, settler, plot(x), String::new())
+    });
+    for known in [false, true, false] {
+        w.set_plot_discovered(actor, plot(12), known);
+        assert_eq!(Search::new(w.state(), actor).connected(from, to), known);
+    }
+}
