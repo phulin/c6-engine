@@ -338,9 +338,8 @@ impl WorldMut<'_> {
             return;
         }
         u.embarked = value;
-        let owner = u.owner;
         self.unit_stats_changed(id);
-        self.refresh_sight(owner);
+        visibility::units::stats_changed(self, id);
     }
     pub fn replace_unit_kind(&mut self, id: UnitId, value: UnitKind) {
         let Some(u) = self.state.units.get_mut(id) else {
@@ -350,11 +349,10 @@ impl WorldMut<'_> {
             return;
         }
         u.kind = value;
-        let owner = u.owner;
         self.unit_stats_changed(id);
         self.state.unit_tables(id);
         self.state.include_movement_class(id);
-        self.refresh_sight(owner);
+        visibility::units::stats_changed(self, id);
     }
     pub fn set_unit_religion(&mut self, id: UnitId, value: Option<c6_core::ReligionId>) {
         let Some(u) = self.state.units.get_mut(id) else {
@@ -383,11 +381,10 @@ impl WorldMut<'_> {
             return;
         };
         if u.promotions.insert(index) {
-            let owner = u.owner;
             self.state.unit_promoted(id, index);
             self.unit_stats_changed(id);
             self.state.include_movement_class(id);
-            self.refresh_sight(owner);
+            visibility::units::stats_changed(self, id);
         }
     }
     pub fn clear_unit_promotions(&mut self, id: UnitId) {
@@ -396,11 +393,10 @@ impl WorldMut<'_> {
         };
         if u.promotions.count() > 0 {
             u.promotions = Default::default();
-            let owner = u.owner;
             self.state.unit_tables(id);
             self.unit_stats_changed(id);
             self.state.include_movement_class(id);
-            self.refresh_sight(owner);
+            visibility::units::stats_changed(self, id);
         }
     }
     pub fn set_unit_promotion_choices(&mut self, id: UnitId, value: Option<[PromotionKind; 3]>) {

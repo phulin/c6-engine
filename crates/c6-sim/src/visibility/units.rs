@@ -82,6 +82,7 @@ struct Change {
     member: Option<UnitInstance>,
     tribe: Option<c6_core::TribeId>,
     scout: bool,
+    stats: bool,
     shared: Option<Shared>,
     before: Option<Footprint>,
     after: Option<Footprint>,
@@ -91,22 +92,62 @@ fn viewers(w: &WorldMut, owner: PlayerId) -> BitMask64 {
     if !w.players().get(owner).is_some_and(|p| p.alive) {
         return BitMask64::EMPTY;
     }
-    let mut targets = recipients(w.state(), BitMask64::bit(owner.index()));
-    if w.players()
-        .get(owner)
-        .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
-    {
-        if let Some(next) = w.state().suzerain(owner) {
-            targets.remove(next.index());
-        }
-        if let Some(current) = w.sight_patron(owner)
-            && w.state().diplomacy().get(owner, current).sight_blockers == 0
-        {
-            targets.insert(current.index());
-        }
-    }
+    let mut targets = w.runtime().unit_sight.viewers[owner.index()];
+    targets.insert(owner.index());
     targets
 }
+
+pub(crate) fn update_viewers(w: &mut WorldMut, donor: PlayerId) {
+    if w.runtime().is_live() {
+        let mask = shared_links(w.state(), donor, w.sight_patron(donor));
+        let row = &mut w.runtime_mut().unit_sight.viewers;
+        if row.len() <= donor.index() {
+            row.resize(donor.index() + 1, BitMask64::EMPTY);
+        }
+        row[donor.index()] = mask;
+    }
+}
+
+/// Stat changes are not arrivals. Keep the original placement (including
+/// terrain at placement time) unless this unit's actual sight changed.
+pub(crate) fn stats_changed(w: &mut WorldMut, id: c6_core::UnitId) {
+    if !w.runtime().is_live() {
+        return;
+    }
+    let Some(old) = w
+        .runtime()
+        .unit_sight
+        .units
+        .get(id.index())
+        .and_then(Option::as_ref)
+    else {
+        return;
+    };
+    let u = *w.unit(id);
+    if u.plot.is_none() || old.source.plot != u.plot {
+        return;
+    }
+    let src = Source::resolve(w.state(), &u);
+    if old.source == src {
+        return;
+    }
+    let before = w.runtime_mut().unit_sight.units[id.index()].take();
+    w.forget_placed_sight(u.owner, UnitInstance::Unit(id));
+    let after = Footprint::place(w, src);
+    let targets = viewers(w, u.owner);
+    apply(
+        w,
+        Change {
+            member: Some(UnitInstance::Unit(id)),
+            before,
+            after: Some(after),
+            stats: true,
+            ..Default::default()
+        },
+        targets,
+    );
+}
+
 pub(crate) fn unit(w: &mut WorldMut, u: crate::state::Unit, arrive: bool, scout: bool) {
     let id = u.id;
     let n = w.units().slot_count();
@@ -124,6 +165,7 @@ pub(crate) fn unit(w: &mut WorldMut, u: crate::state::Unit, arrive: bool, scout:
             member: Some(UnitInstance::Unit(id)),
             tribe: u.tribe,
             scout,
+            stats: false,
             shared: None,
             before,
             after,
@@ -178,6 +220,7 @@ pub(crate) fn share(
     added: bool,
     blocker: bool,
 ) {
+    update_viewers(w, donor);
     let Some(p) = w.players().get(donor).filter(|p| p.alive || blocker) else {
         return;
     };
@@ -198,7 +241,8 @@ pub(crate) fn share(
 }
 
 fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
-    if ch.member.is_some()
+    if !ch.stats
+        && ch.member.is_some()
         && let Some(before) = &mut ch.before
     {
         detection::withdraw(world, before, ch.after.as_ref(), viewers);
@@ -269,21 +313,36 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
         }
     }
 
-    // Without a first sight there is no contact or discovery callback to
-    // observe the intermediate placement. Cancel matching paths in place.
-    if let (Some(member), Some(old), Some(new)) = (ch.member, &mut ch.before, &ch.after)
-        && observers.iter().all(|(pid, _)| {
-            let paths = &world.runtime().sight_paths[pid.index()];
-            new.plots.iter().all(|(p, _)| paths[p.index()].visible != 0)
-                && world
+    // A contact can inspect both footprints or move the unit again. Keep
+    // the exact prefix through the final reveal. After it, matching paths
+    // cancel even on moves which uncovered part of the map.
+    let mut prefix = ch.after.as_ref().map_or(0, |new| {
+        if ch.member.is_none()
+            || ch.before.is_none()
+            || observers.iter().any(|(pid, _)| {
+                !world
                     .players()
                     .get(*pid)
                     .unwrap()
                     .detection_offsets
                     .is_empty()
-        })
+            })
+        {
+            return new.plots.len();
+        }
+        new.plots
+            .iter()
+            .rposition(|(p, _)| {
+                observers.iter().any(|(pid, _)| {
+                    world.runtime().sight_paths[pid.index()][p.index()].visible == 0
+                })
+            })
+            .map_or(0, |last| last + 1)
+    });
+    if let (Some(member), Some(old), Some(new)) = (ch.member, &mut ch.before, &ch.after)
+        && prefix == 0
     {
-        replace_visible(world, observers, old, new);
+        replace_visible(world, observers, &mut old.plots, &new.plots);
         *slot(world, member, donor) = ch.after.take();
     } else if let Some(new) = &ch.after {
         // Reveals can move the same unit recursively. Keep both footprints
@@ -296,7 +355,7 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
                 .map(|f| std::mem::take(&mut f.plots))
                 .unwrap_or_default();
             let len = plots.len();
-            plots.reserve(new.plots.len());
+            plots.reserve(prefix);
             *slot(world, member, src.owner) = Some(Footprint { source: src, plots });
             len
         } else {
@@ -307,6 +366,24 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
         // farther down the map, determining which quest each receives.
         let mut surveyed = 0;
         for (step, &(plot, detected)) in new.plots.iter().enumerate() {
+            if step == prefix {
+                // Earlier contacts may have withdrawn another sight source.
+                if observers.iter().all(|(pid, _)| {
+                    let paths = &world.runtime().sight_paths[pid.index()];
+                    new.plots[step..]
+                        .iter()
+                        .all(|(p, _)| paths[p.index()].visible != 0)
+                        && world
+                            .players()
+                            .get(*pid)
+                            .unwrap()
+                            .detection_offsets
+                            .is_empty()
+                }) {
+                    break;
+                }
+                prefix = new.plots.len();
+            }
             if ch.shared.is_some() {
                 for i in surveyed..plot.index() {
                     if world.players().get(donor).unwrap().discovered.contains(i) {
@@ -358,7 +435,9 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
                 revealed |= src.owner == pid;
             }
             if revealed && src.kind.is_some() {
-                if let Some(id) = unit {
+                if !ch.stats
+                    && let Some(id) = unit
+                {
                     tribes::observe(world, &ch, id, src, plot);
                 }
                 if let Some(d) = world.board().district(plot) {
@@ -370,16 +449,20 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
             let Some(mut placed) = slot(world, member, src.owner).take() else {
                 return;
             };
-            let current = placed.source == src && placed.plots.len() == old_len + new.plots.len();
-            if current {
-                for (plot, detected) in placed.plots.drain(..old_len) {
+            if placed.source != src || placed.plots.len() != old_len + prefix {
+                *slot(world, member, src.owner) = Some(placed);
+                return;
+            }
+            placed.plots.truncate(old_len);
+            if prefix < new.plots.len() {
+                replace_visible(world, observers, &mut placed.plots, &new.plots[prefix..]);
+            } else {
+                for &(plot, detected) in &placed.plots {
                     remove_plot(world, observers, plot, detected, blocked);
                 }
             }
-            *slot(world, member, src.owner) = Some(placed);
-            if !current {
-                return;
-            }
+            *slot(world, member, src.owner) = ch.after.take();
+            ch.before = Some(placed);
         }
     } else if let Some(old) = &ch.before {
         for &(plot, detected) in &old.plots {
@@ -392,7 +475,9 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
     if !cold.is_empty() {
         contacts::Batch::default().finish(world, BitMask64(u64::MAX));
     }
-    if let Some(source) = arrival {
+    if !ch.stats
+        && let Some(source) = arrival
+    {
         contacts::arrival(world, source.owner, source.plot);
     }
     if let Some(spare) = ch.after.or(ch.before) {
@@ -403,18 +488,18 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
 fn replace_visible(
     w: &mut WorldMut<'_>,
     observers: &[(PlayerId, Option<super::Discoveries>)],
-    old: &mut Footprint,
-    new: &Footprint,
+    old: &mut [(PlotId, bool)],
+    new: &[(PlotId, bool)],
 ) {
     let mut positions = std::mem::take(&mut w.runtime_mut().scratch.sight_positions);
     positions.resize(w.board().plot_count(), 0);
-    for (index, &(p, _)) in old.plots.iter().enumerate() {
+    for (index, &(p, _)) in old.iter().enumerate() {
         positions[p.index()] = index;
     }
-    for &(p, detected) in &new.plots {
+    for &(p, detected) in new {
         // Check the entry itself so the scratch index never needs clearing.
         // A change in detection at the same plot still needs both operations.
-        if let Some(entry) = old.plots.get_mut(positions[p.index()])
+        if let Some(entry) = old.get_mut(positions[p.index()])
             && *entry == (p, detected)
         {
             entry.0 = PlotId::NONE;
@@ -428,7 +513,7 @@ fn replace_visible(
         }
     }
     w.runtime_mut().scratch.sight_positions = positions;
-    for &(p, detected) in &old.plots {
+    for &(p, detected) in &*old {
         if p.is_some() {
             remove_plot(w, observers, p, detected, false);
         }

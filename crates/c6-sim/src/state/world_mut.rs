@@ -405,6 +405,7 @@ impl<'a> WorldMut<'a> {
         self.state.envoy_thresholds(id);
         self.state.refresh_resource_knowledge(id);
         self.state.refresh_privileges(id);
+        visibility::units::update_viewers(self, id);
         self.runtime.changes.roster_changed = true;
         id
     }
@@ -1335,6 +1336,7 @@ impl<'a> WorldMut<'a> {
     // Amani can change both the envoy thresholds and the copies received
     // through Affluence without changing who holds the lead.
     fn influence_changed(&mut self, sender: PlayerId, minor: PlayerId) {
+        visibility::units::update_viewers(self, minor);
         let old = self.state.supplying_patron(minor);
         let new = self.state.suzerain(minor);
         self.state.envoy_thresholds(sender);

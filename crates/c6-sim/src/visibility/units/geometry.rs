@@ -5,6 +5,7 @@ use crate::state::reports::PlacedSight;
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Footprints {
     pub(super) units: Vec<Option<Footprint>>,
+    pub(super) viewers: Vec<BitMask64>,
     spies: Vec<Vec<Option<Footprint>>>,
 }
 
@@ -43,11 +44,14 @@ impl Footprints {
 
     pub(in crate::visibility) fn rebuild(&mut self, s: &GameState, players: BitMask64) {
         self.units.resize(s.units().slot_count(), None);
+        self.viewers
+            .resize(s.players().slot_count(), BitMask64::EMPTY);
         self.spies.resize_with(s.players().slot_count(), Vec::new);
         for i in players.iter_ones() {
             let Some(p) = s.players().get(PlayerId::from_index(i)) else {
                 continue;
             };
+            self.viewers[i] = shares_with(s, p.id);
             for &id in &p.units {
                 let slot = &mut self.units[id.index()];
                 let plots = slot.take().map(|f| f.plots).unwrap_or_default();

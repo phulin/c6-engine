@@ -521,6 +521,10 @@ pub fn observed_units<'a>(
 }
 
 fn shares_with(state: &GameState, owner: PlayerId) -> BitMask64 {
+    shared_links(state, owner, state.suzerain(owner))
+}
+
+fn shared_links(state: &GameState, owner: PlayerId, patron: Option<PlayerId>) -> BitMask64 {
     let mut recipients = BitMask64::EMPTY;
     // Permanent teams and hostile emergencies have no associated deal.
     // Incremental sight must use the same direct recipients as a rebuild.
@@ -534,11 +538,7 @@ fn shares_with(state: &GameState, owner: PlayerId) -> BitMask64 {
             recipients.insert(ally.index());
         }
     }
-    if state
-        .players()
-        .get(owner)
-        .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
-        && let Some(major) = state.suzerain(owner)
+    if let Some(major) = patron
         && state.diplomacy().get(owner, major).sight_blockers == 0
     {
         recipients.insert(major.index());

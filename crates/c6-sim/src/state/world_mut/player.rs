@@ -92,6 +92,9 @@ impl WorldMut<'_> {
         let player = self.state.players.get_mut(id).unwrap();
         if player.alive != alive {
             player.alive = alive;
+            for i in 0..self.state.players.slot_count() {
+                crate::visibility::units::update_viewers(self, PlayerId::from_index(i));
+            }
             self.state.derived.relations(id, id);
             self.roster_influence(id);
             self.runtime.changes.roster_changed = true;

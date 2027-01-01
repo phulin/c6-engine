@@ -14,8 +14,10 @@ impl WorldMut<'_> {
     /// War listeners can trigger another city's transition in this scope.
     pub(crate) fn align_patronage(&mut self, minor: PlayerId, previous: Option<PlayerId>) {
         self.runtime.patron_transitions.push((minor, previous));
+        crate::visibility::units::update_viewers(self, minor);
         crate::diplomacy::war::align_patronage(self, Some((minor, previous)));
         self.runtime.patron_transitions.pop();
+        crate::visibility::units::update_viewers(self, minor);
     }
 
     pub fn sight_patron(&self, donor: PlayerId) -> Option<PlayerId> {
@@ -126,6 +128,9 @@ impl WorldMut<'_> {
                         .diplomacy_changed(&mut self.state.derived, id, other);
                 }
             }
+        }
+        for id in ids {
+            crate::visibility::units::update_viewers(self, id);
         }
         Ok(())
     }
