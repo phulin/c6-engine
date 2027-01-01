@@ -61,8 +61,12 @@ fn observation(row: &Value, previous: Option<&Value>) -> bool {
                         Some(1348783716 | -82274681 | 32824901)
                     )
         }
-        Some("result") => previous
-            .is_some_and(|start| trader_recall(start) && row["action"] == start["event_index"]),
+        // A callback can follow an automated unit update within the same
+        // closing phase. Keep both halves for comparison after the callback.
+        Some("result") => previous.is_some_and(|start| {
+            (start["kind"] == "effect" || trader_recall(start))
+                && row["action"] == start["event_index"]
+        }),
         _ => false,
     }
 }
