@@ -120,15 +120,16 @@ impl crate::WorldMut<'_> {
             }
             let prepare =
                 |pass| movement::prepare_from(self.state(), &cursor, to, pass, waypoint.tunnel);
-            match prepare(false) {
-                Ok(plan) => {
+            let step = prepare(false);
+            let transit = matches!(step, Err(MoveError::BlockedByFriendlyStack));
+            // Even a second occupied tile can be unaffordable after
+            // disembarking. Keep the steps already taken (56, 2057650).
+            match if transit { prepare(true) } else { step } {
+                Ok(plan) if !transit => {
                     segment.push(plan);
                     return Transition::Advance(SegmentEnd::Stop);
                 }
-                Err(MoveError::BlockedByFriendlyStack) => {
-                    let Ok(plan) = prepare(true) else {
-                        return Transition::Replan;
-                    };
+                Ok(plan) => {
                     // MoveTo ignores stacking on intermediate placements.
                     // The live budget can run out sooner than the path
                     // predicted after disembarking (Windows 53, 1310990).
