@@ -168,16 +168,19 @@ fn transferred_target_keeps_its_existing_raid_even_after_outpost_replacement() {
 }
 
 fn capture() -> (Simulator, UnitId, UnitId) {
-    capture_with(|_| {})
+    capture_with(UnitKind::Warrior, |_| {})
 }
 
-fn capture_with(setup: impl FnOnce(&mut WorldMut<'_>)) -> (Simulator, UnitId, UnitId) {
+fn capture_with(
+    kind: UnitKind,
+    setup: impl FnOnce(&mut WorldMut<'_>),
+) -> (Simulator, UnitId, UnitId) {
     let (mut sim, guard) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         found(w, A, 3);
         found(w, B, 22);
         let (t, _) = camp(w, 12, 13);
-        let guard = spawn(w, C, UnitKind::Warrior, 8);
+        let guard = spawn(w, C, kind, 8);
         w.set_unit_tribe(guard, Some(t));
         spawn(w, A, UnitKind::Builder, 9);
         setup(w);
@@ -209,6 +212,35 @@ fn capture_with(setup: impl FnOnce(&mut WorldMut<'_>)) -> (Simulator, UnitId, Un
     assert!(event.destination.is_none());
     sim.world_mut().choose_captive_camps();
     (sim, guard, event.civilian)
+}
+
+#[test]
+fn a_scout_pairs_with_a_captured_builder_but_cannot_lead_the_march() {
+    let (mut sim, guard, charge) = capture_with(UnitKind::Scout, |_| {});
+    assert!(sim.state().barbarian_captures()[0].destination.is_none());
+    let mut ai = NpcDriver::new();
+    let cmd = choose(&sim, &mut ai);
+    assert_eq!(
+        cmd,
+        Command::Movement(MovementOrder::Escort { guard, charge })
+    );
+    sim.execute(C, cmd).unwrap();
+    let cmd = choose(&sim, &mut ai);
+    assert_eq!(
+        cmd,
+        Command::Raid(c6_sim::RaidOrder::EndEscort {
+            captor: guard,
+            civilian: charge,
+        })
+    );
+    sim.execute(C, cmd).unwrap();
+    assert!(sim.state().barbarian_captures().is_empty());
+    assert!(
+        sim.state()
+            .escort_group(guard)
+            .members()
+            .any(|id| id == charge)
+    );
 }
 
 #[test]
@@ -554,7 +586,7 @@ fn lethal_contact_moves_the_capture_pair_before_healing_and_survives_restore() {
 
 #[test]
 fn a_mountain_barrier_rules_out_the_nearer_camp_for_a_stolen_worker() {
-    let (sim, guard, charge) = capture_with(|w| {
+    let (sim, guard, charge) = capture_with(UnitKind::Warrior, |w| {
         camp(w, 5, 4);
         for y in 0..8 {
             w.set_terrain(PlotId::new(24 * y + 10), Terrain::Mountain, false);

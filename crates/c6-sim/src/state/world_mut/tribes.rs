@@ -57,7 +57,13 @@ impl WorldMut<'_> {
             let g = self.unit(event.captor);
             let owner = u.owner;
             let def = self.state.rules().unit(g.kind);
-            let destination = if def.domain != c6_rules::Domain::Land || !def.is_combat() {
+            // Make Formation accepts UNITTYPE_LAND_COMBAT, including
+            // scouts. The march also requires UNITAI_COMBAT at Operation
+            // Is Ready. A recon guard stays paired but cannot lead it.
+            let destination = if def.domain != c6_rules::Domain::Land
+                || !def.is_combat()
+                || def.class == c6_rules::UnitClass::Recon
+            {
                 None
             } else if self.board().has_camp(origin) {
                 Some(origin)
