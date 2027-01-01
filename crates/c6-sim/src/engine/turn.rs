@@ -125,6 +125,7 @@ impl Simulator {
     // resource trimming. Only a human's unhandled decisions issue Keep.
     // A computer clears the flags without a disposition or its rewards.
     fn finish_city_decisions(&mut self, actor: PlayerId) {
+        lifecycle::ownership::queue_accession(&mut self.world_mut(), actor);
         while let Some(pending) = self.state.pending_capture() {
             let city = pending.city;
             let Some(c) = self.state.cities().get(city) else {
@@ -413,7 +414,16 @@ impl Simulator {
         }
         self.resume_orders(actor);
 
-        lifecycle::ownership::queue_accession(&mut self.world_mut(), actor);
+        if self
+            .state
+            .players()
+            .get(actor)
+            .unwrap()
+            .human_difficulty
+            .is_some()
+        {
+            lifecycle::ownership::queue_accession(&mut self.world_mut(), actor);
+        }
         self.finish_action();
         crate::combat::history::survey(&mut self.world_mut(), actor);
         crate::espionage::survey(&mut self.world_mut(), actor, true);

@@ -331,7 +331,9 @@ fn forced_deactivation_resolves_unhandled_accessions_in_slot_order() {
             w.set_city_identity_accumulated(id, accumulated);
             w.set_city_rejected_independence(id, CHINA, true);
         }
-        ownership::queue_accession(&mut w, ROME);
+        if human {
+            ownership::queue_accession(&mut w, ROME);
+        }
         let mut sim = checkpoint(w.state());
         sim.execute(ROME, Command::ForceEndTurn).unwrap();
         assert!(sim.state().pending_capture().is_none());

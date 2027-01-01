@@ -538,12 +538,15 @@ pub(crate) fn rebel(world: &mut WorldMut<'_>, city: CityId, target: Rebellion) -
     }
     if matches!(target, Rebellion::Join(_)) {
         world.set_city_identity_rebelled_from(city, Some(previous));
-        if world
-            .state()
-            .players()
-            .get(recipient)?
-            .human_difficulty
-            .is_none()
+        // City commands require an active turn. An off-turn recipient
+        // cannot issue Keep and earn the two accession moments (55, T241).
+        if world.state().active_player() == recipient
+            && world
+                .state()
+                .players()
+                .get(recipient)?
+                .human_difficulty
+                .is_none()
         {
             let relation = world.state().diplomacy().get(recipient, previous);
             let choice = if relation.alliance && !relation.permanent_alliance {
