@@ -32,6 +32,9 @@ impl WorldMut<'_> {
             return;
         };
         let owner = c.owner;
+        let b = &mut self.state.board;
+        b.excluded_coast_bonuses
+            .retain(|&(p, k)| k != kind || b.city_owner[p.index()] != city);
         let def = self.state.rules().building(kind);
         let district = self.state.rules().district(def.district);
         if !def.empire_modifiers.is_empty() {
@@ -773,6 +776,7 @@ impl WorldMut<'_> {
                 b.owner[i] = owner;
                 b.city_owner[i] = id;
                 b.submerged_land_domain.remove(i);
+                b.excluded_coast_bonuses.retain(|&(plot, _)| plot != p);
             }
             b.district[i] = district;
             b.wonder[i] = wonder;

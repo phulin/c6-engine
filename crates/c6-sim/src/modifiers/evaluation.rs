@@ -216,6 +216,18 @@ impl<'a> Evaluation<'a> {
         self.attached(m) && self.requirements(m)
     }
     pub(super) fn requirements(&self, m: &CompiledModifier) -> bool {
+        if m.def.target == TargetKind::Plot
+            && let ModifierSource::Building(kind) = m.source
+            && let Some(plot) = self.plot
+            && self.state.board().is_submerged(plot)
+            && self
+                .state
+                .board()
+                .excluded_coast_bonuses
+                .contains(&(plot, kind))
+        {
+            return false;
+        }
         if m.def.channel == Channel::CityPower
             && m.def.predicate
                 == Predicate::EstablishedPromotion(c6_rules::GovernorPromotion::RenewableEnergy)

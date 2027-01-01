@@ -195,6 +195,9 @@ pub struct Board {
     /// CoastalLowlandDataHandler sets the city plot's valid domain before
     /// converting land to coast. Annexation recomputes it on the new terrain.
     pub(crate) submerged_land_domain: BitSet,
+    /// PlotTerrainTypeMatches returns NeverMet on land. Existing coast
+    /// bonuses stay ineligible until the building or plot is reattached.
+    pub(crate) excluded_coast_bonuses: Vec<(PlotId, c6_core::BuildingKind)>,
     /// 6-bit edge mask: bit `dir as u8` is 1 iff a river lies along that hex edge.
     pub(in crate::state) river_mask: Vec<u8>,
     #[serde(default)]
@@ -253,6 +256,7 @@ impl Board {
             flooded: BitSet::new(n),
             submerged: BitSet::new(n),
             submerged_land_domain: BitSet::new(n),
+            excluded_coast_bonuses: Vec::new(),
             river_mask: vec![0u8; n],
             floodplains: Vec::new(),
             cliff_mask: vec![0u8; n],
@@ -392,6 +396,7 @@ impl Board {
     pub(in crate::state) fn annex(&mut self, p: PlotId, owner: PlayerId) {
         let i = p.index();
         self.submerged_land_domain.remove(i);
+        self.excluded_coast_bonuses.retain(|&(plot, _)| plot != p);
         self.outside_improvements.retain(|&id| id != p);
         if self.owner[i] != owner {
             self.retained_adjacency.retain(|&(plot, _, _)| plot != p);

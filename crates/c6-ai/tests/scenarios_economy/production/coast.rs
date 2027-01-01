@@ -369,3 +369,33 @@ fn removing_a_canal_revalidates_the_ship_before_coast_is_installed() {
     assert_eq!(u.plot, plot(4));
     assert_eq!(u.orders, UnitOrders::SLEEP);
 }
+
+// Windows 53, 1605709. The old harbor applied its plot requirements
+// before the wheat farm became coast.
+#[test]
+fn existing_harbor_bonuses_do_not_attach_to_newly_submerged_land() {
+    for earlier in [true, false] {
+        let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+            let city = rising(w, 3);
+            w.set_lowland(plot(3), Lowland::OneMeter);
+            if earlier {
+                w.add_city_building(city, BuildingKind::Lighthouse);
+                w.add_city_building(city, BuildingKind::Shipyard);
+            }
+            city
+        });
+        round(&mut sim, 4);
+        let mut state = sim.snapshot();
+        if !earlier {
+            let mut rt = c6_sim::SimRuntime::rebuild(&state);
+            let mut w = state.world_mut(&mut rt);
+            w.add_city_building(city, BuildingKind::Lighthouse);
+            w.add_city_building(city, BuildingKind::Shipyard);
+        }
+        let yields = economy::plot_yields(&state, plot(3), Some(A));
+        assert_eq!(
+            (yields.food, yields.production),
+            if earlier { (100, 0) } else { (200, 100) }
+        );
+    }
+}

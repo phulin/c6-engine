@@ -41,6 +41,16 @@ impl WorldMut<'_> {
             return;
         }
         b.flooded.remove(plot.index());
+        // The terrain requirement belongs to each building's existing
+        // plot effect. A later Lighthouse can still benefit from this tile.
+        if let Some(city) = b.city_owner(plot).and_then(|id| self.state.cities.get(id)) {
+            use c6_core::BuildingKind::*;
+            for kind in [Lighthouse, Shipyard, Seaport, Aquarium, StaveChurch] {
+                if city.has_operating_building(kind) {
+                    b.excluded_coast_bonuses.push((plot, kind));
+                }
+            }
+        }
         b.submerged.insert(plot.index());
         b.submerged_land_domain.insert(plot.index());
         self.map_changed(plot, true);
