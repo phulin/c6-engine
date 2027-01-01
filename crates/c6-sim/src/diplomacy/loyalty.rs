@@ -193,10 +193,12 @@ fn pressure_for_owner(
             }
         };
         if p.leader == Some(c6_rules::Leader::Lautaro)
-            && p.governor_assignments.iter().any(|&site| {
-                state.cities().get(site).is_some_and(|source| {
-                    state.board().geometry().distance(city.plot, source.plot) <= LOYALTY_RADIUS + 1
-                })
+            && p.governor_assignments.iter().enumerate().any(|(i, &site)| {
+                p.governors.lost_toqui & (1 << i) == 0
+                    && state.cities().get(site).is_some_and(|source| {
+                        state.board().geometry().distance(city.plot, source.plot)
+                            <= LOYALTY_RADIUS + 1
+                    })
             })
         {
             apply(4 * ONE);

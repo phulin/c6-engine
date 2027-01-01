@@ -8,6 +8,9 @@ use serde::{Deserialize, Serialize};
 pub struct Governors {
     /// Title opportunities and idle governor notices share this flag.
     pub considered: bool,
+    /// Removing a governor detaches Toqui's original pressure modifiers.
+    /// Assigning another post does not attach them a second time.
+    pub(crate) lost_toqui: u8,
     /// Permanent title grants survive losing the Government Plaza.
     pub plaza_title: bool,
     pub building_titles: c6_core::BitMask128,
@@ -112,6 +115,7 @@ impl Player {
     }
     pub(in crate::state) fn unassign_governor(&mut self, city: CityId) {
         if let Some(g) = self.governor_at(city) {
+            self.facts.governors.lost_toqui |= 1 << g as usize;
             self.facts.governors.earned[g as usize] |= 1;
             self.facts.governors.considered = false;
             self.facts.governor_assignments[g as usize] = CityId::NONE;
