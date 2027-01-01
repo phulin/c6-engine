@@ -1611,26 +1611,29 @@ impl Run {
                     self.pending = Some((event, Subject::Unit(id, Some((-1, false)))));
                     return Ok(());
                 }
-                // Tactical::ExecutePromotions clears the operation queue directly.
-                // This XP2 call site emits no UnitOperationsCleared event.
-                if a.type_key.as_deref() == Some("UNITCOMMAND_PROMOTE")
-                    && a.callers.get(0).is_some_and(|c| c == "506d90")
+                // Tactical::ExecutePromotions clears the queue directly, before
+                // CanStart. With no movement left even the promotion command
+                // is absent. The next request then sees ACTIVITY_OPERATION
+                // with no front, unlike an ordinary cancellation.
+                let before = a.before()?;
+                let promotion = a.type_key.as_deref() == Some("UNITCOMMAND_PROMOTE")
+                    && a.callers.get(0).is_some_and(|c| c == "506d90");
+                if promotion && before.queue != Some(0) {
+                    return Err("expected tactical promotion to clear orders".into());
+                }
+                if let Some(unit) = self.sim.state().units().get(id)
+                    && unit.has_pending_operation()
+                    && (promotion
+                        || before.activity == "490cc8e1"
+                            && before.queue == Some(0)
+                            && before.front == Some(-1)
+                            && unit.orders.activity == c6_sim::state::Activity::Operation
+                            && unit.can_promote())
                 {
-                    if a.before()?.queue != Some(0) {
-                        return Err("expected tactical promotion to clear orders".into());
-                    }
-                    let unit = self
-                        .sim
-                        .state()
-                        .units()
-                        .get(id)
-                        .ok_or("missing promotion unit")?;
-                    if unit.has_pending_operation() {
-                        self.issue(
-                            actor,
-                            Command::Movement(MovementOrder::ClearForPromotion { unit: id }),
-                        )?;
-                    }
+                    self.issue(
+                        actor,
+                        Command::Movement(MovementOrder::ClearForPromotion { unit: id }),
+                    )?;
                 }
                 // A newly trained partner can be consumed before its first
                 // sample. The low half of the handle is its owner-local slot.
