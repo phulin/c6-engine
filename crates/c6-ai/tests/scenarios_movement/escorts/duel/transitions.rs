@@ -36,6 +36,7 @@ fn swap_moves_support_first_on_both_sides_and_preserves_the_attackers_own_budget
     replay(
         &mut sim,
         Command::Movement(MovementOrder::SwapUnits {
+            avoid_danger: false,
             unit: first,
             to: p.inland,
         }),
@@ -130,7 +131,7 @@ fn split_target_uses_first_members_placement_and_keeps_its_lock_and_location() {
 }
 
 #[test]
-fn blocked_member_prevents_swap_and_support_first_is_not_the_attack_issuer() {
+fn outward_swap_allows_a_stacked_escort_and_support_is_not_the_attack_issuer() {
     let (mut sim, (first, second, ram, block)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 18);
@@ -144,13 +145,17 @@ fn blocked_member_prevents_swap_and_support_first_is_not_the_attack_issuer() {
         (first, second, ram, block)
     });
     let swap = Command::Movement(MovementOrder::SwapUnits {
+        avoid_danger: false,
         unit: first,
         to: plot(6),
     });
-    let before = sim.snapshot();
-    assert!(!view(&sim).can_swap_units(first, second));
-    assert!(!sim.submit_operation(A, swap.clone()).unwrap());
-    assert_eq!(sim.state(), &before);
+    // The first MoveTo ignores stacking even for the escort (Windows 56, 1480825).
+    let mut unlinked = Simulator::from_snapshot(sim.snapshot());
+    assert!(view(&sim).can_swap_units(first, second));
+    assert!(unlinked.submit_operation(A, swap.clone()).unwrap());
+    for (id, at) in [(first, 6), (ram, 6), (block, 6), (second, 5)] {
+        assert_eq!(unlinked.state().units().get(id).unwrap().plot, plot(at));
+    }
     link(&mut sim, block, second);
     let mut query = view(&sim).spatial_queries(Default::default());
     assert!(

@@ -270,6 +270,7 @@ pub fn unit(
         "UNITOPERATION_FORTIFY" => M::FortifyUnit { unit },
         "UNITOPERATION_SKIP_TURN" => M::SkipUnit { unit },
         "UNITOPERATION_SWAP_UNITS" => M::SwapUnits {
+            avoid_danger: flags & 8 != 0,
             unit,
             to: target()?,
         },

@@ -45,7 +45,11 @@ impl Command {
             Self::Movement(M::Sleep { unit }) => (unit, Op::Sleep),
             Self::Movement(M::MoveToUnit { unit, target }) => (unit, Op::MoveToUnit { target }),
             Self::Movement(M::WaitFor { unit, target }) => (unit, Op::WaitFor { target }),
-            Self::Movement(M::SwapUnits { unit, to }) => (unit, Op::Swap { to }),
+            Self::Movement(M::SwapUnits {
+                unit,
+                to,
+                avoid_danger,
+            }) => (unit, Op::Swap { to, avoid_danger }),
             Self::Combat(C::RangeAttack { attacker, plot }) => (attacker, Op::RangeAttack { plot }),
             Self::Combat(C::AirAttack { attacker, plot }) => (
                 attacker,
@@ -139,7 +143,11 @@ impl WorldMut<'_> {
                 settler: id,
                 name: String::new(),
             }),
-            Op::Swap { to } => Movement(M::SwapUnits { unit, to }),
+            Op::Swap { to, avoid_danger } => Movement(M::SwapUnits {
+                unit,
+                to,
+                avoid_danger,
+            }),
             Op::Improve {
                 improvement,
                 plot: None,

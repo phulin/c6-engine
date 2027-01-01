@@ -8,7 +8,7 @@ pub fn prepare_swap(
     first: UnitId,
     to: PlotId,
 ) -> Result<[StepPlan; 2], MoveError> {
-    match prepare_swap_order(state, actor, first, to)?.1 {
+    match prepare_swap_order(state, actor, first, to, false)?.1 {
         [Some(outward), Some(back)] => Ok([outward, back]),
         [None, _] => Err(MoveError::InsufficientMovement),
         [Some(_), None] => Err(MoveError::BlockedByFriendlyStack),
@@ -20,6 +20,7 @@ pub(crate) fn prepare_swap_order(
     actor: PlayerId,
     first: UnitId,
     to: PlotId,
+    avoid_danger: bool,
 ) -> Result<(UnitId, [Option<StepPlan>; 2]), MoveError> {
     let a = state.units().get(first).ok_or(MoveError::UnknownUnit)?;
     if a.owner != actor {
@@ -43,7 +44,7 @@ pub(crate) fn prepare_swap_order(
         if b.owner == actor
             && b.hp > 0
             && state.rules().unit(a.kind).stack_bit() == state.rules().unit(b.kind).stack_bit()
-            && let Ok(steps) = exchange(state, a, b)
+            && let Ok(steps) = exchange(state, a, b, avoid_danger)
         {
             return Ok((id, steps));
         }
@@ -55,6 +56,7 @@ fn exchange(
     state: &crate::state::GameState,
     a: &Unit,
     b: &Unit,
+    avoid_danger: bool,
 ) -> Result<[Option<StepPlan>; 2], MoveError> {
     let (state, rules) = (state, state.rules());
     let (first, second, actor) = (a.id, b.id, a.owner);
@@ -82,37 +84,18 @@ fn exchange(
             return Err(MoveError::InsufficientMovement);
         }
     }
-    let mut blocked_return = false;
-    for (id, other, to) in [(first, second, b.plot), (second, first, a.plot)] {
-        let incoming = state.escort_group(id);
-        let leaving = state.escort_group(other);
-        for uid in state.units_at(to) {
-            if leaving
-                .members()
-                .chain(incoming.members())
-                .any(|m| m == uid)
-            {
-                continue;
-            }
-            let occupant = state.units().get(uid).unwrap();
-            if occupant.owner == actor
-                && incoming.members().any(|m| {
-                    rules.unit(state.units().get(m).unwrap().kind).stack_bit()
-                        == rules.unit(occupant.kind).stack_bit()
-                })
-            {
-                // SwapUnits::Start allows the outward move to stack
-                // beside another unit in the partner's slot (Standard
-                // 51880). The ordinary return still needs room (46133).
-                if rules.unit(occupant.kind).stack_bit() != rules.unit(a.kind).stack_bit() {
-                    return Err(MoveError::BlockedByFriendlyStack);
-                }
-                if id == second {
-                    blocked_return = true;
-                }
-            }
-        }
-    }
+    // Only the first MoveTo ignores stacking. A third occupant can
+    // prevent the return after the outward step has already happened.
+    let blocked_return = state.units_at(a.plot).any(|id| {
+        !state.escort_group(first).members().any(|m| m == id)
+            && state.units().get(id).is_some_and(|u| {
+                u.owner == actor
+                    && state.escort_group(second).members().any(|m| {
+                        rules.unit(state.units().get(m).unwrap().kind).stack_bit()
+                            == rules.unit(u.kind).stack_bit()
+                    })
+            })
+    });
     // SwapUnits invokes MoveTo once per formation. Even adjacent
     // destinations can have a cheaper first step via a district and
     // a road (Windows 54, 1679329). Flag 4 permits the occupied goal.
@@ -147,8 +130,18 @@ fn exchange(
         }
         Err(e) => return Err(e),
     };
+    // GetSwapUnit tests with flag 4 alone. Start then applies the
+    // requested danger restriction independently to each half.
+    let safe = |p: PlotId| {
+        !avoid_danger
+            || state
+                .initial_danger
+                .as_ref()
+                .is_none_or(|levels| levels[p.index()] == 0)
+    };
+    let outward = outward.filter(|step| safe(step.to));
     Ok([
         outward,
-        back.filter(|_| outward.is_some() && !blocked_return),
+        back.filter(|step| outward.is_some() && !blocked_return && safe(step.to)),
     ])
 }

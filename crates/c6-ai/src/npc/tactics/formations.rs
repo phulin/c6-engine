@@ -388,6 +388,7 @@ impl Activation {
             self.direct(unit.id);
             self.queue(PendingStep::Escort { unit, target, to });
             return Some(Command::Movement(MovementOrder::SwapUnits {
+                avoid_danger: false,
                 unit: unit.id,
                 to,
             }));

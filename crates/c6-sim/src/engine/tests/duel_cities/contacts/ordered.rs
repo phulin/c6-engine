@@ -87,6 +87,7 @@ fn swap_reacquires_the_vacated_outer_ring_after_a_source_free_survey() {
         &mut sim,
         ROME,
         Command::Movement(MovementOrder::SwapUnits {
+            avoid_danger: false,
             unit: first,
             to: shift(at, 1),
         }),

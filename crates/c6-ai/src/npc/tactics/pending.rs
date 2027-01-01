@@ -165,6 +165,7 @@ impl Activation {
                 }
                 self.done.extend([unit, guard]);
                 Some(Command::Movement(MovementOrder::SwapUnits {
+                    avoid_danger: false,
                     unit,
                     to: home,
                 }))

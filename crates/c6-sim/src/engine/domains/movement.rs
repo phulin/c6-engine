@@ -17,6 +17,7 @@ pub enum MovementOrder {
         unit: UnitId,
     },
     SwapUnits {
+        avoid_danger: bool,
         unit: UnitId,
         to: PlotId,
     },
@@ -228,8 +229,13 @@ impl Dispatch<'_> {
                 }
                 return Ok(());
             }
-            MovementOrder::SwapUnits { unit: first, to } => {
-                let (second, steps) = movement::prepare_swap_order(s, actor, first, to)?;
+            MovementOrder::SwapUnits {
+                unit: first,
+                to,
+                avoid_danger,
+            } => {
+                let (second, steps) =
+                    movement::prepare_swap_order(s, actor, first, to, avoid_danger)?;
                 if let Some(w) = &mut self.world() {
                     for (unit, step) in [first, second].into_iter().zip(steps) {
                         // SwapUnits::Start wakes and clears both formations,

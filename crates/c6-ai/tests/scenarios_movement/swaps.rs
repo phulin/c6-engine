@@ -19,6 +19,7 @@ fn swap_is_atomic_and_charges_each_directed_cost() {
     sim.execute(
         A,
         Command::Movement(MovementOrder::SwapUnits {
+            avoid_danger: false,
             unit: first,
             to: plot(4),
         }),
@@ -33,6 +34,7 @@ fn swap_is_atomic_and_charges_each_directed_cost() {
         !sim.submit_operation(
             A,
             Command::Movement(MovementOrder::SwapUnits {
+                avoid_danger: false,
                 unit: second,
                 to: plot(4)
             })
@@ -43,7 +45,10 @@ fn swap_is_atomic_and_charges_each_directed_cost() {
     // pending, without reversing the first swap or paying again.
     saved.world_mut(&mut SimRuntime::setup()).set_unit_orders(
         second,
-        UnitOrders::pending(c6_sim::state::UnitOperation::Swap { to: plot(4) }),
+        UnitOrders::pending(c6_sim::state::UnitOperation::Swap {
+            avoid_danger: false,
+            to: plot(4),
+        }),
     );
     assert_eq!(&saved, sim.state());
 }

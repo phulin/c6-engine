@@ -611,6 +611,7 @@ impl Contracts {
                     && v.can_swap_units(u.id, other)
                 {
                     return Some(Command::Movement(MovementOrder::SwapUnits {
+                        avoid_danger: false,
                         unit: u.id,
                         to: destination,
                     }));

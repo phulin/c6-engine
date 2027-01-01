@@ -53,6 +53,7 @@ fn swapping_linked_stacks_wakes_both_queues_and_pays_each_city_route_cap() {
     replay(
         &mut sim,
         SwapUnits {
+            avoid_danger: false,
             unit: first,
             to: plot(5),
         },

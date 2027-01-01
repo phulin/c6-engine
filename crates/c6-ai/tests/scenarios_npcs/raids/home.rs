@@ -226,6 +226,7 @@ fn capture_guard_survives_relocation_without_rebinding_to_a_colocated_warrior() 
         .execute(
             C,
             Command::Movement(MovementOrder::SwapUnits {
+                avoid_danger: false,
                 unit: guard,
                 to: plot(8),
             }),

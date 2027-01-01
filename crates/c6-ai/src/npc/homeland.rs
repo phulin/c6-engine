@@ -518,6 +518,7 @@ fn place(
     if let Some(second) = v.swap_partner_at(unit, home_plot) {
         activation.done.extend([unit, second]);
         return Some(MovementOrder::SwapUnits {
+            avoid_danger: false,
             unit,
             to: home_plot,
         });

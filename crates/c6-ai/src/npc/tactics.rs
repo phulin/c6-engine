@@ -382,7 +382,11 @@ impl MinorSeat {
                 if v.swap_partner_at(unit, to)
                     .is_some_and(|other| v.can_swap_units(unit, other))
                 {
-                    return Some(Command::Movement(MovementOrder::SwapUnits { unit, to }));
+                    return Some(Command::Movement(MovementOrder::SwapUnits {
+                        avoid_danger: false,
+                        unit,
+                        to,
+                    }));
                 }
                 continue;
             }

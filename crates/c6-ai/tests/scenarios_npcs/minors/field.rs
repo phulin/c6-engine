@@ -358,6 +358,7 @@ fn ranged_garrison_approaches_then_swaps_once_across_checkpoint() {
     assert_eq!(
         order,
         Command::Movement(MovementOrder::SwapUnits {
+            avoid_danger: false,
             unit: archer,
             to: sim.state().units().get(guard).unwrap().plot
         })

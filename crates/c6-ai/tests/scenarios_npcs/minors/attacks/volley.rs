@@ -286,6 +286,7 @@ fn swap_into_occupied_firing_position_then_recheck_after_resume() {
     assert_eq!(
         cmd,
         Command::Movement(MovementOrder::SwapUnits {
+            avoid_danger: false,
             unit: unit,
             to: sim.state().units().get(friend).unwrap().plot
         })

@@ -648,6 +648,7 @@ fn swap_into_a_crowded_plot_exchanges_both_units() {
         leg(
             &mut sim,
             Command::Movement(MovementOrder::SwapUnits {
+                avoid_danger: false,
                 unit: first,
                 to: target
             })
@@ -672,6 +673,7 @@ fn swap_skips_an_exhausted_first_arrival() {
     leg(
         &mut sim,
         Command::Movement(MovementOrder::SwapUnits {
+            avoid_danger: false,
             unit: first,
             to: target,
         }),
@@ -700,6 +702,7 @@ fn swap_from_a_crowded_plot_moves_only_the_issuer() {
         leg(
             &mut sim,
             Command::Movement(MovementOrder::SwapUnits {
+                avoid_danger: false,
                 unit: first,
                 to: jungle
             })
@@ -1187,6 +1190,7 @@ fn swap_with_an_unaffordable_first_step_wakes_both_units_in_place() {
         leg(
             &mut sim,
             Command::Movement(MovementOrder::SwapUnits {
+                avoid_danger: false,
                 unit: first,
                 to: marsh
             })
@@ -1232,6 +1236,7 @@ fn swap_with_a_spent_return_escort_moves_only_the_builder() {
         leg(
             &mut sim,
             Command::Movement(MovementOrder::SwapUnits {
+                avoid_danger: false,
                 unit: first,
                 to: hill
             })

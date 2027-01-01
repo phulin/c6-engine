@@ -502,6 +502,7 @@ impl Volley {
             // the occupant. ExecuteAttack tries the live swap first.
             let cmd = if v.swap_partner_at(aim.unit, aim.origin).is_some() {
                 Command::Movement(MovementOrder::SwapUnits {
+                    avoid_danger: false,
                     unit: aim.unit,
                     to: aim.origin,
                 })

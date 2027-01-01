@@ -83,6 +83,7 @@ pub enum UnitOperation {
     Sleep,
     Skip,
     Swap {
+        avoid_danger: bool,
         to: PlotId,
     },
     FoundCity,

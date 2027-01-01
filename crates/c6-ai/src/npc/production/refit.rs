@@ -272,7 +272,11 @@ impl Pass {
                 continue;
             }
             if v.swap_partner_at(id, to).is_some() {
-                return Some(Command::Movement(MovementOrder::SwapUnits { unit: id, to }));
+                return Some(Command::Movement(MovementOrder::SwapUnits {
+                    avoid_danger: false,
+                    unit: id,
+                    to,
+                }));
             }
             if let Some(cmd) = q
                 .ordered(id, to, MovePolicy::KNOWN.avoiding(danger))

@@ -61,6 +61,7 @@ fn separate_civilian_layers_stack_but_do_not_swap_or_form_escorts() {
             sim.validate(
                 A,
                 &Command::Movement(MovementOrder::SwapUnits {
+                    avoid_danger: false,
                     unit: builder,
                     to: sim.state().units().get(other).unwrap().plot
                 })

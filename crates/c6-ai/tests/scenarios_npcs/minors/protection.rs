@@ -379,6 +379,7 @@ fn garrison_swap_retains_both_recruits_until_the_last_report_expires() {
     assert_eq!(
         cmds[1],
         Command::Movement(MovementOrder::SwapUnits {
+            avoid_danger: false,
             unit: slinger,
             to: sim.state().units().get(guard).unwrap().plot
         })
@@ -557,6 +558,7 @@ fn two_trees_replay_an_outside_guard_swap_without_lending_the_archer() {
         C,
     );
     let swap = Command::Movement(MovementOrder::SwapUnits {
+        avoid_danger: false,
         unit: first,
         to: sim.state().units().get(outside).unwrap().plot,
     });

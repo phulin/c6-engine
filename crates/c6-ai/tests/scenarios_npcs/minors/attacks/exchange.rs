@@ -345,6 +345,7 @@ fn religious_parent_requires_a_live_swap_or_an_alternative_approach() {
             assert_eq!(
                 cmd,
                 Command::Movement(MovementOrder::SwapUnits {
+                    avoid_danger: false,
                     unit,
                     to: sim.state().units().get(friend).unwrap().plot
                 })

@@ -360,6 +360,7 @@ impl MinorSeat {
             }
             let cmd = if v.swap_partner_at(id, order.destination).is_some() {
                 Command::Movement(MovementOrder::SwapUnits {
+                    avoid_danger: false,
                     unit: id,
                     to: order.destination,
                 })

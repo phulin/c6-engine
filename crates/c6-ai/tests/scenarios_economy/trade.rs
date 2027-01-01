@@ -623,6 +623,7 @@ fn restored_trader_moves_cannot_be_spent_on_a_detour() {
         !sim.submit_operation(
             A,
             Command::Movement(MovementOrder::SwapUnits {
+                avoid_danger: false,
                 unit: idle,
                 to: sim.state().units().get(trader).unwrap().plot
             })
