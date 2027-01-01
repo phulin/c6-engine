@@ -162,7 +162,11 @@ impl Run {
     fn cursor(&self, a: &Value) -> Result<()> {
         let cursor = self.sim.state().rng().gameplay;
         if let Some(expected) = a["calls"].as_u64()
-            && u64::from(cursor.call_count()) != expected
+            // The enclosing operation has completed before a nested
+            // result is read. Later rolls are checked at their own rows.
+            && (u64::from(cursor.call_count()) < expected
+                || u64::from(cursor.call_count()) > expected
+                    && !matches!(self.pending, Some((_, Subject::RecalledTrader(_) | Subject::ReturnedLevy(_)))))
         {
             return Err(format!("expected {expected} draws, got {}", cursor.call_count()).into());
         }
@@ -1031,10 +1035,7 @@ impl Run {
             ));
             return Ok(());
         }
-        if a["phase"] != "closing"
-            && a["phase"] != "world"
-            && !matches!(self.pending, Some((_, Subject::RecalledTrader(_))))
-        {
+        if a["phase"] != "closing" && a["phase"] != "world" {
             self.cursor(a)?;
         }
         if a["kind"] == "result" {

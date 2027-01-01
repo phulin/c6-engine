@@ -32,9 +32,22 @@ impl std::fmt::Debug for Recorded {
 
 pub(super) fn is_input(row: &Value) -> bool {
     matches!(
+        row["name"].as_str(),
+        Some("request_promise" | "answer_promise")
+    ) || matches!(
         row["kind"].as_str(),
         Some("reaction" | "review" | "input" | "reaction_end" | "action")
     ) || row["kind"] == "draw" && row["source"] == "controller"
+}
+
+// Promises issued inside another operation are tagged as effects but
+// still require controller input. Keep preceding observations for comparison.
+fn observation(row: &Value) -> bool {
+    !is_input(row)
+        && matches!(
+            row["kind"].as_str(),
+            Some("effect" | "grant" | "selection" | "unlock" | "work_created" | "draw")
+        )
 }
 
 pub(super) fn trader_recall(row: &Value) -> bool {
@@ -79,14 +92,21 @@ impl Recorded {
         Ok(t.source.next().transpose()?)
     }
 
-    /// Governor reassignment can change a patron twice in one operation.
-    /// Only the last relation for a pair is observable when it returns.
+    /// A patron change can make peace and redeclare in a single call,
+    /// including during opening civic rewards outside a parent operation.
     pub(super) fn redeclared(&self, peace: &Value) -> bool {
-        let Some(parent) = peace["parent_action"].as_u64() else {
-            return false;
-        };
         let mut t = self.0.lock().unwrap();
-        let same_request = |r: &Value| r["kind"] == "effect" && r["parent_action"] == parent;
+        let same_request = |r: &Value| {
+            if let Some(parent) = peace["parent_action"].as_u64() {
+                return r["kind"] == "effect" && r["parent_action"] == parent;
+            }
+            r["step"] == peace["step"]
+                && r["name"] == "declare_war"
+                && r["arg"] == 1348783716
+                && peace["callers"].get(1).is_some_and(|site| site == "2edc6e")
+                && r["callers"].as_array().and_then(|v| v.get(1..))
+                    == peace["callers"].as_array().and_then(|v| v.get(1..))
+        };
         while let Some(Ok(row)) = t.source.next_if(|v| v.as_ref().is_ok_and(&same_request)) {
             t.observations.push_back(row);
         }
@@ -119,8 +139,7 @@ impl Recorded {
             match row["kind"].as_str() {
                 // Automatic tribe mechanics run in the native controller's turn hook.
                 Some("phase") if row["name"] == "controller" && row["owner"] == 63 => (),
-                Some("effect" | "grant" | "selection" | "unlock" | "work_created") => (),
-                Some("draw") if row["source"] == "gameplay" => (),
+                _ if observation(&row) => (),
                 Some("clear") if row["phase"] == "opening" => (),
                 // A capture or suzerainty change may trigger diplomacy
                 // before the enclosing command asks for its next choice.
@@ -151,13 +170,21 @@ impl Recorded {
     fn respond(&self, actor: PlayerId, signal: Signal, actions: &mut Actions<'_>) -> Result<()> {
         if signal == Signal::ReviewPromises {
             loop {
-                let request = self.0.lock().unwrap().source.next_if(|item| {
+                let mut t = self.0.lock().unwrap();
+                while let Some(Ok(row)) = t
+                    .source
+                    .next_if(|item| item.as_ref().is_ok_and(observation))
+                {
+                    t.observations.push_back(row);
+                }
+                let request = t.source.next_if(|item| {
                     item.as_ref().is_ok_and(|row| {
                         row["name"] == "request_promise"
                             && row["turn"] == actions.state().turn()
                             && row["owner"] == actor.index()
                     })
                 });
+                drop(t);
                 let Some(row) = request.transpose()? else {
                     return Ok(());
                 };
