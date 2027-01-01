@@ -151,14 +151,16 @@ impl Simulator {
     }
 
     pub(super) fn finish_activation(&mut self, actor: PlayerId) {
-        if crate::movement::orders::needs_dispersion(&self.state, actor) {
-            self.world_mut().disperse_stacks(actor);
-        }
         self.runtime.closing_orders = true;
         self.finish_unit_orders(actor);
         self.runtime.closing_orders = false;
         if self.state.phase() == Phase::Finished {
             return;
+        }
+        // Closing MoveTo may take a unit out of a transit stack. XP2
+        // searches from the occupied origin before forced placement.
+        if crate::movement::orders::needs_dispersion(&self.state, actor) {
+            self.world_mut().disperse_stacks(actor);
         }
         crate::espionage::survey(&mut self.world_mut(), actor, false);
         diplomacy::intelligence::deactivate(&mut self.world_mut(), actor);
