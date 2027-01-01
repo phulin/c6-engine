@@ -347,7 +347,6 @@ fn governor_mission_aborts_on_departure_and_blocks_reassignment_until_recovery()
         let p = w.state().players().get(B).unwrap();
         assert!(p.governor_at(city).is_none() && p.has_governor(Victor));
         assert_eq!(p.governors.neutralized[Victor as usize], remaining);
-        assert!(p.governors.need_tick(&p.governor_assignments));
         assert!(can_assign_governor(w.state(), B, Victor, city).is_err());
         w.advance_governors(B);
     }

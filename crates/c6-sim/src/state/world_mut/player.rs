@@ -294,37 +294,45 @@ impl WorldMut<'_> {
         let Some(p) = self.state.players.get(player) else {
             return false;
         };
-        if !p.governors.need_tick(&p.governor_assignments) {
+        let ticking = p.ticking_governors();
+        if ticking == 0 {
             return false;
         }
         // Governors::DoTurn applies Amani's resources before the next
         // governor establishes. That can change who receives a luxury.
         let mut roster = GovernorKind::ALL;
-        roster.sort_by_key(|g| {
-            p.governors
-                .appointments
-                .iter()
-                .position(|x| x == g)
-                .unwrap_or(usize::MAX)
-        });
+        if ticking.count_ones() > 1 {
+            roster.sort_by_key(|g| {
+                p.governors
+                    .appointments
+                    .iter()
+                    .position(|x| x == g)
+                    .unwrap_or(usize::MAX)
+            });
+        }
         let mut changed = false;
         for g in roster {
-            let p = self.state.players.get(player).unwrap();
-            if p.governor_assignments[g as usize].is_none()
-                && p.governors.neutralized[g as usize] == 0
-                && !p.governors.sites.iter().any(|(who, ..)| *who == g)
-            {
+            if ticking & (1 << g as usize) == 0 {
                 continue;
             }
-            let prior = (g == GovernorKind::Amani)
+            let p = self.state.players.get(player).unwrap();
+            let city = p.governor_assignments[g as usize];
+            // Only the arrival turn changes effects. Progress, decay and
+            // neutralization still count as writes to the player.
+            let arriving = city.is_some() && p.governor_turns_remaining(g, city) == 1;
+            let prior = (arriving && g == GovernorKind::Amani)
                 .then(|| Influence::ambassador(self.state(), player))
                 .flatten();
-            let before = self.governor_posting(player).unwrap();
+            let before = arriving.then(|| self.governor_posting(player).unwrap());
             self.state
                 .players
                 .get_mut(player)
                 .unwrap()
                 .advance_governor(g);
+            let Some(before) = before else {
+                self.state.touch_player(player);
+                continue;
+            };
             if self.finish_governor_change(player, before)
                 && let Some(posting) = prior
             {

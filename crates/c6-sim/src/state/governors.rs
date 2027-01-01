@@ -30,15 +30,27 @@ pub enum RenewableSource {
     Building(c6_core::BuildingKind),
 }
 
-impl Governors {
-    pub fn need_tick(&self, assignments: &[CityId; G::COUNT]) -> bool {
-        self.neutralized.iter().any(|&n| n > 0)
-            || !self.sites.is_empty()
-            || assignments.iter().any(|c| c.is_some())
-    }
-}
-
 impl Player {
+    /// An established governor can still be losing progress at a former post.
+    pub(in crate::state) fn ticking_governors(&self) -> u8 {
+        let mut settling = 0;
+        let mut other = 0;
+        for g in G::ALL {
+            let i = g as usize;
+            settling |= u8::from(self.governor_assignments[i].is_some()) << i;
+            other |= u8::from(self.governors.neutralized[i] != 0) << i;
+        }
+        for &(g, city, turns) in &self.governors.sites {
+            let i = g as usize;
+            if self.governor_assignments[i] != city {
+                other |= 1 << i;
+            } else if turns >= g.turns_to_establish() {
+                settling &= !(1 << i);
+            }
+        }
+        settling | other
+    }
+
     /// Established posting and the Puppeteer multiplier, independent of sent envoys.
     pub fn ambassador(&self) -> Option<(CityId, i32)> {
         if !self.is_established(G::Amani) {
