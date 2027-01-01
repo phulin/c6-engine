@@ -4,7 +4,7 @@ use crate::state::GameState;
 use c6_core::{PlayerId, ReligionId};
 use c6_rules::{DistrictRole, ReligionMetric};
 
-const ROLES: usize = DistrictRole::Spaceport as usize + 1;
+const ROLES: usize = DistrictRole::Preserve as usize + 1;
 #[derive(Default)]
 pub(super) struct ReligionCounts {
     owner: Option<PlayerId>,

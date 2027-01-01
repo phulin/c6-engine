@@ -543,6 +543,8 @@ fn founder_income_counts_converted_cities_followers_and_completed_districts() {
             };
             add(foreign, DistrictKind::Campus, 10, true, false);
             add(foreign, DistrictKind::CommercialHub, 12, true, false);
+            add(foreign, DistrictKind::DiplomaticQuarter, 13, true, false);
+            add(home, DistrictKind::Preserve, 6, true, false);
             add(other, DistrictKind::Campus, 18, true, false);
             add(home, DistrictKind::CommercialHub, 1, false, false);
             add(home, DistrictKind::Campus, 5, true, true)
