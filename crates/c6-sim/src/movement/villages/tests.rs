@@ -622,7 +622,9 @@ fn recon_grant_initializes_before_the_villages_discovery_experience() {
     assert!(enter(&mut w, HUT, id));
     let scout = *s.players().get(ACTOR).unwrap().units.last().unwrap();
     assert_ne!(scout, id);
-    assert!(s.units().get(scout).unwrap().movement.is_zero());
+    let gift = s.units().get(scout).unwrap();
+    assert_eq!(gift.movement, gift.movement_start);
+    assert!(!gift.movement.is_zero());
     assert_eq!(s.units().get(scout).unwrap().kind, UnitKind::Scout);
     assert_eq!(s.units().get(id).unwrap().xp, 5);
 }

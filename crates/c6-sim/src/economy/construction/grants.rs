@@ -155,9 +155,21 @@ pub(crate) fn grant_at_origin(
         kind,
         plot: spawn_plot,
         hp: Unit::MAX_HP,
-        // Windows finishes moves before city placement. Units produced
-        // during opening regain them in the owner's unit activation.
-        movement: c6_core::MovementPoints::ZERO,
+        // AI::Control::OnUnitCreated spends a village recruit's moves
+        // only during an active AI turn. Closing automation runs afterwards.
+        movement: if world.runtime().closing_orders
+            || (world.runtime().applying_goody.contains(owner.index())
+                && world
+                    .state()
+                    .players()
+                    .get(owner)?
+                    .human_difficulty
+                    .is_some())
+        {
+            max_mp
+        } else {
+            c6_core::MovementPoints::ZERO
+        },
         movement_start: max_mp,
         has_moved: false,
         moved_into_zoc: false,

@@ -154,7 +154,9 @@ impl Simulator {
         if crate::movement::orders::needs_dispersion(&self.state, actor) {
             self.world_mut().disperse_stacks(actor);
         }
+        self.runtime.closing_orders = true;
         self.finish_unit_orders(actor);
+        self.runtime.closing_orders = false;
         if self.state.phase() == Phase::Finished {
             return;
         }

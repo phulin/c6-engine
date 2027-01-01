@@ -124,6 +124,7 @@ impl crate::WorldMut<'_> {
 #[derive(Clone, Debug, Default)]
 pub struct SimRuntime {
     pub(crate) applying_goody: BitMask64,
+    pub(crate) closing_orders: bool,
     pub(crate) patron_transitions: Vec<(PlayerId, Option<PlayerId>)>,
     mode: RuntimeMode,
     pub controller: Option<std::sync::Arc<dyn Controller>>,
