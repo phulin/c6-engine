@@ -283,6 +283,7 @@ fn captured_capital_pressure_and_surviving_buildings() {
     // cities with negative strength. The distant capital is out of range.
     w.set_age(owner, c6_rules::Age::Dark);
     w.add_emergency_reward(EmergencyReward {
+        source_city: None,
         key: EmergencyKey {
             kind: EmergencyKind::Nuclear,
             target: defender,

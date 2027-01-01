@@ -99,6 +99,7 @@ fn messenger_ties_and_puppeteer_passes_the_incumbent_before_production() {
             vec![(ResourceKind::Toys, 1), (ResourceKind::Jeans, 1)],
         );
         w.add_emergency_reward(EmergencyReward {
+            source_city: None,
             key: EmergencyKey {
                 kind: EmergencyKind::CityState,
                 target: ROME,

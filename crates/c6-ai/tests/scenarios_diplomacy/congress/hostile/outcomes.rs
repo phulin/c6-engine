@@ -450,6 +450,15 @@ fn simultaneous_military_timeout_and_nuclear_success_settle_opposite_rewards() {
         [A, B, C].map(|p| s.players().get(p).unwrap().diplomatic_favor),
         [300, 200, 100]
     );
+    // Windows 55. Losing the disputed city detaches its strike reward
+    // while the separate nuclear emergency continues to affect units.
+    let city = s.city_at_plot(plot(2)).unwrap().0;
+    let mut state = sim.snapshot();
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .transfer_city(city, B);
+    assert_eq!(state.congress().emergency_strike(A, B), 0);
+    assert_eq!(state.congress().emergency_strength(A, B, true), -3);
 }
 
 #[test]

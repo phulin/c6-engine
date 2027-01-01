@@ -40,6 +40,8 @@ impl EmergencyKind {
 /// Permanent modifier recipients are frozen when Congress settles an emergency.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EmergencyReward {
+    /// City-backed emergency modifiers detach when that city instance is destroyed.
+    pub source_city: Option<c6_core::CityId>,
     pub key: EmergencyKey,
     pub members: Vec<Entrant>,
     pub success: bool,

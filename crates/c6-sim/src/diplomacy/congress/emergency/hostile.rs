@@ -341,7 +341,18 @@ pub(super) fn reward(
     } else {
         record(w, key.target, Moment::EmergencyTarget);
     }
+    let source_city = match key.kind {
+        Kind::Military | Kind::CityState => w
+            .state()
+            .congress()
+            .emergency(key)
+            .and_then(|e| e.objective)
+            .and_then(|plot| w.state().city_at_plot(plot))
+            .map(|(id, _)| id),
+        _ => None,
+    };
     w.add_emergency_reward(EmergencyReward {
+        source_city,
         key,
         members,
         success,

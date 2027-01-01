@@ -450,6 +450,23 @@ impl<'a> WorldMut<'a> {
 
     fn detach_city(&mut self, city_id: CityId, owner: PlayerId, transfer: bool) {
         self.discard_city_sites(city_id);
+        // Emergency implements ICityInterface. OnCityDestroyed detaches
+        // its rewards on transfer as well as on razing (Windows 55, T263).
+        let mut gold = c6_core::BitMask64::EMPTY;
+        self.state.congress.emergency_rewards.retain(|r| {
+            if r.source_city != Some(city_id) {
+                return true;
+            }
+            if !r.success && r.key.kind == crate::state::congress::EmergencyKind::CityState {
+                gold.insert(r.key.target.index());
+            }
+            false
+        });
+        if gold != c6_core::BitMask64::EMPTY {
+            self.state.reprice_routes(|a, b| {
+                gold.contains(a.id.index()) && b.kind == crate::state::PlayerKind::CityState
+            });
+        }
         if let Some(p) = self.state.players.get_mut(owner) {
             p.detach_city(city_id);
             p.luxury_allocations.retain(|&(id, _)| id != city_id);
