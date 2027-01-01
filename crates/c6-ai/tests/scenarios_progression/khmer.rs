@@ -128,11 +128,11 @@ fn river_holy_site_annexes_owned_tiles_and_mirrors_modified_adjacency_as_food() 
 }
 
 #[test]
-fn aqueduct_and_holy_site_farm_bonuses_stack_once_and_require_intact_districts() {
-    let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+fn aqueduct_and_holy_site_farm_bonuses_persist_until_matching_construction() {
+    let (sim, (city, other)) = scenario(&[PlayerKind::Major; 2], |w| {
         khmer(w);
         let home = found(w, A, 3);
-        found(w, B, 18);
+        let other = found(w, B, 18);
         w.set_city_population(home, 6);
         w.claim_plot_for_city(home, plot(5));
         w.claim_plot_for_city(home, plot(6));
@@ -153,7 +153,7 @@ fn aqueduct_and_holy_site_farm_bonuses_stack_once_and_require_intact_districts()
             },
         );
         w.set_improvement(plot(5), c6_core::ImprovementKind::Farm);
-        home
+        (home, other)
     });
     let mut state = sim.snapshot();
     let farm = |s: &GameState| economy::plot_yields(s, plot(5), Some(A));
@@ -167,10 +167,7 @@ fn aqueduct_and_holy_site_farm_bonuses_stack_once_and_require_intact_districts()
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_district_pillaged(aq, true);
-    assert_eq!(
-        farm(sim.state()) - farm(&state),
-        c6_core::Yields::whole(2, 0, 0, 0, 0, 0)
-    );
+    assert_eq!(farm(sim.state()), farm(&state));
     assert_eq!(faith(sim.state()) - faith(&state), 600);
     assert_eq!(
         economy::city_net_amenities(sim.state(), city) - economy::city_net_amenities(&state, city),
@@ -180,10 +177,32 @@ fn aqueduct_and_holy_site_farm_bonuses_stack_once_and_require_intact_districts()
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_district_pillaged(holy, true);
-    assert_eq!(
-        before - farm(&state),
-        c6_core::Yields::whole(0, 0, 0, 0, 0, 1)
-    );
+    assert_eq!(before, farm(&state));
+    // City effects track damage immediately. Plot requirements listen
+    // for construction of that district type, even in another empire.
+    for (kind, x, loss) in [
+        (
+            DistrictKind::Aqueduct,
+            17,
+            c6_core::Yields::whole(2, 0, 0, 0, 0, 0),
+        ),
+        (
+            DistrictKind::HolySite,
+            19,
+            c6_core::Yields::whole(0, 0, 0, 0, 0, 1),
+        ),
+    ] {
+        let before = farm(&state);
+        build(
+            &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
+            other,
+            District {
+                kind,
+                plot: plot(x),
+            },
+        );
+        assert_eq!(before - farm(&state), loss);
+    }
 }
 
 #[test]

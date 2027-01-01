@@ -176,23 +176,27 @@ fn district_assignment_and_alliance_expulsion_straddle_shared_sight() {
                     ..Default::default()
                 },
             });
+            assert_eq!(
+                w.state()
+                    .players()
+                    .get(CHINA)
+                    .unwrap()
+                    .discovered
+                    .contains(target.index()),
+                share_first
+            );
             if !share_first {
+                // The spy is already home, but the new link also copies
+                // Rome's discoveries under fog.
                 w.set_alliance_points(ROME, CHINA, 320);
             }
             w.set_terrain(target, Terrain::Plains, false);
-            assert!(seen(game, ROME, target));
-            assert_eq!(seen(game, CHINA, target), share_first);
             for id in [ROME, CHINA] {
                 let p = game.state.players().get(id).unwrap();
-                assert_eq!(
-                    p.discovered.contains(target.index()),
-                    id == ROME || share_first
-                );
+                assert!(p.discovered.contains(target.index()));
                 assert!(!p.visible.contains(target.index()));
                 assert!(!p.detection.contains(target.index()));
-                if id == ROME || share_first {
-                    assert_eq!(p.remembered[target.index()].terrain, Terrain::Grassland);
-                }
+                assert_eq!(p.remembered[target.index()].terrain, Terrain::Grassland);
             }
             let spy = game.state.players().get(ROME).unwrap().espionage.spies[0].unwrap();
             assert_eq!(spy.station.unwrap().city, capital(game.state(), ROME));

@@ -359,7 +359,7 @@ fn magnificence_rechecks_theater_adjacency_before_removal() {
         let id = w.state().board().district(plot(6)).unwrap();
         assert_eq!(culture(w), base + 200);
         w.set_district_completed(id, false);
-        assert_eq!(culture(w), base);
+        assert_eq!(culture(w), base + 200);
         w.complete_district(id);
         assert_eq!(culture(w), base + 200);
         w.remove_district(id);

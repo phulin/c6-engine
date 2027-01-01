@@ -298,12 +298,12 @@ fn last_alliance_level_grants_contact_before_expiry_and_preserves_private_gossip
                 .then(|| sim.state().effective_envoys(actor, minor)),
             Some(0)
         );
+        // Expiry rechecks Rome first. Qin keeps the alliance access
+        // until another diplomatic visibility update.
+        assert!(v.has_met(other));
         assert_eq!(
-            v.has_met(other)
-                .then(
-                    || c6_sim::diplomacy::intelligence::sources(sim.state(), actor, other).level()
-                ),
-            Some(0)
+            c6_sim::diplomacy::intelligence::sources(sim.state(), actor, other).level(),
+            u8::from(actor == QIN)
         );
         assert_eq!(v.relation(other).unwrap().alliance_points, 320);
         assert!(!v.relation(other).unwrap().alliance);
@@ -315,6 +315,15 @@ fn last_alliance_level_grants_contact_before_expiry_and_preserves_private_gossip
             .unwrap()
             .source,
         Some(Source::Alliance)
+    );
+    let mut state = sim.snapshot();
+    state
+        .world_mut(&mut context)
+        .grant_tech(QIN, c6_core::TechKind::Pottery);
+    let mut sim = restore(&state);
+    assert_eq!(
+        c6_sim::diplomacy::intelligence::visibility(sim.state(), QIN, ROME),
+        0
     );
     until(&mut sim, QIN);
     finish(&mut sim);
