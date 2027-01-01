@@ -3,7 +3,7 @@ mod supply;
 use super::GameState;
 use crate::economy::{self, envoys, regional};
 use crate::movement::navigation::LiveMap;
-use c6_core::{BitSet, CityId, EntityId, PlayerId, PlotId, UnitId};
+use c6_core::{BitMask64, BitSet, CityId, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::Terrain;
 use std::sync::Arc;
 
@@ -12,7 +12,31 @@ pub(super) struct Cache {
     values: Arc<Derived>,
 }
 
+// A district can be known under fog. Observers receive the latest value
+// on their own activation, never in the middle of someone else's turn.
+#[derive(Default, Clone)]
+struct WarTarget {
+    observers: BitMask64,
+    pending: BitMask64,
+    base: i32,
+}
+
 impl Cache {
+    pub(super) fn war_survey(
+        &mut self,
+        actor: PlayerId,
+    ) -> impl Iterator<Item = (CityId, i32)> + '_ {
+        Arc::make_mut(&mut self.values)
+            .war_targets
+            .iter_mut()
+            .enumerate()
+            .filter_map(move |(i, t)| {
+                t.pending
+                    .remove(actor.index())
+                    .then_some((CityId::from_index(i), t.base))
+            })
+    }
+
     pub(super) fn surveyed(&self) -> &[Vec<u32>] {
         &self.values.surveyed
     }
@@ -65,6 +89,7 @@ pub(crate) struct Derived {
     pub(crate) floods: crate::economy::trade::Floods,
     pub(crate) frontiers: Vec<Vec<economy::borders::Candidate>>,
     city_plots: Vec<Arc<[PlotId]>>,
+    war_targets: Vec<WarTarget>,
     pub(crate) neighbors: Vec<Vec<(CityId, u32)>>,
     pub(crate) supply: Vec<Arc<supply::Inventory>>,
     deposits: Arc<std::collections::BTreeMap<PlotId, (PlayerId, c6_core::ResourceKind)>>,
@@ -339,7 +364,36 @@ impl GameState {
         if next != parts.output {
             Arc::make_mut(self.derived_mut().parts[id.index()].as_mut().unwrap()).output = next;
             self.touch_city(id);
+            self.war_value_changed(id);
         }
+    }
+
+    pub(super) fn war_value_changed(&mut self, id: CityId) {
+        let Some(c) = self.cities.get(id) else { return };
+        let base = crate::combat::history::city_base(self, c);
+        let target = &mut self.derived_mut().war_targets[id.index()];
+        if target.base != base {
+            target.base = base;
+            target.pending = target.observers;
+        }
+    }
+
+    pub(super) fn war_sites_changed(&mut self, id: CityId) {
+        let Some(c) = self.cities.get(id) else { return };
+        let mut observers = BitMask64::EMPTY;
+        for (actor, player) in self.players.iter() {
+            let known = |p: PlotId| player.discovered.contains(p.index());
+            if c.districts
+                .iter()
+                .any(|&d| self.districts.get(d).is_some_and(|d| known(d.plot)))
+                || c.wonder_districts.iter().any(|&(_, p)| known(p))
+            {
+                observers.insert(actor.index());
+            }
+        }
+        let target = &mut self.derived_mut().war_targets[id.index()];
+        target.observers = observers;
+        target.pending = observers;
     }
 
     pub(super) fn player_output(&mut self, id: PlayerId) {
@@ -584,6 +638,7 @@ impl GameState {
         d.city_plots[id.index()] = Arc::default();
         d.frontiers[id.index()].clear();
         d.parts[id.index()] = None;
+        d.war_targets[id.index()] = WarTarget::default();
         for (other, _) in std::mem::take(&mut d.neighbors[id.index()]) {
             d.neighbors[other.index()].retain(|&(cid, _)| cid != id);
         }
@@ -626,6 +681,7 @@ impl GameState {
         d.advance();
         d.city_tick.resize(count, 0);
         d.parts.resize(count, None);
+        d.war_targets.resize_with(count, WarTarget::default);
         d.providers.resize_with(count, Vec::new);
         d.recipients.resize_with(count, Vec::new);
         d.neighbors.resize_with(count, Vec::new);
@@ -701,6 +757,7 @@ impl GameState {
                 .map(|c| crate::diplomacy::loyalty::nearby(self, c))
                 .unwrap_or_default();
             self.derived_mut().neighbors[i] = neighbors;
+            self.war_sites_changed(id);
         }
     }
 
@@ -1175,6 +1232,21 @@ impl GameState {
     }
 
     pub(super) fn discovery_changed(&mut self, p: PlotId, viewer: PlayerId, discovered: bool) {
+        let site = self
+            .board
+            .district(p)
+            .and_then(|d| self.districts.get(d).map(|d| d.city))
+            .or_else(|| self.board.wonder(p).and_then(|k| self.wonder_city(k)))
+            .or_else(|| self.board.wonder_site(p).map(|site| site.city));
+        if let Some(id) = site {
+            if discovered {
+                let target = &mut self.derived_mut().war_targets[id.index()];
+                target.observers.insert(viewer.index());
+                target.pending.insert(viewer.index());
+            } else {
+                self.war_sites_changed(id);
+            }
+        }
         let rules = self.rules();
         let d = Arc::make_mut(&mut self.derived.values);
         if let Some(&region) = self.board.camp_regions.get(p.index()) {

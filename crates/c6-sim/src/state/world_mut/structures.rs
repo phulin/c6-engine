@@ -131,6 +131,7 @@ impl WorldMut<'_> {
         };
         let owner = c.owner;
         self.state.touch_city(city);
+        self.state.war_sites_changed(city);
         for &id in districts {
             if let Some(d) = self.state.districts.get(id) {
                 self.state
@@ -640,6 +641,7 @@ impl WorldMut<'_> {
             .get_mut(owner)
             .unwrap()
             .attach_district(id);
+        self.state.war_sites_changed(city_id);
         preserve(self, Edit::District(plot));
         self.district_site_changed(city_id, plot, district.kind);
         id
@@ -796,6 +798,7 @@ impl WorldMut<'_> {
             c.zoning.retain(|&did| did != id);
             c.building_plots.retain(|&(_, plot)| plot != d.plot);
         }
+        self.state.war_sites_changed(d.city);
         // OnDistrictDestroyed runs before Districts::Destroy erases the
         // entry. Existing requirements still count the lost district
         // until the next district signal (Windows 52, Theater Square).
@@ -988,6 +991,7 @@ impl WorldMut<'_> {
             owner.attach_wonder(site.plot);
             owner.refresh_specialties(site.city);
         }
+        self.state.war_sites_changed(site.city);
         self.state.board.wonder_sites.push(site);
         self.state.refresh_nearby_yields(site.plot);
         self.land_use_changed(site.plot, true);
@@ -1005,6 +1009,7 @@ impl WorldMut<'_> {
             owner.detach_wonder(plot);
             owner.refresh_specialties(site.city);
         }
+        self.state.war_sites_changed(site.city);
         Some(site)
     }
 
@@ -1167,6 +1172,7 @@ impl WorldMut<'_> {
         let owner = self.state.players.get_mut(city.owner).unwrap();
         owner.detach_wonder(plot);
         owner.refresh_specialties(id);
+        self.state.war_sites_changed(id);
         self.wonder_changed(id, kind, plot);
         self.extraction_changed(plot);
         self.remove_works_in_venue(id, venue);
@@ -1186,6 +1192,7 @@ impl WorldMut<'_> {
         }
         self.state.wonders_built[kind.index()] = WonderStatus::Standing(city_id);
         self.state.board.wonder[plot.index()] = kind;
+        self.state.war_sites_changed(city_id);
         self.wonder_changed(city_id, kind, plot);
         self.extraction_changed(plot);
     }

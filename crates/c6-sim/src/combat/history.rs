@@ -89,35 +89,7 @@ pub(crate) fn survey(w: &mut WorldMut<'_>, actor: PlayerId) {
             w.change_war_score_q8(actor, other, -score.clamp(-step * 256, step * 256));
         }
     }
-    for i in 0..w.cities().slot_count() {
-        let id = CityId::from_index(i);
-        let s = w.state();
-        let Some(c) = s.cities().get(id) else {
-            continue;
-        };
-        let p = s.players().get(actor).unwrap();
-        // Revealed wonder districts refresh the city even in fog.
-        // Only a completed building supplies the wonder bonus.
-        let mut wonders = BitMask64::EMPTY;
-        let mut known_site = false;
-        for &(_, plot) in &c.wonder_districts {
-            if p.discovered.contains(plot.index()) {
-                known_site = true;
-                if let Some(k) = s.board().wonder(plot) {
-                    wonders.insert(k.index());
-                }
-            }
-        }
-        if known_site
-            || c.districts.iter().any(|&d| {
-                s.districts()
-                    .get(d)
-                    .is_some_and(|d| p.discovered.contains(d.plot.index()))
-            })
-        {
-            w.observe_war_city(actor, id, city_base(s, c), wonders);
-        }
-    }
+    w.survey_war_cities(actor);
 }
 
 pub(crate) fn revealed(w: &mut WorldMut<'_>, actor: PlayerId, district: c6_core::DistrictId) {
@@ -134,7 +106,7 @@ pub(crate) fn revealed(w: &mut WorldMut<'_>, actor: PlayerId, district: c6_core:
 
 /// Stock CityValue with a null evaluating player uses only the default
 /// Yields and PseudoYields weights. Each GetExpectedYield is a whole number.
-fn city_base(s: &GameState, c: &crate::state::City) -> i32 {
+pub(crate) fn city_base(s: &GameState, c: &crate::state::City) -> i32 {
     let id = c.id;
     let capital = if c.is_original_capital {
         200

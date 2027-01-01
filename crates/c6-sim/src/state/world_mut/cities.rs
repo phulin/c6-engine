@@ -508,6 +508,7 @@ impl WorldMut<'_> {
 
     pub fn set_city_is_original_capital(&mut self, id: CityId, value: bool) {
         self.update_city(id, |city| city.is_original_capital = value);
+        self.state.war_value_changed(id);
     }
 
     pub fn set_city_luxury_amenities(&mut self, id: CityId, value: i16) {
