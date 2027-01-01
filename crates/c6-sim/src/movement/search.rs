@@ -930,7 +930,15 @@ pub(super) fn run<const SINGLE: bool>(
             .get(u.owner)
             .is_some_and(|p| p.human_difficulty.is_none())
     {
-        if nav.beyond(goal).blocked() {
+        // Placement checks the actual owner's entry bans even when a band
+        // hasn't discovered the border at its proposed stop.
+        if nav.beyond(goal).blocked()
+            || state.board().owner(goal).is_some_and(|owner| {
+                profile
+                    .moving_members()
+                    .any(|m| m.blocked_by.contains(owner.index()))
+            })
+        {
             return false;
         }
         // A rival on the religious layer invalidates even a fogged
