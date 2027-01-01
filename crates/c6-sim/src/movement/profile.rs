@@ -128,7 +128,14 @@ impl TileNav {
             infrastructure::dual_domain(s, p),
             district
                 .filter(|d| d.completed)
-                .map(|d| r.district(d.kind).free_embark),
+                .map(|d| r.district(d.kind).free_embark)
+                // The internal Wonder district is complete even while
+                // building. Its false flag overrides a source city center.
+                .or_else(|| {
+                    (b.city_owner(p).is_some()
+                        && (b.wonder(p).is_some() || b.wonder_site(p).is_some()))
+                    .then_some(false)
+                }),
         )
         .with_landmark(b.landmark(p));
         tile.claimed_water = tile.water() && b.city_owner(p).is_some();

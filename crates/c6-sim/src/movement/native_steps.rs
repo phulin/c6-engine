@@ -2574,3 +2574,31 @@ fn projected_missionary_cannot_target_a_foreign_missionary_in_fog() {
     .unwrap();
     assert_eq!(sim.state().units().get(unit).unwrap().plot, start);
 }
+
+// Windows 52, 1132774. The destination district overwrites the city's free embark.
+#[test]
+fn embarking_from_a_city_onto_a_water_wonder_costs_three_moves() {
+    let mut state = tactical_board();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let owner = PlayerId::new(0);
+    let [center, plot] = [51, 52].map(PlotId::new);
+    w.set_terrain(plot, Terrain::Coast, false);
+    w.grant_tech(owner, TechKind::Shipbuilding);
+    let founder = spawn_unit(&mut w, owner, UnitKind::Settler, center, None);
+    let city = crate::lifecycle::apply_found_city(&mut w, owner, founder, center, String::new());
+    let unit = spawn_unit(&mut w, owner, UnitKind::Apostle, center, None);
+    let price = |s: &GameState| {
+        prepare_directed_step(s, owner, unit, plot, false)
+            .unwrap()
+            .cost
+    };
+    assert_eq!(price(w.state()), Mp::ONE);
+    w.place_wonder_site(crate::state::WonderSite {
+        plot,
+        city,
+        kind: c6_core::WonderKind::Colossus,
+        connections: [None; 2],
+    });
+    assert_eq!(price(w.state()), Mp::from_whole(3));
+}
