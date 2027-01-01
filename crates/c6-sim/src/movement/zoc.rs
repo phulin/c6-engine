@@ -91,6 +91,7 @@ pub(super) fn at(
     domain: Domain,
     to: PlotId,
     arrival: bool,
+    goal: PlotId,
 ) -> bool {
     at_layer(
         state,
@@ -99,6 +100,7 @@ pub(super) fn at(
         domain,
         to,
         (arrival || mover.plot == to).then_some(mover),
+        goal,
     )
 }
 
@@ -115,6 +117,7 @@ pub(crate) fn military(
         domain,
         to,
         None,
+        PlotId::NONE,
     )
 }
 
@@ -125,6 +128,7 @@ fn at_layer(
     domain: Domain,
     to: PlotId,
     arriving: Option<&Unit>,
+    goal: PlotId,
 ) -> bool {
     let r = state.rules();
 
@@ -134,13 +138,20 @@ fn at_layer(
     if site.tile && hostile(site) {
         return true;
     }
+    let mut controlled = false;
+    let mut exempt = false;
     for n in b.geometry().neighbors_raw(to) {
         if n.is_none() {
             continue;
         }
         let site = Site::live(state, n);
         if site.adjacent && hostile(site) {
-            return true;
+            if site.adjacent_damage || goal.is_none() {
+                return true;
+            }
+            controlled = true;
+            exempt |= n == goal;
+            continue;
         }
         if !state.has_any_unit(n)
             || !crosses(state.city_at_plot(n).is_some(), b.crosses_river(to, n))
@@ -174,10 +185,14 @@ fn at_layer(
                     && detected()
             })
         {
-            return true;
+            if goal.is_none() {
+                return true;
+            }
+            controlled = true;
+            exempt |= n == goal;
         }
     }
-    false
+    controlled && !exempt
 }
 
 /// Unit::Manager::DestroyUnit rechecks locked formations on the six

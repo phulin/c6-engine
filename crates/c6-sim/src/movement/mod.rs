@@ -218,7 +218,15 @@ pub fn is_in_enemy_zoc(
     dest: PlotId,
     next_embarked: bool,
 ) -> bool {
-    group_zoc(state, unit_id, dest, next_embarked, false, false)
+    group_zoc(
+        state,
+        unit_id,
+        dest,
+        next_embarked,
+        false,
+        false,
+        PlotId::NONE,
+    )
 }
 fn group_zoc(
     state: &crate::state::GameState,
@@ -227,6 +235,7 @@ fn group_zoc(
     next_embarked: bool,
     parked: bool,
     arrival: bool,
+    goal: PlotId,
 ) -> bool {
     let rules = state.rules();
 
@@ -266,7 +275,7 @@ fn group_zoc(
     } else {
         def.domain
     };
-    zoc::at(state, u, domain, dest, arrival)
+    zoc::at(state, u, domain, dest, arrival, goal)
 }
 
 /// Evaluates whether `unit_id` can take a single directed step `from -> to`
@@ -390,7 +399,15 @@ fn group_step(
     Ok(StepCost {
         cost: step.cost,
         next_embarked: step.next_embarked,
-        triggers_zoc: group_zoc(state, unit_id, to, step.next_embarked, parked, arrival),
+        triggers_zoc: group_zoc(
+            state,
+            unit_id,
+            to,
+            step.next_embarked,
+            parked,
+            arrival,
+            PlotId::NONE,
+        ),
     })
 }
 
@@ -471,18 +488,22 @@ pub(crate) fn prepare_from(
     let mut step = group_step(state, unit, to, pass, parked, tunnel, false)?;
     // MoveTo charges control in the formation's departure domain.
     // Placement recomputes the movement lock in the arrival domain.
-    let price_control = if unit.embarked == step.next_embarked {
-        step.triggers_zoc
-    } else {
-        group_zoc(state, unit_id, to, unit.embarked, parked, false)
-    };
-    if price_control
+    if (step.triggers_zoc || unit.embarked != step.next_embarked)
         && !state.escort_group(unit_id).members().any(|id| {
             let d = rules.unit(state.units().get(id).unwrap().kind);
             !(parked && d.domain == Domain::Sea) && (d.is_combat() || d.flags.theological_attack)
         })
     {
-        step.cost = step.cost.max(unit.movement);
+        // A controller on the final destination exempts the approach from
+        // the surcharge, unless this step goes through a full stack. The
+        // movement lock is still evaluated normally after placement.
+        let goal = match unit.orders.kind() {
+            Some(crate::state::UnitOperation::MoveTo { destination, .. }) if !pass => destination,
+            _ => PlotId::NONE,
+        };
+        if group_zoc(state, unit_id, to, unit.embarked, parked, false, goal) {
+            step.cost = step.cost.max(unit.movement);
+        }
     }
     // Civ VI minimum 1-tile move rule: unmoved unit with full starting MP can enter any adjacent passable tile.
     let allowance = if !unit.has_moved {

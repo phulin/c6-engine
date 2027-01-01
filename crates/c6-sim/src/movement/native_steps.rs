@@ -2683,3 +2683,31 @@ fn embarking_from_a_city_onto_a_water_wonder_costs_three_moves() {
     });
     assert_eq!(price(w.state()), Mp::from_whole(3));
 }
+
+#[test]
+fn approaching_the_target_city_waives_the_control_cost_but_still_locks_movement() {
+    use crate::state::{MoveMode, UnitOperation, UnitOrders};
+    let mut state = tactical_board();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let [me, foe] = [0, 2].map(PlayerId::new);
+    let [from, to, goal] = [51, 52, 53].map(PlotId::new);
+    let settler = spawn_unit(&mut w, foe, UnitKind::Settler, goal, None);
+    crate::lifecycle::apply_found_city(&mut w, foe, settler, goal, String::new());
+    w.set_war(me, foe, true);
+    let general = spawn_unit(&mut w, me, UnitKind::GreatGeneral, from, None);
+    w.set_unit_movement(general, Mp::from_whole(4));
+    crate::visibility::refresh_all(&mut w);
+    for (destination, cost) in [(goal, Mp::ONE), (to, Mp::from_whole(4))] {
+        w.set_unit_orders(
+            general,
+            UnitOrders::active(UnitOperation::MoveTo {
+                destination,
+                mode: MoveMode::Ordinary,
+            }),
+        );
+        let step = prepare_step(w.state(), me, general, to).unwrap();
+        assert!(step.triggers_zoc);
+        assert_eq!(step.cost, cost);
+    }
+}
