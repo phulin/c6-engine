@@ -106,18 +106,23 @@ def ages(data, names):
     return [era, struct.unpack_from("<I", data, start + 8)[0], [gold - dark for gold, dark in flags]]
 
 
-def focus(data, names, cities_at):
+def citizens(data, names, cities_at):
     # Citizens v2 serializes working and locked plots before two arrays
     # of six yield flags. The working plot arrays have variable offsets.
     food = next(k for k, v in names.items() if v == "YIELD_FOOD")
     tag = struct.pack("<I", 6) + food
-    result = []
     for p, owner, city in cities_at:
         pos = data.find(tag, p, p + 8000)
         while pos >= 0 and not data.startswith(tag, pos + 34):
             pos = data.find(tag, pos + 1, p + 8000)
         if pos == -1:
             raise ValueError(f"missing citizen yields for {owner}/{city}")
+        yield p, owner, city, pos
+
+
+def focus(data, names, cities_at):
+    result = []
+    for _, owner, city, pos in citizens(data, names, cities_at):
         masks = []
         for start in (pos, pos+34):
             flags = data[start+8:start+34:5]

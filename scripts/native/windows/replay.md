@@ -25,6 +25,29 @@ tree issues unit orders between decisions or an escort takes a slot.
 
 Passing a prefix establishes agreement only for the fields checked there.
 
+### Finding the first state difference
+
+Use a new private trace path for each run. The trace stays usable when the
+action comparison stops early. Run the second command even if the first
+reports a divergence.
+
+```sh
+target/debug/examples/native_replay --from-start "$run" --trace-state "$trace"
+python3 scripts/native/windows/compare_state.py "$run" "$trace"
+```
+
+The offline comparison prints one JSON array per difference, in save order.
+The fields are the save file, field name, subject, Windows value and simulator
+value. Workers are keyed by city center plot and include repeated specialist
+slots. Shore exemptions use the native owner and unit ID for bound units.
+Danger uses the recorded activation turn, owner and plot. The simulator takes
+that snapshot before resuming orders. Windows stores the map in the next save.
+Only activations followed by a recorded save can be compared.
+
+These extra comparisons are diagnostic. They do not change the replay result.
+A different influence score may have no effect on a route that only checks
+whether the score is positive.
+
 ## Reading the version 2 timeline
 
 `game.py` joins the raw trace, the controller probes in `origins.jsonl` and

@@ -586,6 +586,11 @@ impl GameState {
         self.era_transition_turn
     }
 
+    /// Influence sampled before the active controller's queued moves.
+    pub fn initial_danger(&self) -> Option<&[u16]> {
+        self.initial_danger.as_deref()
+    }
+
     #[inline]
     pub fn active_player(&self) -> PlayerId {
         self.active_player

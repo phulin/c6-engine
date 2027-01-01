@@ -12,7 +12,7 @@ use c6_sim::{
     CityOrder, Command, DiplomacyOrder, MovementOrder,
     state::{FocusDirective, FocusYield, ProductionItem, QueuePlacement},
 };
-use std::{path::Path, sync::Arc};
+use std::{io::Write, path::Path, sync::Arc};
 
 #[path = "congress.rs"]
 mod congress;
@@ -1799,6 +1799,15 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
     let mut rows = rows::<Value>(&Path::new(&path).join("game.jsonl"))?;
     let header = rows.next().ok_or("no header")??;
     let start = rows.next().ok_or("no opening")??;
+    let mut args = args.peekable();
+    let mut trace = if args.peek().is_some_and(|a| a == "--trace-state") {
+        args.next();
+        Some(std::io::BufWriter::new(std::fs::File::create_new(
+            args.next().ok_or("--trace-state FILE")?,
+        )?))
+    } else {
+        None
+    };
     let boundary = args
         .next()
         .map(std::path::PathBuf::from)
@@ -1891,10 +1900,58 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
             terminal = a["terminal"] == true;
             frame_count += 1;
         }
+        if let Some(out) = trace.as_mut()
+            && a["kind"] == "phase"
+            && a["name"] == "deactivate"
+            && let Some(map) = run.sim.state().initial_danger()
+        {
+            let risk: Vec<_> = map.iter().enumerate().filter(|(_, v)| **v != 0).collect();
+            writeln!(
+                out,
+                "{}",
+                json!({"turn":a["turn"],"owner":a["owner"],"risk":risk})
+            )?;
+        }
         let result = run.step(&a);
         if let Err(e) = run.controller.check().and(result).and_then(|()| {
             if a["kind"] == "frame" {
-                run.extra(&checkpoint(&a)?)
+                let f = checkpoint(&a)?;
+                if let Some(out) = trace.as_mut() {
+                    let state = run.sim.state();
+                    let workers: Vec<_> = state
+                        .cities()
+                        .iter()
+                        .map(|(_, c)| {
+                            (
+                                c.plot.index(),
+                                c.worked_plots.iter().map(|p| p.index()).collect::<Vec<_>>(),
+                            )
+                        })
+                        .collect();
+                    let shores: Vec<_> = f
+                        .units
+                        .iter()
+                        .filter_map(|u| {
+                            let id = run.units.get(&(seat(u.owner), u.id))?;
+                            let unit = state.units().get(*id)?;
+                            Some((
+                                u.owner,
+                                u.id,
+                                c6_sim::modifiers::has_ability(
+                                    state,
+                                    unit,
+                                    c6_rules::RuleFlag::IgnoreShores,
+                                ),
+                            ))
+                        })
+                        .collect();
+                    writeln!(
+                        out,
+                        "{}",
+                        json!({"file":f.file,"workers":workers,"shores":shores})
+                    )?;
+                }
+                run.extra(&f)
             } else {
                 Ok(())
             }

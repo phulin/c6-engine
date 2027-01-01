@@ -10,7 +10,7 @@ VERSION = re.compile(re.escape(struct.pack("<I", 28)))
 PREFIX = struct.Struct("<II16xii4xi9xi4xIii4xii4xi29xB")
 
 
-def read_roster(data, owners, unit_types, live):
+def read_roster(data, owners, unit_types, live, *, shores=None):
     # In Standard seed 46 frame 405 a count of 22 followed by a governor
     # table also matches TABLE. A nonempty unit table has Unit v28
     # immediately after the capacity, count and first slot index.
@@ -56,6 +56,13 @@ def read_roster(data, owners, unit_types, live):
                 continue
             if slot <= last_slot or embarked > 1 or not -1 <= rank <= 2 or not 0 <= builds <= 255:
                 raise ValueError(f"invalid Unit v28 slot {owner}/{slot}")
+            if shores is not None:
+                # Unit v28 embeds MovementModifiers v8. IgnoreShores is a
+                # stored boolean even for a grant with multiple sources.
+                version, ignore = struct.unpack_from("<I11xB", data, match.end() + 308)
+                if version != 8 or ignore > 1:
+                    raise ValueError(f"invalid movement modifiers for {owner}/{uid}")
+                shores[owner, uid] = bool(ignore)
             last_slot = slot
             count += 1
             kind, name = unit_types[code]

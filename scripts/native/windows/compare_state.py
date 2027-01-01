@@ -1,0 +1,91 @@
+"""Compare --trace-state output against the original Windows saves, offline."""
+
+import argparse
+import json
+import re
+import struct
+from pathlib import Path
+
+from boundaries import catalog, citizens
+from game import cities
+from roster import read_roster
+from saves import read_save
+
+
+def working_area(x, y):
+    # CityHexspace enumerates rings clockwise from northeast.
+    directions = [(0, 1), (1, 0), (1, -1), (0, -1), (-1, 0), (-1, 1)]
+    for radius in (1, 2, 3):
+        for i, (a, b) in enumerate(directions):
+            dx, dy = directions[(i + 2) % 6]
+            for j in range(radius):
+                row = y + b * radius + dy * j
+                col = x - y // 2 + a * radius + dx * j + row // 2
+                yield col % 74 + 74 * row
+
+
+def workers(data, names):
+    offsets = []
+    cities(data, offsets=offsets)
+    for p, owner, city, pos in citizens(data, names, offsets):
+        x, y = struct.unpack_from("<ii", data, p + 8)
+        version, length, *jobs, locks = struct.unpack_from("<40i", data, pos - 308)
+        if (version, length, locks) != (2, 37, 37) or not all(0 <= n <= 255 for n in jobs):
+            raise ValueError(f"invalid citizen array for {owner}/{city}")
+        # The center is implicit. A district may have several specialists.
+        yield x + y * 74, sorted(
+            plot for plot, n in zip(working_area(x, y), jobs[1:], strict=True)
+            for _ in range(n)
+        )
+
+
+def influence(data, seats):
+    # Each player's saved influence field is followed immediately by
+    # another map-sized array. Check the complete seat sequence.
+    size = 74 * 46
+    starts = [m.start() for m in re.finditer(struct.pack("<I", size), data)]
+    maps = [i + 4 for i, j in zip(starts, starts[1:]) if j - i == 4 + 2 * size]
+    return dict(zip(seats, maps, strict=True))
+
+
+def compare(run, trace):
+    names, types, _, _ = catalog(run)
+    with (run / "game.jsonl").open() as src:
+        seats = [p["owner"] for p in json.loads(next(src))["seats"]]
+    risks = {}
+    for line in trace:
+        row = json.loads(line)
+        if "risk" in row:
+            risks[row["owner"]] = row
+            continue
+        file = row["file"]
+        data = read_save(run / file)
+        actual = dict(row["workers"])
+        for plot, expected in workers(data, names):
+            got = sorted(actual.pop(plot))
+            if expected != got:
+                yield file, "workers", plot, expected, got
+        if actual:
+            raise ValueError(f"unmatched cities {list(actual)}")
+        shores = {}
+        read_roster(data, seats, types, [], shores=shores)
+        for owner, uid, got in row["shores"]:
+            expected = shores[owner, uid]
+            if expected != got:
+                yield file, "ignore_shores", (owner, uid), expected, got
+        maps = influence(data, seats)
+        for owner, phase in risks.items():
+            got = dict(phase["risk"])
+            for plot, expected in enumerate(struct.unpack_from("<3404H", data, maps[owner])):
+                if expected != got.get(plot, 0):
+                    yield file, "danger", (phase["turn"], owner, plot), expected, got.get(plot, 0)
+        risks.clear()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("run", type=Path)
+    parser.add_argument("trace", type=argparse.FileType())
+    args = parser.parse_args()
+    for difference in compare(args.run.resolve(), args.trace):
+        print(json.dumps(difference))
