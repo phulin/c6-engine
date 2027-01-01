@@ -381,6 +381,59 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
         ) if old.plot == new.plot || world.board().geometry().is_adjacent(old.plot, new.plot) => {
             move_local(world, observers, &ch, old.plot, *before, *new, *after)
         }
+        (
+            None,
+            Some(Footprint {
+                source,
+                plots: Coverage::Local(mask),
+            }),
+        ) => {
+            if ch.member.is_some() {
+                move_local(
+                    world,
+                    observers,
+                    &ch,
+                    source.plot,
+                    Mask::default(),
+                    *source,
+                    *mask,
+                )
+            } else {
+                // Territory rings have no unit placement to expose to callbacks.
+                for i in BitMask64(mask.visible).iter_ones() {
+                    let plot = world.runtime().unit_sight.origins[source.plot.index()].plots[i];
+                    add_plot(
+                        world,
+                        observers,
+                        &ch,
+                        *source,
+                        plot,
+                        mask.detected & (1 << i) != 0,
+                        blocked,
+                    );
+                }
+                true
+            }
+        }
+        (
+            Some(Footprint {
+                source,
+                plots: Coverage::Local(mask),
+            }),
+            None,
+        ) => {
+            for i in BitMask64(mask.visible).iter_ones() {
+                let plot = world.runtime().unit_sight.origins[source.plot.index()].plots[i];
+                remove_plot(
+                    world,
+                    observers,
+                    plot,
+                    mask.detected & (1 << i) != 0,
+                    blocked,
+                );
+            }
+            true
+        }
         _ => place_ordered(world, observers, &ch, blocked),
     };
     if !completed {
@@ -462,7 +515,7 @@ fn add_plot(
     }
 }
 
-// Insertions, removals, teleports, map grants and exceptional ranges.
+// Teleports, map grants, interrupted placements and exceptional ranges.
 fn place_ordered(w: &mut WorldMut, observers: &mut [Observer], ch: &Change, blocked: bool) -> bool {
     let old = ch
         .before
@@ -610,6 +663,19 @@ fn move_local(
         }
         for i in BitMask64(remaining.visible & through).iter_ones() {
             let p = w.runtime().unit_sight.origins[src.plot.index()].plots[i];
+            // With one observer an already visible plot cannot trigger
+            // contact or displacement. The next callback's prefix includes
+            // these counts, so the slot need not be written until then.
+            if let [(pid, _)] = observers {
+                let count = &mut w.runtime_mut().sight_paths[pid.index()][p.index()].visible;
+                if *count != 0 {
+                    *count += 1;
+                    if after.detected & (1 << i) != 0 {
+                        w.adjust_detection(*pid, p, 1, true, false);
+                    }
+                    continue;
+                }
+            }
             let prefix = (2 << i) - 1;
             *slot(w, member, src.owner) = Some(Footprint {
                 source: src,
