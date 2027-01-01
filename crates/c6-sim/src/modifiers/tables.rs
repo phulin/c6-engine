@@ -406,7 +406,7 @@ impl<'a> Evaluation<'a> {
         use TargetKind::*;
         let p = self.player?;
         let s = self.state;
-        if self.prior_city_state_bonus.is_some() || self.target.is_some() {
+        if self.target.is_some() {
             return None;
         }
         let effects = &s.derived().effects;

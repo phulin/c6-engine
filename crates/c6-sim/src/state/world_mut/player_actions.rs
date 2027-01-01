@@ -950,9 +950,14 @@ impl WorldMut<'_> {
         let Some(p) = self.state.players.get_mut(id) else {
             return;
         };
-        p.center_arrival = value;
+        let previous = std::mem::replace(&mut p.center_arrival, value);
         for city in std::mem::take(&mut p.retained_garrisons) {
-            self.state.local_income(city);
+            self.state.retainer_changed(city);
+        }
+        for unit in [previous, value] {
+            if let Some(u) = self.state.units.get(unit) {
+                self.state.garrison_changed(u.plot);
+            }
         }
     }
     pub fn set_founding_grants(&mut self, id: PlayerId, value: c6_rules::FoundingGrants) {

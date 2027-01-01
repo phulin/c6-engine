@@ -100,6 +100,15 @@ impl WorldMut<'_> {
             self.state.city_tables(id);
             self.state.local_income(id);
             self.state.refresh_route_total(id);
+        } else if self.state.players.get(owner).is_some_and(|p| {
+            matches!(
+                p.leader,
+                Some(c6_rules::Leader::Gandhi | c6_rules::Leader::Chandragupta)
+            )
+        }) {
+            // Dharma counts minority faiths even if the majority did not change.
+            self.state.city_tables(id);
+            self.state.local_income(id);
         } else {
             self.state.touch_city(id);
         }

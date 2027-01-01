@@ -1028,6 +1028,28 @@ impl WorldMut<'_> {
             if def.prevents_floods {
                 self.refresh_floodplain_faith(id);
             }
+            // Artemis applies to improvements across city and player borders.
+            if kind == WonderKind::TempleArtemis {
+                let b = self.board();
+                let mut cities = Vec::new();
+                for p in b.geometry().neighborhood(plot, 4) {
+                    if matches!(
+                        b.improvement(p),
+                        Some(
+                            c6_core::ImprovementKind::Camp
+                                | c6_core::ImprovementKind::Pasture
+                                | c6_core::ImprovementKind::Plantation
+                        )
+                    ) && let Some(city) = b.city_owner(p)
+                        && !cities.contains(&city)
+                    {
+                        cities.push(city);
+                    }
+                }
+                for city in cities {
+                    self.state.local_income(city);
+                }
+            }
             let effects = &def.modifiers;
             // Some wonders (Eiffel Tower, Huey Teocalli) affect every city.
             if effects.iter().any(|m| {

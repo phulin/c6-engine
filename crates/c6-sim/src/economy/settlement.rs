@@ -320,8 +320,7 @@ pub(crate) fn allocate_with_bonus(
                         .settlement(c.first_city_at_founding)
                         .amenities
                 } else {
-                    super::yields::amenities::amenities_before_token(world.state(), cid, prior)
-                        .non_luxury
+                    super::yields::amenities::allocation_base(world.state(), c, prior)
                 }
             } else {
                 0

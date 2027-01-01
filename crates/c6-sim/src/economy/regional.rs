@@ -95,7 +95,7 @@ fn sources(
     }
 }
 
-pub(super) fn amenities(s: &GameState, dest: &City) -> i32 {
+pub(crate) fn amenities(s: &GameState, dest: &City) -> i32 {
     let mut best = [0; Group::COUNT];
     sources(s, dest, true, |city, b, regional, d| {
         let mut n = b.amenities + d.map_or(0, |d| i32::from(d.extra_regional_entertainment));

@@ -175,7 +175,10 @@ impl WorldMut<'_> {
     }
 
     pub fn set_city_original_owner(&mut self, id: CityId, owner: PlayerId) {
-        self.update_city(id, |city| city.original_owner = owner);
+        if let Some(city) = self.state.cities.get_mut(id) {
+            city.original_owner = owner;
+            self.state.local_income(id);
+        }
     }
 
     pub fn set_city_identity(&mut self, id: CityId, identity: CityIdentity) {
@@ -474,7 +477,10 @@ impl WorldMut<'_> {
     }
 
     pub fn set_city_first_city_at_founding(&mut self, id: CityId, value: bool) {
-        self.update_city(id, |city| city.first_city_at_founding = value);
+        if let Some(city) = self.state.cities.get_mut(id) {
+            city.first_city_at_founding = value;
+            self.state.local_income(id);
+        }
     }
 
     pub fn set_city_food_fraction(&mut self, id: CityId, value: u8) {
@@ -494,7 +500,11 @@ impl WorldMut<'_> {
     }
 
     pub fn set_city_luxury_amenities(&mut self, id: CityId, value: i16) {
-        self.update_city(id, |city| city.luxury_amenities = value);
+        if let Some(city) = self.state.cities.get_mut(id) {
+            let old = std::mem::replace(&mut city.luxury_amenities, value);
+            self.state
+                .change_luxury_amenities(id, i32::from(value) - i32::from(old));
+        }
     }
 
     pub fn set_city_medici_bank(&mut self, id: CityId, value: Option<BuildingKind>) {
@@ -533,7 +543,11 @@ impl WorldMut<'_> {
     }
 
     pub fn set_city_park_amenities(&mut self, id: CityId, value: u16) {
-        self.update_city(id, |city| city.park_amenities = value);
+        if let Some(city) = self.state.cities.get_mut(id) {
+            let old = std::mem::replace(&mut city.park_amenities, value);
+            self.state
+                .change_amenities(id, i32::from(value) - i32::from(old));
+        }
     }
 
     pub fn set_city_pending_renewables(
@@ -570,7 +584,11 @@ impl WorldMut<'_> {
     }
 
     pub fn set_city_weariness_amenities(&mut self, id: CityId, value: u16) {
-        self.update_city(id, |city| city.weariness_amenities = value);
+        if let Some(city) = self.state.cities.get_mut(id) {
+            let old = std::mem::replace(&mut city.weariness_amenities, value);
+            self.state
+                .change_amenities(id, i32::from(old) - i32::from(value));
+        }
     }
 
     pub fn set_district_completed(&mut self, id: DistrictId, value: bool) {
@@ -1221,9 +1239,12 @@ impl WorldMut<'_> {
         self.update_city(id, |c| c.identity.inherited_urban_defenses = amount);
     }
     pub fn add_city_wonder_amenities(&mut self, id: CityId, amount: u8) {
-        self.update_city(id, |c| {
-            c.wonder_amenities = c.wonder_amenities.saturating_add(amount)
-        });
+        if let Some(city) = self.state.cities.get_mut(id) {
+            let old = city.wonder_amenities;
+            city.wonder_amenities = old.saturating_add(amount);
+            let diff = i32::from(city.wonder_amenities - old);
+            self.state.change_amenities(id, diff);
+        }
     }
 
     pub fn mark_city_full_cost_repair(&mut self, id: CityId, kind: BuildingKind) {

@@ -299,8 +299,16 @@ impl GameState {
             return;
         };
         let y = regional::yields(self, city, parts.plant_copy);
-        if self.derived().regional[id.index()] != y {
-            self.derived_mut().regional[id.index()] = y;
+        let a = regional::amenities(self, city);
+        let diff = a - parts.regional_amenities;
+        if diff != 0 || self.derived().regional[id.index()] != y {
+            let d = self.derived_mut();
+            d.regional[id.index()] = y;
+            if diff != 0 {
+                let p = Arc::make_mut(d.parts[id.index()].as_mut().unwrap());
+                p.regional_amenities = a;
+                p.amenities.non_luxury += diff;
+            }
             self.touch_city(id);
         }
     }
@@ -335,13 +343,76 @@ impl GameState {
     }
 
     pub(super) fn queue_changed(&mut self, id: CityId) {
+        let Some(c) = self.cities().get(id) else {
+            return;
+        };
+        let Some(parts) = &self.derived().parts[id.index()] else {
+            return;
+        };
         // Industrial Zone Logistics can power a factory immediately.
-        if let Some(c) = self.cities().get(id)
-            && let Some(parts) = &self.derived().parts[id.index()]
-            && parts.project_power != c.powered_by_project(self.rules())
-        {
+        if parts.project_power != c.powered_by_project(self.rules()) {
             self.power_changed(id);
-        } else {
+            return;
+        }
+        let amount = c
+            .district_activity(self.rules())
+            .map_or(0, |a| i32::from(a.amenities));
+        let diff = amount - parts.project_amenities;
+        if diff != 0 {
+            let p = Arc::make_mut(self.derived_mut().parts[id.index()].as_mut().unwrap());
+            p.project_amenities = amount;
+            p.amenities.non_luxury += diff;
+        }
+        self.touch_city(id);
+    }
+
+    pub(super) fn change_luxury_amenities(&mut self, id: CityId, diff: i32) {
+        if diff != 0
+            && let Some(parts) = &mut self.derived_mut().parts[id.index()]
+        {
+            Arc::make_mut(parts).amenities.luxury += diff;
+            self.touch_city(id);
+        }
+    }
+
+    pub(super) fn change_amenities(&mut self, id: CityId, diff: i32) {
+        if diff != 0
+            && let Some(parts) = &mut self.derived_mut().parts[id.index()]
+        {
+            Arc::make_mut(parts).amenities.non_luxury += diff;
+            self.touch_city(id);
+        }
+    }
+
+    pub(super) fn garrison_changed(&mut self, plot: PlotId) {
+        if plot.is_some()
+            && let Some(d) = self
+                .board()
+                .district(plot)
+                .and_then(|id| self.districts().get(id))
+            && d.max_hp > 0
+        {
+            self.retainer_changed(d.city);
+        }
+    }
+
+    pub(super) fn retainer_changed(&mut self, id: CityId) {
+        let Some(city) = self.cities().get(id) else {
+            return;
+        };
+        let Some(parts) = &self.derived().parts[id.index()] else {
+            return;
+        };
+        let next = self
+            .players()
+            .get(city.owner)
+            .is_some_and(|p| p.has_policy_effects(c6_core::PolicyKind::Retainers))
+            && crate::modifiers::Evaluation::for_city(self, id)
+                .matches(&c6_rules::Predicate::HasGarrison);
+        if next != parts.retainer {
+            let p = Arc::make_mut(self.derived_mut().parts[id.index()].as_mut().unwrap());
+            p.retainer = next;
+            p.amenities.non_luxury += if next { 1 } else { -1 };
             self.touch_city(id);
         }
     }
@@ -843,6 +914,7 @@ impl GameState {
             let d = self.derived_mut();
             Arc::make_mut(&mut d.units).unlink_unit(id, plot);
             d.touch_plot(plot);
+            self.garrison_changed(plot);
         }
     }
     pub(super) fn link_unit(&mut self, id: UnitId, plot: PlotId) {
@@ -850,6 +922,7 @@ impl GameState {
             let d = self.derived_mut();
             Arc::make_mut(&mut d.units).link_unit(id, plot);
             d.touch_plot(plot);
+            self.garrison_changed(plot);
         }
     }
 
@@ -1111,6 +1184,7 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
             let c = s.cities().get(city).unwrap();
             let player = s.players().get(actor).unwrap();
             (
+                s.derived().parts[city.index()].as_ref().unwrap().amenities,
                 economy::city_yields(s, city),
                 *economy::luxuries::inventory(s, actor, false),
                 economy::district_sites(s, c, player).collect::<Vec<_>>(),
@@ -1195,5 +1269,33 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
     w.pillage_building(city, BuildingKind::Granary);
     check(w.state());
     w.remove_city_building(city, BuildingKind::Granary);
+    check(w.state());
+
+    let base = economy::city_net_amenities(w.state(), city);
+    let granted = w.cities().get(city).unwrap().luxury_amenities;
+    w.set_city_luxury_amenities(city, granted + 2);
+    w.set_city_park_amenities(city, 2);
+    w.set_city_weariness_amenities(city, 1);
+    w.set_treasury(actor, 0, 2);
+    assert_eq!(economy::city_net_amenities(w.state(), city), base + 1);
+    check(w.state());
+    w.insert_city_order(
+        city,
+        0,
+        crate::state::ProductionOrder {
+            item: crate::state::ProductionItem::Project(c6_core::ProjectKind::Carnival),
+            cost: 100,
+            progress: 0,
+            fraction: 0,
+        },
+    );
+    assert_eq!(economy::city_net_amenities(w.state(), city), base + 2);
+    check(w.state());
+    w.clear_city_queue(city);
+    w.set_treasury(actor, 0, 0);
+    w.set_city_weariness_amenities(city, 0);
+    w.set_city_luxury_amenities(city, granted);
+    w.set_city_park_amenities(city, 0);
+    assert_eq!(economy::city_net_amenities(w.state(), city), base);
     check(w.state());
 }

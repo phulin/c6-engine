@@ -128,6 +128,7 @@ impl WorldMut<'_> {
             .retained_garrisons;
         if !retained.contains(&city) {
             retained.push(city);
+            self.state.retainer_changed(city);
         }
     }
 

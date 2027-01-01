@@ -316,7 +316,13 @@ impl<'a> WorldMut<'a> {
         };
         p.gold = balance.div_euclid(64);
         p.income_fractions.gold = balance.rem_euclid(64) as u8;
-        p.bankruptcy_amenities = amenity_loss;
+        let old = std::mem::replace(&mut p.bankruptcy_amenities, amenity_loss);
+        if old != amenity_loss {
+            for city in p.cities.clone() {
+                self.state
+                    .change_amenities(city, i32::from(old) - i32::from(amenity_loss));
+            }
+        }
     }
 
     /// A historic moment (None) and a dedication quest are distinct awards

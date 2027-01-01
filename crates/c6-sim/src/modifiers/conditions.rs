@@ -117,10 +117,7 @@ impl Evaluation<'_> {
             {
                 false
             }
-            ReceivesCityStateBonus(kind) => match self.prior_city_state_bonus {
-                Some((minor, enabled)) if minor == *kind => enabled,
-                _ => state.has_city_state_bonus(owner, *kind),
-            },
+            ReceivesCityStateBonus(kind) => state.has_city_state_bonus(owner, *kind),
             PlayerEraAtLeast(era) => player?.era >= *era,
             AtPeaceWithAllMajors => !state.players().iter().any(|(id, p)| {
                 p.alive

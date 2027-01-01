@@ -119,6 +119,7 @@ impl WorldMut<'_> {
         let c = self.state.cities.get_mut(id).unwrap();
         c.engineers.housing += h;
         c.engineers.amenities += a;
+        self.state.change_amenities(id, i32::from(a));
         self.state.touch_city(id);
     }
     pub(crate) fn grant_bank_slots(&mut self, id: CityId, bank: BuildingKind) {

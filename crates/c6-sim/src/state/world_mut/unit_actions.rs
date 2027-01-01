@@ -25,6 +25,9 @@ impl WorldMut<'_> {
             return;
         };
         self.state.units.get_mut(id).unwrap().hp = hp;
+        if (old > 0) != (hp > 0) {
+            self.state.garrison_changed(plot);
+        }
         if old != hp && plot.is_some() {
             self.state.touch_plot(plot);
         }

@@ -8,19 +8,49 @@ pub(crate) struct Amenities {
 }
 
 pub fn city_net_amenities(state: &GameState, city_id: CityId) -> i32 {
-    let a = amenities_before_token(state, city_id, None);
-    a.non_luxury + a.luxury
+    state
+        .derived()
+        .parts
+        .get(city_id.index())
+        .and_then(Option::as_deref)
+        .map_or(0, |p| p.amenities.non_luxury + p.amenities.luxury)
 }
 
-pub(in crate::economy) fn amenities_before_token(
+/// During a change of suzerain the resource transfer precedes Muscat's
+/// district bonus. Luxury allocation alone still sees the old grant.
+pub(in crate::economy) fn allocation_base(
     state: &GameState,
-    city_id: CityId,
+    city: &crate::state::City,
     prior: Option<(c6_rules::CityState, bool)>,
-) -> Amenities {
-    let rules = state.rules();
-    let Some(city) = state.cities().get(city_id) else {
-        return Amenities::default();
+) -> i32 {
+    use c6_rules::CityState::Muscat;
+    let base = parts(state, city).amenities.non_luxury;
+    let Some((Muscat, old)) = prior else {
+        return base;
     };
+    let current = state.has_city_state_bonus(city.owner, Muscat);
+    if old != current
+        && (state
+            .players()
+            .get(city.owner)
+            .unwrap()
+            .retained_district_bonuses()
+            .contains(&(city.id, Muscat))
+            || Evaluation::for_city(state, city.id).matches(&c6_rules::Predicate::HasDistrict(
+                c6_core::DistrictKind::CommercialHub,
+            )))
+    {
+        return base + i32::from(old) - i32::from(current);
+    }
+    base
+}
+
+pub(super) fn local_amenities(
+    state: &GameState,
+    city: &crate::state::City,
+    local: LocalAmenities,
+) -> (Amenities, bool) {
+    let rules = state.rules();
     let mut non_luxury = state
         .start_era()
         .opening()
@@ -38,9 +68,6 @@ pub(in crate::economy) fn amenities_before_token(
         )
     {
         non_luxury += city.follower_religions(owner).count() as i32;
-    }
-    if let Some(activity) = city.district_activity(rules) {
-        non_luxury += i32::from(activity.amenities);
     }
     let b = state.board();
     if state
@@ -60,7 +87,6 @@ pub(in crate::economy) fn amenities_before_token(
             .filter(|&k| rules.resource(k).class == c6_rules::ResourceClass::Luxury)
             .count() as i32;
     }
-    let local = &parts(state, city).amenities;
     non_luxury += local.base;
     if local.powered != 0 && crate::economy::power::fully_powered(state, city) {
         non_luxury += local.powered;
@@ -84,9 +110,8 @@ pub(in crate::economy) fn amenities_before_token(
             .any(|d| d.completed && !d.pillaged && rules.district(d.kind).entertainment_complex);
         non_luxury += 1 + i32::from(entertainment);
     }
-    non_luxury += crate::economy::regional::amenities(state, city);
-    let mut ctx = Evaluation::for_city(state, city_id);
-    ctx.prior_city_state_bonus = prior;
+    let ctx = Evaluation::for_city(state, city.id);
+    let mut retainer = false;
     ctx.scalar_contributions(TargetKind::City, Channel::Amenities, |m, amount| {
         if matches!(
             m.def.op,
@@ -94,15 +119,15 @@ pub(in crate::economy) fn amenities_before_token(
         ) {
             luxury += amount;
         } else {
+            retainer |= matches!(m.def.predicate, c6_rules::Predicate::HasGarrison);
             non_luxury += amount;
         }
     });
-    Amenities { non_luxury, luxury }
+    (Amenities { non_luxury, luxury }, retainer)
 }
 
-/// Collected during the existing city yield scans. Power and the civic
-/// unlocking a second capped amenity can change independently.
-#[derive(Clone, Default)]
+/// Scratch values collected during the existing city yield scans.
+#[derive(Default)]
 pub(super) struct LocalAmenities {
     pub base: i32,
     pub powered: i32,

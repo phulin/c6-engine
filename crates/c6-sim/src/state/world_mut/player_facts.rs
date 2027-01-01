@@ -5,6 +5,20 @@ use c6_rules::{Age, Dedication, Era, GovernorKind, GovernorPromotion, Leader};
 impl WorldMut<'_> {
     pub(super) fn civic_effects(&mut self, id: PlayerId, civic: CivicKind) {
         self.apply_unlocks(id, self.state.rules().unlocks.civic(civic));
+        if civic == CivicKind::NaturalHistory {
+            for city in self.state.players.get(id).unwrap().cities.clone() {
+                if self.state.cities.get(city).is_some_and(|c| {
+                    c.territory
+                        .iter()
+                        .filter_map(|&p| self.board().improvement(p))
+                        .filter(|&k| self.rules().improvement(k).amenity_limit_civic == Some(civic))
+                        .nth(1)
+                        .is_some()
+                }) {
+                    self.state.local_income(city);
+                }
+            }
+        }
         let p = self.state.players.get(id).unwrap();
         let early = self
             .state

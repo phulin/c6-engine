@@ -609,7 +609,11 @@ fn opening_for_item(
 
 #[derive(Clone)]
 pub(crate) struct CityParts {
-    amenities: amenities::LocalAmenities,
+    pub(crate) amenities: amenities::Amenities,
+    // These three sources change independently of the city's buildings and plots.
+    pub(crate) regional_amenities: i32,
+    pub(crate) project_amenities: i32,
+    pub(crate) retainer: bool,
     fixed: Yields,
     pub(crate) worked: Yields,
     pub(crate) plant_copy: i32,
@@ -738,8 +742,16 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
         y.faith += 100 * specialties * ctx.sum_i32(TargetKind::City, Channel::FaithPerDistrict);
     }
 
+    let (mut amenities, retainer) = amenities::local_amenities(state, city, amenities);
+    let project_amenities = city
+        .district_activity(rules)
+        .map_or(0, |a| i32::from(a.amenities));
+    amenities.non_luxury += project_amenities;
     CityParts {
         amenities,
+        regional_amenities: 0,
+        project_amenities,
+        retainer,
         fixed: y,
         worked: worked(state, city, &city.worked_plots),
         plant_copy,
