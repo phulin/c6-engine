@@ -123,6 +123,11 @@ impl crate::WorldMut<'_> {
                     }
                     cursor.transit(self.state(), plan);
                     segment.push(plan);
+                    // The landing cap can exhaust the unit even when the
+                    // embarked formation could afford another step.
+                    if cursor.current.movement.is_zero() {
+                        return Transition::Advance(SegmentEnd::Stop);
+                    }
                 }
                 // Movement::MoveTo ends the segment when the actual
                 // price exceeds the remaining budget. Disembarking can
