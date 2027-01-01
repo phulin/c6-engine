@@ -150,12 +150,16 @@ impl WorldMut<'_> {
         }
     }
 
+    pub(crate) fn research_visibility(&mut self, player: PlayerId) {
+        self.state.diplomacy.research_visibility(player);
+    }
     pub fn grant_tech(&mut self, player: PlayerId, tech: TechKind) -> bool {
         let Some(p) = self.state.players.get_mut(player) else {
             return false;
         };
         let changed = p.facts.techs.insert(tech.index());
         if changed {
+            self.research_visibility(player);
             self.apply_unlocks(player, self.state.rules().unlocks.tech(tech));
         }
         changed

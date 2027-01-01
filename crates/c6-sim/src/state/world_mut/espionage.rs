@@ -455,6 +455,7 @@ impl WorldMut<'_> {
     ) {
         if let Some(mut spy) = self.spy(owner, index) {
             if let Some(station) = &mut spy.station {
+                self.state.diplomacy.recheck_visibility(owner, station.owner);
                 station.assignment = assignment;
             }
 

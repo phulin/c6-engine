@@ -961,6 +961,11 @@ impl<'a> WorldMut<'a> {
         let active = deal.active;
         let kind = deal.terms.alliance;
         let alliance = kind.is_some();
+        // Friendships are statements and do not enact a deal in XP2.
+        if active && (!deal.terms.friendship || alliance) {
+            self.state.diplomacy.recheck_visibility(a, b);
+            self.state.diplomacy.recheck_visibility(b, a);
+        }
         if active && (deal.terms.friendship || alliance) {
             self.declaration(a, b, deal.terms.friendship, alliance);
         }

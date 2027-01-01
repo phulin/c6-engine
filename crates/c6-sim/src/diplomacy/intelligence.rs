@@ -41,7 +41,7 @@ pub fn sources(s: &GameState, observer: PlayerId, target: PlayerId) -> Visibilit
     ) {
         active.insert(Source::Mission);
     }
-    if relation.alliance {
+    if relation.alliance || relation.expired_alliance_visibility {
         active.insert(Source::Alliance);
     }
     if s.trade_routes().iter().any(|(_, route)| {

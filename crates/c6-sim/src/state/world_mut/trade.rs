@@ -181,6 +181,9 @@ impl WorldMut<'_> {
             .get(destination)
             .map_or(PlayerId::NONE, |c| c.owner);
         let sender = route.owner;
+        if recipient != PlayerId::NONE {
+            self.state.diplomacy.recheck_visibility(sender, recipient);
+        }
         let trader = route.trader_unit;
         if let Some(unit) = self.state.units.get_mut(trader) {
             unit.last_trade_partner = recipient;
@@ -215,6 +218,11 @@ impl WorldMut<'_> {
 
     pub fn remove_trade_route(&mut self, id: TradeRouteId) -> Option<TradeRoute> {
         let removed = self.state.trade_routes.remove(id)?;
+        if let Some(city) = self.state.cities.get(removed.destination) {
+            self.state
+                .diplomacy
+                .recheck_visibility(removed.owner, city.owner);
+        }
         self.state.remove_route_income(id, &removed);
         self.update_trade_traffic(removed.owner, &removed.path, false);
         let edge = self.trade_edge(removed.origin, removed.destination);

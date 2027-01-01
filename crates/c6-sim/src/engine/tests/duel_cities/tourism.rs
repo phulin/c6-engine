@@ -460,3 +460,30 @@ fn victory_warnings_use_the_ten_turn_boundary_and_repeat_on_ties() {
     w.set_victory(evaluate_culture_victory(w.state()).unwrap());
     settle_tourism(&mut w, CHINA);
 }
+
+#[test]
+fn alliance_expiry_rechecks_only_the_first_seat_until_a_visibility_update() {
+    use crate::diplomacy::intelligence::visibility;
+    use crate::state::diplomacy::{Deal, Terms};
+    let mut s = duel();
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
+    w.set_met(ROME, CHINA);
+    let index = w.state().diplomacy().deals().len();
+    w.add_deal(Deal {
+        from: CHINA,
+        to: ROME,
+        active: true,
+        expires: 31,
+        terms: Terms {
+            alliance: Some(c6_rules::Alliance::Cultural),
+            ..Default::default()
+        },
+    });
+    assert_eq!(visibility(w.state(), ROME, CHINA), 1);
+    w.remove_deal(index);
+    assert_eq!(visibility(w.state(), ROME, CHINA), 0);
+    assert_eq!(visibility(w.state(), CHINA, ROME), 1);
+    w.grant_tech(CHINA, TechKind::Pottery);
+    assert_eq!(visibility(w.state(), CHINA, ROME), 0);
+}

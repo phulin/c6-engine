@@ -160,6 +160,8 @@ pub struct Relation {
     pub open_borders: bool,
     pub friendship: bool,
     pub alliance: bool,
+    /// Expiry rechecks visibility only for the first player in seat order.
+    pub(crate) expired_alliance_visibility: bool,
     #[serde(default)]
     pub alliance_kind: Option<c6_rules::Alliance>,
     /// Quarter points earned with this partner. XP2 keeps the balance between treaties.
@@ -368,6 +370,7 @@ impl DiplomacyMatrix {
         value: Representation,
     ) {
         let i = self.idx(sender, host);
+        self.cells[i].expired_alliance_visibility = false;
         self.cells[i].representation = value;
     }
 
@@ -442,6 +445,18 @@ impl DiplomacyMatrix {
             .filter_map(move |d| Some((d.partner(player)?, d.terms.alliance?)))
     }
 
+    pub(in crate::state) fn recheck_visibility(&mut self, a: PlayerId, b: PlayerId) {
+        let i = self.idx(a, b);
+        self.cells[i].expired_alliance_visibility = false;
+    }
+
+    pub(in crate::state) fn research_visibility(&mut self, a: PlayerId) {
+        let start = a.index() * self.stride;
+        for relation in &mut self.cells[start..start + self.stride] {
+            relation.expired_alliance_visibility = false;
+        }
+    }
+
     pub(in crate::state) fn refresh_agreements(&mut self, a: PlayerId, b: PlayerId) {
         let mut alliance = None;
         let mut friendship = self.get(a, b).permanent_alliance;
@@ -462,6 +477,10 @@ impl DiplomacyMatrix {
             };
             ab |= first.open_borders;
             ba |= second.open_borders;
+        }
+        if alliance.is_none() && self.get(a, b).alliance {
+            let later = self.idx(a.max(b), a.min(b));
+            self.cells[later].expired_alliance_visibility = true;
         }
         for idx in [self.idx(a, b), self.idx(b, a)] {
             self.cells[idx].alliance_kind = alliance;
@@ -705,6 +724,8 @@ impl DiplomacyMatrix {
             self.introductions.retain(|m| {
                 !((m.human == a && m.computer == b) || (m.human == b && m.computer == a))
             });
+            self.cells[ab].expired_alliance_visibility = false;
+            self.cells[ba].expired_alliance_visibility = false;
             self.cells[ab].representation = Representation::None;
             self.cells[ba].representation = Representation::None;
             self.cells[ab].history.denounced_on = None;
