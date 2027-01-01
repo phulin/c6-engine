@@ -719,7 +719,9 @@ fn isolated_naval_scout_abandons_an_unreachable_report_even_in_fog() {
         tribe,
         recruits: vec![scout],
     });
-    assert!(sim.validate(C, &staffed).is_err());
+    // The driver selected the report first, even though the scout
+    // remains recruitable until that job starts.
+    assert!(sim.validate(C, &staffed).is_ok());
     let mut sim = resume(sim.snapshot());
     sim.execute(C, abandon).unwrap();
     assert!(sim.state().tribes()[tribe.index()].report.is_none());

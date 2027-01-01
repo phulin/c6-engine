@@ -80,7 +80,7 @@ fn recycled_unit_slot_controls_recruitment_and_team_priority() {
 }
 
 #[test]
-fn blocked_messenger_becomes_available_to_an_existing_muster() {
+fn only_a_started_return_reserves_the_messenger_from_an_existing_muster() {
     let (mut sim, (tribe, scout)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
@@ -109,11 +109,18 @@ fn blocked_messenger_becomes_available_to_an_existing_muster() {
         tribe,
         recruits: vec![scout],
     });
-    assert!(sim.validate(C, &cmd).is_err());
+    // A muster in an earlier slot can recruit the scout until the
+    // report tree takes control. A blocked report skips that step.
+    assert!(sim.validate(C, &cmd).is_ok());
     assert!(
         sim.validate(C, &Command::Raid(RaidOrder::DeliverScoutReport { scout }))
             .is_err()
     );
+    let mut returning = resume(sim.snapshot());
+    returning
+        .execute(C, Command::Raid(RaidOrder::ReturnScout { scout }))
+        .unwrap();
+    assert!(returning.validate(C, &cmd).is_err());
     sim.execute(C, Command::Raid(RaidOrder::AbandonScoutReport { scout }))
         .unwrap();
     assert!(sim.validate(C, &cmd).is_ok());
