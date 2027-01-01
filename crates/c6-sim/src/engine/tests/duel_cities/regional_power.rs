@@ -274,3 +274,31 @@ fn cardiff_recalculates_on_harbor_changes_and_shared_patronage() {
     diplomacy::deals::start_round(&mut w);
     assert_eq!(panel(&w), (0, 3, 3));
 }
+
+#[test]
+fn khmer_farm_keeps_its_food_until_the_next_aqueduct_is_built() {
+    let mut s = duel();
+    let city = capital(&s, CHINA);
+    let other = capital(&s, ROME);
+    let mut context = SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
+    w.set_leader(CHINA, Some(Leader::Jayavarman));
+    let aqueduct = district(&mut w, city, DistrictKind::Aqueduct);
+    let plot = w.state().districts().get(aqueduct).unwrap().plot;
+    let farm = w
+        .state()
+        .board()
+        .geometry()
+        .neighborhood(plot, 1)
+        .find(|&p| {
+            w.state().board().city_owner(p) == Some(city) && w.state().board().district(p).is_none()
+        })
+        .unwrap();
+    w.set_improvement(farm, ImprovementKind::Farm);
+    let food = |s: &GameState| economy::plot_yields(s, farm, Some(CHINA)).food;
+    let before = food(w.state());
+    w.set_district_pillaged(aqueduct, true);
+    assert_eq!(food(w.state()), before);
+    district(&mut w, other, DistrictKind::Aqueduct);
+    assert_eq!(food(w.state()), before - 200);
+}

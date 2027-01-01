@@ -610,6 +610,7 @@ impl<'a> WorldMut<'a> {
         for p in territory {
             let b = &mut self.state.board;
             let before = b.sight_owners(p);
+            b.retained_adjacency.retain(|&(plot, _, _)| plot != p);
             b.owner[p.index()] = new_owner;
             // City transfers preserve the previous owner's pillage flags.
             if b.improvement_owner(p) == Some(old_owner) {

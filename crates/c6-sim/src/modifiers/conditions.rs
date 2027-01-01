@@ -48,6 +48,17 @@ impl Evaluation<'_> {
                 .and_then(|id| state.districts().get(id))
                 .filter(|d| d.completed && !d.pillaged)
         };
+        let adjacent_district = |p, kind| {
+            b.retained_adjacency
+                .iter()
+                .find(|&&(q, k, _)| q == p && k == kind)
+                .map(|x| x.2)
+                .unwrap_or_else(|| {
+                    neighbors(p)
+                        .filter_map(active_district)
+                        .any(|d| d.kind == kind || rules.district(d.kind).replaces == Some(kind))
+                })
+        };
         Some(match pred {
             // Composition
             Always => true,
@@ -314,24 +325,11 @@ impl Evaluation<'_> {
                     && state.sees_resource(player?, res)
                     && !b.is_improvement_pillaged(p)
                     && b.improvement(p) == Some(res.improvement_on(b.terrain(p)))
-                    && (b.retained_theater_adjacency.contains(&p)
-                        || b.geometry()
-                            .neighbors_raw(p)
-                            .into_iter()
-                            .filter_map(c6_core::PlotId::into_option)
-                            .any(|n| {
-                                (b.improvement(n) == Some(c6_core::ImprovementKind::Chateau)
-                                    && !b.is_improvement_pillaged(n))
-                                    || b.district(n)
-                                        .and_then(|id| state.districts().get(id))
-                                        .is_some_and(|d| {
-                                            d.completed
-                                                && !d.pillaged
-                                                && (d.kind == theater
-                                                    || rules.district(d.kind).replaces
-                                                        == Some(theater))
-                                        })
-                            }))
+                    && (adjacent_district(p, theater)
+                        || neighbors(p).any(|n| {
+                            b.improvement(n) == Some(c6_core::ImprovementKind::Chateau)
+                                && !b.is_improvement_pillaged(n)
+                        }))
             }
             AdjacentImprovement(kind) => b
                 .geometry()
@@ -500,9 +498,7 @@ impl Evaluation<'_> {
                     .any(|p| b.owner(plot) == b.owner(p) && state.completed_wonder_at(p).is_some())
             }
             AppealAtLeast(n) => crate::progression::parks::appeal(state, plot?) >= *n,
-            AdjacentDistrict(kind) => neighbors(plot?)
-                .filter_map(active_district)
-                .any(|d| d.kind == *kind || rules.district(d.kind).replaces == Some(*kind)),
+            AdjacentDistrict(kind) => adjacent_district(plot?, *kind),
             NearHolySite(radius) => b
                 .geometry()
                 .in_radius(plot?, *radius)

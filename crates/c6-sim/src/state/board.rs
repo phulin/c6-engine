@@ -158,7 +158,7 @@ pub struct Board {
     pub(in crate::state) city_owner: Vec<CityId>,
     #[serde(with = "crate::state::sparse")]
     pub(in crate::state) district: Vec<DistrictId>,
-    pub(crate) retained_theater_adjacency: Vec<PlotId>,
+    pub(crate) retained_adjacency: Vec<(PlotId, DistrictKind, bool)>,
     #[serde(with = "crate::state::sparse")]
     pub(in crate::state) improvement: Vec<ImprovementKind>,
     #[serde(with = "crate::state::sparse")]
@@ -231,7 +231,7 @@ impl Board {
             owner: vec![PlayerId::NONE; n],
             city_owner: vec![CityId::NONE; n],
             district: vec![DistrictId::NONE; n],
-            retained_theater_adjacency: Vec::new(),
+            retained_adjacency: Vec::new(),
             improvement: vec![ImprovementKind::NONE; n],
             improvement_owner: vec![PlayerId::NONE; n],
             mountain_changes: Vec::new(),
@@ -388,6 +388,9 @@ impl Board {
     pub(in crate::state) fn annex(&mut self, p: PlotId, owner: PlayerId) {
         let i = p.index();
         self.outside_improvements.retain(|&id| id != p);
+        if self.owner[i] != owner {
+            self.retained_adjacency.retain(|&(plot, _, _)| plot != p);
+        }
         self.owner[i] = owner;
         if self.improvement_owner[i] != owner
             && (self.improvement[i].is_some() || self.has_camp(p) || self.has_goody(p))

@@ -1346,8 +1346,7 @@ impl WorldMut<'_> {
         let (city, plot) = (d.city, d.plot);
         let active = d.completed && !d.pillaged;
         let damaged = previous.active && d.pillaged;
-        let built_theater =
-            d.kind == c6_core::DistrictKind::TheaterSquare && d.completed && !previous.completed;
+        let built = d.completed && !previous.completed;
         if (active != previous.active || (d.completed && !previous.completed))
             && let Some(c) = self.state.cities.get(city)
         {
@@ -1357,8 +1356,10 @@ impl WorldMut<'_> {
                 .unwrap()
                 .refresh_specialties(city);
         }
-        if built_theater {
-            self.clear_theater_adjacency();
+        if built {
+            self.recheck_adjacency(previous.kind);
+        } else if active != previous.active {
+            self.retain_adjacency(plot, previous.kind, previous.active);
         }
         if damaged {
             self.pillage_incident(plot);

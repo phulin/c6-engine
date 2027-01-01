@@ -3,7 +3,8 @@ use super::{Base, District, SightImprovement, WonderStatus, WorldMut};
 use crate::state::governors::RenewableSource;
 use crate::visibility::units::geometry::{Edit, preserve};
 use c6_core::{
-    BuildingKind, CityId, DistrictId, EntityId, ImprovementKind, PlayerId, PlotId, WonderKind,
+    BuildingKind, CityId, DistrictId, DistrictKind, EntityId, ImprovementKind, PlayerId, PlotId,
+    WonderKind,
 };
 
 pub(crate) struct InheritedPlot {
@@ -517,8 +518,8 @@ impl WorldMut<'_> {
         district.id = id;
         let city_id = district.city;
         let constructed = district.completed;
-        if constructed && district.kind == c6_core::DistrictKind::TheaterSquare {
-            self.clear_theater_adjacency();
+        if constructed {
+            self.recheck_adjacency(district.kind);
         }
         let plot = district.plot;
 
@@ -582,45 +583,69 @@ impl WorldMut<'_> {
         self.remove_district_inner(id, true);
     }
 
-    // PlotAdjacentDistrictTypeMatches retests all its subjects when a
-    // Theater Square is built or destroyed. Destroy fires before clearing
-    // the plot, so adjacent luxuries can retain the bonus (55, Paris).
-    pub(super) fn clear_theater_adjacency(&mut self) {
-        let previous = std::mem::take(&mut self.state.board.retained_theater_adjacency);
-        if !previous.is_empty() {
-            self.state.refresh_territory(previous, &[]);
+    // PlotAdjacentDistrictTypeMatches listens globally for construction
+    // and destruction of the requested type, but not for pillage or repair.
+    pub(super) fn recheck_adjacency(&mut self, kind: DistrictKind) {
+        let mut plots = Vec::new();
+        self.state.board.retained_adjacency.retain(|&(p, k, _)| {
+            if k == kind {
+                plots.push(p);
+            }
+            k != kind
+        });
+        if !plots.is_empty() {
+            self.state.refresh_territory(plots, &[]);
         }
     }
 
-    fn remove_district_inner(&mut self, id: DistrictId, release_slot: bool) {
-        if let Some(d) = self.state.districts.get(id)
-            && d.kind == c6_core::DistrictKind::TheaterSquare
+    pub(super) fn retain_adjacency(&mut self, plot: PlotId, kind: DistrictKind, active: bool) {
+        use DistrictKind::*;
+        let kind = self.rules().district(kind).replaces.unwrap_or(kind);
+        let leader = match kind {
+            TheaterSquare => c6_rules::Leader::Magnificence,
+            Aqueduct | HolySite => c6_rules::Leader::Jayavarman,
+            _ => return,
+        };
+        let b = &self.state.board;
+        let mut retained = Vec::new();
+        for p in b
+            .geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
         {
-            let plot = d.plot;
-            let active = d.completed && !d.pillaged;
-            self.clear_theater_adjacency();
-            if active {
-                for p in self
-                    .state
-                    .board
-                    .geometry()
-                    .neighbors_raw(plot)
-                    .into_iter()
-                    .filter_map(PlotId::into_option)
-                {
-                    let b = &self.state.board;
-                    if b.owner(p)
-                        .and_then(|id| self.state.players.get(id))
-                        .and_then(|p| p.leader)
-                        == Some(c6_rules::Leader::Magnificence)
-                        && b.resource(p).is_some_and(|r| {
-                            self.rules().resource(r).class == c6_rules::ResourceClass::Luxury
-                        })
-                    {
-                        self.state.board.retained_theater_adjacency.push(p);
-                    }
-                }
+            if b.owner(p)
+                .and_then(|o| self.state.players.get(o))
+                .and_then(|p| p.leader)
+                != Some(leader)
+                || b.retained_adjacency
+                    .iter()
+                    .any(|&(q, k, _)| q == p && k == kind)
+            {
+                continue;
             }
+            let matched = active
+                || b.geometry()
+                    .neighbors_raw(p)
+                    .into_iter()
+                    .filter(|&n| n != plot)
+                    .filter_map(|n| self.state.districts.get(b.district(n.into_option()?)?))
+                    .any(|d| {
+                        d.completed
+                            && !d.pillaged
+                            && (d.kind == kind
+                                || self.rules().district(d.kind).replaces == Some(kind))
+                    });
+            retained.push((p, kind, matched));
+        }
+        self.state.board.retained_adjacency.extend(retained);
+    }
+
+    fn remove_district_inner(&mut self, id: DistrictId, release_slot: bool) {
+        if let Some(&d) = self.state.districts.get(id) {
+            // The destroyed signal fires before the district leaves its plot.
+            self.recheck_adjacency(d.kind);
+            self.retain_adjacency(d.plot, d.kind, d.completed && !d.pillaged);
         }
         let Some(d) = self.state.districts.remove(id) else {
             return;
