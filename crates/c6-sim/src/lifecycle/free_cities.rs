@@ -274,7 +274,7 @@ fn next_order(s: &GameState, id: CityId) -> Option<crate::state::ProductionOrder
     }
     let rules = s.rules();
     let districts = city.districts.iter().filter_map(|&d| s.districts().get(d));
-    let allowed = |&item: &ProductionItem| economy::can_produce(s, id, item).is_ok();
+    let allowed = |&item: &ProductionItem| economy::can_request_production(s, id, item).is_ok();
     let item = districts
         .clone()
         .filter(|d| {

@@ -28,6 +28,23 @@ pub fn can_produce(
     check_item(state, city_id, item, OrderCheck::New)
 }
 
+/// Build::CanStart uses the public CanConstruct overload. The queue
+/// checks the actual unlock when the requested building reaches the front.
+pub(crate) fn can_request_production(
+    state: &GameState,
+    id: CityId,
+    item: ProductionItem,
+) -> Result<(), &'static str> {
+    let (kind, repair) = match item {
+        ProductionItem::Building(kind) => (kind, false),
+        ProductionItem::RepairBuilding(kind) => (kind, true),
+        _ => return can_produce(state, id, item),
+    };
+    let city = state.cities().get(id).ok_or("unknown city")?;
+    let player = state.players().get(city.owner).ok_or("unknown owner")?;
+    buildings::check(state, city, player, kind, repair, buildings::Check::Request)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum OrderCheck {
     New,

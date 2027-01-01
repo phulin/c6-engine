@@ -28,6 +28,7 @@ fn host(s: &GameState, c: &City, k: BuildingKind) -> Option<PlotId> {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Check {
+    Request,
     Order,
     Independence,
     Forecast,
@@ -127,10 +128,14 @@ pub(super) fn check(
             city.has_operating_building(b)
                 || leader.is_some_and(|l| city.has_operating_building(l.building(b)))
         };
-        if mode != Check::GreatPerson && def.prereq_tech.is_some_and(|t| !player.has_tech(t)) {
+        // CanConstruct(Request) only consults NeededTech/NeededCivic for
+        // an invested site or exclusion test. Standard 55, 542139 submits
+        // walls without Masonry, then immediately orders a slinger.
+        let require_unlock = mode != Check::GreatPerson && (mode != Check::Request || invested);
+        if require_unlock && def.prereq_tech.is_some_and(|t| !player.has_tech(t)) {
             return Err("missing prerequisite technology");
         }
-        if mode != Check::GreatPerson && def.prereq_civic.is_some_and(|k| !player.has_civic(k)) {
+        if require_unlock && def.prereq_civic.is_some_and(|k| !player.has_civic(k)) {
             return Err("missing prerequisite civic");
         }
         if !ignore_building_prereq

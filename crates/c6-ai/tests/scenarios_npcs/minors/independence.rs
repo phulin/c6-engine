@@ -14,6 +14,42 @@ fn restore(sim: &Simulator) -> Simulator {
     )
 }
 
+// Windows 55, 542139 and 542145. The independent city requests its
+// inherited wall, but can still choose a slinger immediately afterwards.
+#[test]
+fn wall_request_without_masonry_does_not_hold_the_queue() {
+    use c6_sim::state::{ProductionItem, QueuePlacement};
+    let (mut sim, city) = scenario(&[Major, Major, FreeCities], |w| {
+        found(w, A, 1);
+        found(w, B, 22);
+        w.set_active_player(C);
+        found(w, C, 7)
+    });
+    let walls = ProductionItem::Building(BuildingKind::AncientWalls);
+    assert!(c6_sim::economy::can_produce(sim.state(), city, walls).is_err());
+    let request = |item| {
+        Command::City(CityOrder::Produce {
+            city,
+            item,
+            placement: QueuePlacement::Exclusive,
+        })
+    };
+    sim.execute(C, request(walls)).unwrap();
+    assert!(sim.state().cities().get(city).unwrap().queue.is_empty());
+    let slinger = ProductionItem::Unit(UnitKind::Slinger);
+    sim.execute(C, request(slinger)).unwrap();
+    assert_eq!(
+        sim.state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .active_order()
+            .unwrap()
+            .item,
+        slinger
+    );
+}
+
 #[test]
 fn free_city_receives_old_prices_after_a_saved_era_change_and_snapshots_unbuilt_walls() {
     let (sim, city) = scenario(&[CityState, Major, Major, FreeCities], |w| {

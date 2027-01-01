@@ -191,7 +191,7 @@ impl Dispatch<'_> {
                 placement,
             } => {
                 let c = owned(city)?;
-                economy::can_produce(s, city, item)?;
+                economy::can_request_production(s, city, item)?;
                 (c, item, placement, None)
             }
             CityOrder::PurchasePlot { city, plot } => {
