@@ -518,6 +518,27 @@ fn tactical_board() -> GameState {
     state
 }
 
+// Windows 54, 1102838. Civilian slots are separate for land and sea.
+#[test]
+fn a_builder_can_stop_in_a_city_with_an_admiral() {
+    let mut state = tactical_board();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let actor = PlayerId::new(0);
+    let city = PlotId::new(51);
+    w.set_terrain(PlotId::new(50), Terrain::Coast, false);
+    let settler = spawn_unit(&mut w, actor, UnitKind::Settler, city, None);
+    crate::lifecycle::apply_found_city(&mut w, actor, settler, city, String::new());
+    spawn_unit(&mut w, actor, UnitKind::GreatAdmiral, city, None);
+    let builder = spawn_unit(&mut w, actor, UnitKind::Builder, PlotId::new(52), None);
+    crate::visibility::refresh_all(&mut w);
+    let mut q = SpatialQueries::new(w.state(), actor);
+    assert!(q.ordered(builder, city, Policy::PROJECTED).is_some());
+    spawn_unit(&mut w, actor, UnitKind::Builder, city, None);
+    let mut q = SpatialQueries::new(w.state(), actor);
+    assert!(q.ordered(builder, city, Policy::PROJECTED).is_none());
+}
+
 // Windows 54, 509384. The first search crosses a hidden mountain.
 // Retargeting that stop during UpdatePathCache fails before it is revealed.
 #[test]

@@ -201,7 +201,7 @@ fn crowded_member(
     s: &GameState,
     occupants: impl Iterator<Item = UnitId>,
     u: &Unit,
-    layer: u8,
+    layer: u16,
 ) -> bool {
     let r = s.rules();
     occupants

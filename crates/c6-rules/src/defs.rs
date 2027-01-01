@@ -466,28 +466,32 @@ impl UnitDef {
     pub const fn tracks_religion(&self) -> bool {
         self.religious_strength > 0 || matches!(self.promotion_class, UnitClass::Monk)
     }
-    // The five primary formation slots share one combat layer. The three
+    // The six primary formation slots share one combat layer. The three
     // other layers each have their own civilian slot.
-    pub const PRIMARY: u8 = 0b0001_1111;
-    pub const TRADE: u8 = 1 << 5;
-    pub const SPY: u8 = 1 << 6;
-    pub const RELIGIOUS: u8 = 1 << 7;
+    pub const PRIMARY: u16 = 0b1_0001_1111;
+    pub const TRADE: u16 = 1 << 5;
+    pub const SPY: u16 = 1 << 6;
+    pub const RELIGIOUS: u16 = 1 << 7;
 
     #[inline]
-    pub fn stack_bit(&self) -> u8 {
+    pub fn stack_bit(&self) -> u16 {
         if self.flags.is_trader {
             Self::TRADE
         } else if self.flags.spy {
             Self::SPY
         } else if self.class == UnitClass::Religious {
             Self::RELIGIOUS
+        } else if self.formation == FormationClass::Civilian && self.domain == Domain::Sea {
+            // AreTheSameType compares both formation and domain. A Great
+            // Admiral and a Builder can end their turns in the same city.
+            1 << 8
         } else {
             1 << self.formation as u8
         }
     }
 
     #[inline]
-    pub fn layer_mask(&self) -> u8 {
+    pub fn layer_mask(&self) -> u16 {
         let bit = self.stack_bit();
         if bit & Self::PRIMARY != 0 {
             Self::PRIMARY

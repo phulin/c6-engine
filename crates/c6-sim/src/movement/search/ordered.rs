@@ -3,7 +3,7 @@
 //! a priority but have different known costs.
 use super::*;
 impl Projection<'_> {
-    fn stacked(&self, mask: u8, p: PlotId) -> bool {
+    fn stacked(&self, mask: u16, p: PlotId) -> bool {
         let mut occupants = crate::movement::profile::Occupants::default();
         for u in self
             .state

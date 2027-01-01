@@ -217,7 +217,7 @@ impl Targets {
 
     /// Targets.cpp checks the whole visible layer, including friendly
     /// units temporarily sharing a tile after capture or placement.
-    fn lone_foreign(&self, v: &PlayerView<'_>, p: PlotId, layer: u8) -> bool {
+    fn lone_foreign(&self, v: &PlayerView<'_>, p: PlotId, layer: u16) -> bool {
         let foreign = if layer == c6_rules::UnitDef::PRIMARY {
             &self.foreign_primary
         } else {

@@ -121,7 +121,7 @@ pub(crate) fn military(
 fn at_layer(
     state: &crate::state::GameState,
     actor: PlayerId,
-    (layer, religion): (u8, Option<c6_core::ReligionId>),
+    (layer, religion): (u16, Option<c6_core::ReligionId>),
     domain: Domain,
     to: PlotId,
     arriving: Option<&Unit>,

@@ -678,10 +678,10 @@ impl<'a> Nav<'a> {
         row as usize
     }
 
-    pub(super) fn defended(&self, mask: u8, p: PlotId) -> bool {
+    pub(super) fn defended(&self, mask: u16, p: PlotId) -> bool {
         self.layer.occupants[p.index()].defender(mask)
     }
-    pub(super) fn occupied(&self, mask: u8, p: PlotId) -> bool {
+    pub(super) fn occupied(&self, mask: u16, p: PlotId) -> bool {
         self.layer.occupants[p.index()].conflict(mask)
     }
     pub(super) fn conflict(&self, profile: &UnitMoveProfile, p: PlotId) -> bool {

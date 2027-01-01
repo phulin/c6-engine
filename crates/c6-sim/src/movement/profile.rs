@@ -244,9 +244,9 @@ impl TileNav {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Occupants {
-    friendly: u8,
-    neutral: u8,
-    hostile: u8,
+    friendly: u16,
+    neutral: u16,
+    hostile: u16,
     pub capturable: bool,
     pub embarked_defender: bool,
     pub controllers: u8,
@@ -278,17 +278,17 @@ impl Occupants {
     pub fn clear_religious(&mut self) {
         self.neutral &= !UnitDef::RELIGIOUS;
     }
-    pub fn defender(self, mask: u8) -> bool {
+    pub fn defender(self, mask: u16) -> bool {
         self.hostile & mask != 0
     }
-    pub fn enemy(self, mask: u8) -> bool {
+    pub fn enemy(self, mask: u16) -> bool {
         self.defender(mask) || self.capturable && mask & UnitDef::PRIMARY != 0
     }
     pub fn without_enemy(&mut self) {
         self.hostile = 0;
         self.capturable = false;
     }
-    pub fn conflict(self, mask: u8) -> bool {
+    pub fn conflict(self, mask: u16) -> bool {
         self.friendly & mask != 0
     }
 }
@@ -298,7 +298,7 @@ pub(super) struct Member {
     pub domain: Domain,
     pub can_embark: bool,
     pub ignores_zoc: bool,
-    pub stack: u8,
+    pub stack: u16,
     pub religion: Option<c6_core::ReligionId>,
     combat: bool,
     pub projects_attack: bool,
@@ -780,7 +780,7 @@ impl Allowance {
 pub(super) struct UnitMoveProfile {
     pub lead: Member,
     pub escort: Escorts,
-    pub formations: u8,
+    pub formations: u16,
     pub zoc: bool,
     allowances: [Allowance; CAPACITY],
     path_base: [Mp; 2],

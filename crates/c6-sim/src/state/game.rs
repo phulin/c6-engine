@@ -167,7 +167,7 @@ pub(in crate::state) struct Placements {
     pub(in crate::state) serial: u64,
     arrivals: Vec<u64>,
     // The map keeps empty layers, so live occupants cannot reconstruct this.
-    secondary_layers: [u8; 3],
+    secondary_layers: [u16; 3],
     // Independent chronology for each seat. An incident can start a
     // controller between activations, before the driver can observe it.
     pub(in crate::state) barbarian_sequence: u64,
@@ -177,7 +177,7 @@ pub(in crate::state) struct Placements {
 }
 
 impl Placements {
-    pub(in crate::state) fn register(&mut self, layer: u8) {
+    pub(in crate::state) fn register(&mut self, layer: u16) {
         if layer != c6_rules::UnitDef::PRIMARY && !self.secondary_layers.contains(&layer) {
             *self
                 .secondary_layers
@@ -709,7 +709,7 @@ impl GameState {
 
     /// The primary grid exists from setup. Additional grids are appended
     /// on first placement, even if that unit has since left the map.
-    pub fn unit_layers(&self) -> impl Iterator<Item = u8> + use<> {
+    pub fn unit_layers(&self) -> impl Iterator<Item = u16> + use<> {
         std::iter::once(c6_rules::UnitDef::PRIMARY).chain(
             self.placements
                 .secondary_layers
