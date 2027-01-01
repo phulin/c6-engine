@@ -69,6 +69,39 @@ fn boundary(sim: &Simulator, turn: u32) -> Simulator {
     sim
 }
 #[test]
+fn losing_a_city_on_a_duplicate_luxury_does_not_immediately_free_its_allocation() {
+    scenario(&[PlayerKind::Major, PlayerKind::Major], |w| {
+        let capital = found(w, A, 1);
+        for x in [5, 9, 13] {
+            let city = found(w, A, x);
+            w.set_city_population(city, 6);
+        }
+        let lost = found(w, A, 17);
+        w.set_city_population(lost, 6);
+        found(w, B, 21);
+        for x in [5, 17] {
+            w.set_resource(plot(x), ResourceKind::Silk);
+        }
+        economy::reconcile_luxury_amenities(w);
+        let received = |w: &WorldMut<'_>| w.state().cities().get(capital).unwrap().luxury_amenities;
+        assert_eq!(received(w), 0);
+        w.begin_city_replacement(lost, B);
+        let allocated = &w.state().players().get(A).unwrap().allocation_resources;
+        assert_eq!(
+            allocated
+                .iter()
+                .find(|r| r.kind == ResourceKind::Silk)
+                .unwrap()
+                .owned,
+            1
+        );
+        assert_eq!(received(w), 0);
+        economy::reconcile_luxury_amenities(w);
+        assert_eq!(received(w), 1);
+    });
+}
+
+#[test]
 fn multiple_resources_and_partial_merchant_copies_expire_on_the_thirtieth_boundary() {
     let (mut sim, ()) = setup(|w| {
         w.set_free_luxuries(

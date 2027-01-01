@@ -91,19 +91,24 @@ impl GameState {
         ids
     }
 
+    pub(in crate::state) fn remove_deposit(&mut self, p: PlotId) -> BitMask64 {
+        if !self.derived().deposits.contains_key(&p) {
+            return BitMask64::EMPTY;
+        }
+        let (id, k) = Arc::make_mut(&mut self.derived_mut().deposits)
+            .remove(&p)
+            .unwrap();
+        self.stock(id).deposits[k.index()] -= 1;
+        self.refresh_domestic(id, k);
+        self.supply_recipients(id)
+    }
+
     pub(in crate::state) fn refresh_deposit(&mut self, p: PlotId) -> BitMask64 {
-        let mut affected = BitMask64::EMPTY;
         let current = self.deposit(p);
-        let old = self.derived().deposits.get(&p).copied();
-        if old == current {
-            return affected;
+        if self.derived().deposits.get(&p).copied() == current {
+            return BitMask64::EMPTY;
         }
-        if let Some((id, k)) = old {
-            Arc::make_mut(&mut self.derived_mut().deposits).remove(&p);
-            self.stock(id).deposits[k.index()] -= 1;
-            self.refresh_domestic(id, k);
-            affected.0 |= self.supply_recipients(id).0;
-        }
+        let mut affected = self.remove_deposit(p);
         if let Some((id, k)) = current {
             Arc::make_mut(&mut self.derived_mut().deposits).insert(p, (id, k));
             self.stock(id).deposits[k.index()] += 1;

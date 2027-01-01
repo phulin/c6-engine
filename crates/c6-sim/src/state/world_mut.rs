@@ -522,7 +522,21 @@ impl<'a> WorldMut<'a> {
     /// The recipient's outer plots enter sight only as restore_inherited_plots
     /// annexes the first ring and then restores earlier purchases.
     pub fn begin_city_replacement(&mut self, city_id: CityId, new_owner: PlayerId) {
+        self.disconnect_city_supply(city_id);
         self.assign_territory(city_id, new_owner, true);
+    }
+
+    // Cities::Destroy removes the sites before freeing the city slot. The
+    // departing city still competes for luxuries during that redistribution.
+    fn disconnect_city_supply(&mut self, city_id: CityId) {
+        let Some(city) = self.state.cities.get(city_id) else {
+            return;
+        };
+        let owner = city.owner;
+        for plot in city.territory.clone() {
+            self.runtime.changes.supply.0 |= self.state.remove_deposit(plot).0;
+        }
+        crate::economy::refresh_supply(self, owner);
     }
 
     fn assign_territory(&mut self, city_id: CityId, new_owner: PlayerId, rebuilding: bool) {
@@ -646,6 +660,7 @@ impl<'a> WorldMut<'a> {
 
         self.destroy_city_air_bases(city_id);
         self.end_assignments(city_id, None);
+        self.disconnect_city_supply(city_id);
         let city = self.state.cities.remove(city_id)?;
         // Recalling traders during detachment can already query loyalty.
         self.state.unlink_city(city_id);
