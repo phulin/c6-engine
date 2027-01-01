@@ -48,6 +48,7 @@ impl ImprovementMasks {
 #[derive(Clone, Debug)]
 pub struct CompiledRules {
     improvement_masks: ImprovementMasks,
+    neutral_efficiency: Box<[u32]>,
     pub unlocks: crate::UnlockIndex,
     pub rules: Ruleset,
     pub clans: crate::barbarians::ClanRules,
@@ -70,6 +71,11 @@ pub struct CompiledRules {
 }
 
 impl CompiledRules {
+    #[inline]
+    pub fn neutral_efficiency(&self, known: UnitKind, candidate: UnitKind) -> i64 {
+        i64::from(self.neutral_efficiency[candidate.index() * self.units.len() + known.index()])
+    }
+
     pub fn improvement_candidates(
         &self,
         terrain: Terrain,
@@ -134,6 +140,7 @@ impl CompiledRules {
         });
         Ok(Self {
             improvement_masks: ImprovementMasks::compile(&rules),
+            neutral_efficiency: crate::combat::efficiency::compile(&rules.units),
             unlocks: crate::UnlockIndex::compile(&rules, &modifiers.entries),
             urban_defenses: rules
                 .techs

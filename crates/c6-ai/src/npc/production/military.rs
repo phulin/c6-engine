@@ -3,7 +3,6 @@
 use super::*;
 use crate::npc::homeland::Reviews;
 use c6_rules::{Domain, UnitClass, UnitDef};
-use c6_sim::combat::neutral_efficiency;
 
 type CityRank = ((i32, i32, i32), std::cmp::Reverse<u8>);
 
@@ -351,7 +350,7 @@ impl Military {
         let mut enemies = 0i64;
         let mut count = 0i64;
         for &(k, war, _) in &self.opponents {
-            let score = neutral_efficiency(v.rules().unit(k), d);
+            let score = v.rules().neutral_efficiency(k, d.kind);
             all += score;
             if war {
                 count += 1;
@@ -427,7 +426,7 @@ impl Military {
             let mut n = 0;
             for &(kind, _, owner) in &self.opponents {
                 if owner == enemy {
-                    total += neutral_efficiency(v.rules().unit(kind), d);
+                    total += v.rules().neutral_efficiency(kind, d.kind);
                     n += 1;
                 }
             }

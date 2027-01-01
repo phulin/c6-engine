@@ -1,8 +1,8 @@
 //! UnitProduction::GetBestUnitWith uses the target's military intelligence.
 //! Selection is deterministic. There is no cost divisor in the final score.
+use crate::economy::stockpile;
 use crate::state::espionage::PartisanEquipment;
 use crate::state::{GameState, Player};
-use crate::{combat::efficiency, economy::stockpile};
 use c6_core::ResourceKind;
 use c6_core::UnitKind;
 use c6_rules::{CompiledRules, UnitDef, barbarians::RecruitTag};
@@ -98,7 +98,7 @@ pub(crate) fn partisan_equipment(state: &GameState, p: &Player) -> PartisanEquip
         }
         let n = &mut by_kind[report.kind.index()];
         if n.all == 0 {
-            kinds.push(known);
+            kinds.push(report.kind);
         }
         let enemy = i64::from(state.is_at_war(p.id, report.owner));
         let own = i64::from(p.id == report.owner);
@@ -114,9 +114,9 @@ pub(crate) fn partisan_equipment(state: &GameState, p: &Player) -> PartisanEquip
         .filter(|u| u.rebel_role.is_some() && eligible(rules, p, u))
         .map(|u| {
             let mut sums = Score::default();
-            for known in &kinds {
-                let cost = efficiency::against(known, u);
-                let n = by_kind[known.kind.index()];
+            for &known in &kinds {
+                let cost = rules.neutral_efficiency(known, u.kind);
+                let n = by_kind[known.index()];
                 sums.all += cost * n.all;
                 sums.enemy += cost * n.enemy;
                 sums.own += cost * n.own;

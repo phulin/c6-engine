@@ -546,10 +546,8 @@ pub(super) mod tests {
             };
             assert_eq!(report(&[sample(c6_core::UnitKind::Scout)]), 256);
             let expected = 65536
-                / c6_sim::combat::neutral_efficiency(
-                    v.rules().unit(later),
-                    v.rules().unit(c6_core::UnitKind::Warrior),
-                );
+                / v.rules()
+                    .neutral_efficiency(later, c6_core::UnitKind::Warrior);
             assert_ne!(expected, 256);
             assert_eq!(
                 report(&[sample(c6_core::UnitKind::Scout), sample(later)]),

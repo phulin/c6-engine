@@ -1,9 +1,22 @@
-//! Neutral two-way combat used for XP2 rebel equipment selection.
+//! Neutral two-way combat used for production and XP2 rebel equipment.
 //! Both participants start at full health without terrain or player effects.
-use super::{COMBAT_FORECAST_ROLL, compute_damage, strength::matchup};
-use c6_rules::{AttackMode, Domain, UnitDef};
+use super::{COMBAT_FORECAST_ROLL, compute_damage, matchup};
+use crate::{AttackMode, Domain, UnitDef};
 
 const ONE: i64 = 256;
+
+/// Candidates form contiguous rows because each is compared to a whole army.
+/// The two directions need independent rounding and anti-air adjustments.
+pub(crate) fn compile(units: &[UnitDef]) -> Box<[u32]> {
+    units
+        .iter()
+        .flat_map(|candidate| {
+            units
+                .iter()
+                .map(move |known| against(known, candidate) as u32)
+        })
+        .collect()
+}
 
 /// Damage dealt and received by the acting unit.
 fn exchange(a: &UnitDef, b: &UnitDef) -> (i64, i64) {
@@ -17,7 +30,7 @@ fn exchange(a: &UnitDef, b: &UnitDef) -> (i64, i64) {
         } else {
             (AttackMode::Bombard, a.bombard)
         };
-        let fighter = b.promotion_class == c6_rules::UnitClass::AirFighter;
+        let fighter = b.promotion_class == crate::UnitClass::AirFighter;
         let defense = if !fighter && b.anti_air > 0 {
             b.anti_air
         } else {
@@ -57,7 +70,7 @@ fn exchange(a: &UnitDef, b: &UnitDef) -> (i64, i64) {
 /// Relative efficiency of a known unit against a candidate, in Q8.
 /// The first definition gets the strict range comparison, even when the
 /// query asks for the reverse matchup.
-pub fn against(known: &UnitDef, candidate: &UnitDef) -> i64 {
+fn against(known: &UnitDef, candidate: &UnitDef) -> i64 {
     if known.kind == candidate.kind {
         return ONE;
     }
@@ -103,5 +116,21 @@ pub fn against(known: &UnitDef, candidate: &UnitDef) -> i64 {
         (value - 12 * i64::from(candidate.anti_air)).max(0)
     } else {
         value
+    }
+}
+
+#[test]
+fn compiled_scores_preserve_both_directions_in_unit_id_order() {
+    let rules = crate::stock_rules();
+    for known in &rules.units {
+        for candidate in &rules.units {
+            assert_eq!(
+                rules.neutral_efficiency(known.kind, candidate.kind),
+                against(known, candidate),
+                "{:?} against {:?}",
+                known.kind,
+                candidate.kind,
+            );
+        }
     }
 }

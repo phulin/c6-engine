@@ -39,6 +39,7 @@ mod research;
 pub use religions::{ReligionIdentity, ReligionKind};
 mod speed;
 pub use speed::GameSpeed;
+pub mod combat;
 pub mod opening;
 pub mod starts;
 mod structures;

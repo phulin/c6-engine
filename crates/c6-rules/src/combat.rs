@@ -1,6 +1,14 @@
 //! XP2 damage uses a Q8 exponent followed by single-precision multiplication.
 //! Compile the factors once so replays never depend on the platform expf.
-use super::{COMBAT_BASE_DAMAGE, COMBAT_POWER_SCALING};
+use crate::{AbilityTags as Tags, AttackMode, Domain, UnitClass, UnitDef};
+
+pub(crate) mod efficiency;
+
+pub const COMBAT_BASE_DAMAGE: i32 = 24;
+pub const COMBAT_MAX_EXTRA_DAMAGE: u32 = 12; // uniform 0..=11
+pub const COMBAT_FORECAST_ROLL: i32 = 6; // midpoint (24 + 6 = 30)
+/// XP2 assigns the global float to a FixedPointT<8> damage parameter.
+pub const COMBAT_POWER_SCALING: f64 = ((0.04_f32 * 256.0) as i32) as f64 / 256.0;
 
 // At this strength gap all legal rolls saturate even an i32 HP cap.
 const LIMIT: i32 = 540;
@@ -43,7 +51,7 @@ pub fn compute_damage(attacker_str: i32, defender_str: i32, roll: i32, max_hp: i
 
 /// Retain fractional strength through the Q8 exponent product.
 /// The garrison's outer-defense mitigation is applied before the HP cap.
-pub(super) fn damage_q8(attack: i32, defense: i32, roll: i32, cap: i32, mitigation: i32) -> i32 {
+pub fn damage_q8(attack: i32, defense: i32, roll: i32, cap: i32, mitigation: i32) -> i32 {
     if defense == 0 {
         return cap;
     }
@@ -56,10 +64,42 @@ pub(super) fn damage_q8(attack: i32, defense: i32, roll: i32, cap: i32, mitigati
     (raw - (i64::from(raw) * i64::from(mitigation) / 256) as i32).clamp(1, cap)
 }
 
+/// Unit-only strength modifiers also apply in neutral combat comparisons.
+pub fn matchup(
+    def: &UnitDef,
+    opp_def: Option<&UnitDef>,
+    opp_is_site: bool,
+    attacking: bool,
+    method: AttackMode,
+) -> i32 {
+    let mut total = 0;
+    if def.flags.ability_tags.matches(Tags::ANTI_CAVALRY)
+        && opp_def.is_some_and(UnitDef::cavalry_ability_class)
+    {
+        total += 10;
+    }
+    if def.flags.ability_tags.matches(Tags::MELEE)
+        && opp_def.is_some_and(|o| o.promotion_class == UnitClass::AntiCavalry)
+    {
+        total += 5;
+    }
+    if attacking {
+        if method == AttackMode::Ranged
+            && ((opp_is_site && def.domain != Domain::Sea)
+                || (def.domain == Domain::Land && opp_def.is_some_and(|d| d.domain == Domain::Sea)))
+        {
+            total -= 17;
+        }
+        if method == AttackMode::Bombard && opp_def.is_some_and(|d| d.domain == Domain::Land) {
+            total -= 17;
+        }
+    }
+    total
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::combat::COMBAT_MAX_EXTRA_DAMAGE;
     #[test]
     fn every_roll_and_strength_gap_matches_the_original_formula() {
         for diff in -600..=600 {

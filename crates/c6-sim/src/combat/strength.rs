@@ -716,7 +716,7 @@ pub(super) fn observed_strength_q8(
                 unit,
                 c6_rules::RuleFlag::IgnoreRangedDistrictPenalty,
             ));
-    total += matchup(def, opp_def, site_penalty, attacking, method);
+    total += c6_rules::combat::matchup(def, opp_def, site_penalty, attacking, method);
     // Hold the Line attaches the same cavalry counter to adjacent friendly
     // units outside the anti-cavalry promotion class.
     if def.promotion_class != UnitClass::AntiCavalry
@@ -900,39 +900,6 @@ pub fn city_strike_strength(state: &GameState, city_id: CityId) -> i32 {
 
 pub(super) fn strike_bonus(state: &GameState, city_id: CityId) -> i32 {
     Evaluation::for_city(state, city_id).sum_i32(TargetKind::City, Channel::RangedStrikeStrength)
-}
-
-/// Unit-only strength modifiers also apply in neutral combat comparisons.
-pub(super) fn matchup(
-    def: &c6_rules::UnitDef,
-    opp_def: Option<&c6_rules::UnitDef>,
-    opp_is_site: bool,
-    attacking: bool,
-    method: AttackMode,
-) -> i32 {
-    let mut total = 0;
-    if def.flags.ability_tags.matches(Tags::ANTI_CAVALRY)
-        && opp_def.is_some_and(c6_rules::UnitDef::cavalry_ability_class)
-    {
-        total += 10;
-    }
-    if def.flags.ability_tags.matches(Tags::MELEE)
-        && opp_def.is_some_and(|o| o.promotion_class == UnitClass::AntiCavalry)
-    {
-        total += 5;
-    }
-    if attacking {
-        if method == AttackMode::Ranged
-            && ((opp_is_site && def.domain != Domain::Sea)
-                || (def.domain == Domain::Land && opp_def.is_some_and(|d| d.domain == Domain::Sea)))
-        {
-            total -= 17;
-        }
-        if method == AttackMode::Bombard && opp_def.is_some_and(|d| d.domain == Domain::Land) {
-            total -= 17;
-        }
-    }
-    total
 }
 
 pub(super) fn fortification(turns: u8) -> i32 {

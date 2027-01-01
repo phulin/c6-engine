@@ -34,11 +34,10 @@ use c6_core::{CityId, EntityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, Channel, CompiledRules, Domain, TargetKind, UnitClass};
 
 const CIVILIAN_DAMAGE: i32 = 65;
-pub const COMBAT_BASE_DAMAGE: i32 = 24;
-pub const COMBAT_MAX_EXTRA_DAMAGE: u32 = 12; // uniform 0..=11
-pub const COMBAT_FORECAST_ROLL: i32 = 6; // midpoint (24 + 6 = 30)
-/// XP2 assigns the global float to a FixedPointT<8> damage parameter.
-pub const COMBAT_POWER_SCALING: f64 = ((0.04_f32 * 256.0) as i32) as f64 / 256.0;
+pub use c6_rules::combat::{
+    COMBAT_BASE_DAMAGE, COMBAT_FORECAST_ROLL, COMBAT_MAX_EXTRA_DAMAGE, COMBAT_POWER_SCALING,
+    compute_damage,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum CombatTarget {
@@ -85,13 +84,10 @@ pub enum CombatError {
     CityCannotStrike,
 }
 
-mod damage;
+use c6_rules::combat as damage;
 mod district;
 pub use district::besieged;
 pub(crate) use district::{garrison, outer_hp as district_outer_hp, target as district_target};
-pub(crate) mod efficiency;
-pub use damage::compute_damage;
-pub use efficiency::against as neutral_efficiency;
 
 mod strength;
 pub use strength::city_strike_strength;
