@@ -388,7 +388,12 @@ impl SpatialQueries<'_> {
                 }
                 if mobile {
                     for a in &self.scratch.paths.results {
+                        // PlotsOnly checks placement after search, including
+                        // first steps into unexplored water (56, 1296596).
                         if a.can_stop
+                            && (capture
+                                || !u.embarked
+                                || !super::super::search::embarked_defender(s, &u, a.plot))
                             && let Some(mp) = a.unit_remaining
                         {
                             project(
