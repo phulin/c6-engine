@@ -131,6 +131,9 @@ fn resumed_searches_match_independent_ones_in_any_order() {
                     .depends_on(&all.map, dest, goal)
                 {
                     special += 1;
+                    // A second lookup takes the stored detour, including failures.
+                    let repeated = all.fresh(origin, dest, goal).map(|route| route.plots());
+                    assert_eq!(repeated, result);
                 } else {
                     shared += 1;
                 }

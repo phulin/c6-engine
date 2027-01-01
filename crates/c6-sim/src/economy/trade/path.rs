@@ -201,13 +201,19 @@ impl Floods {
 
     pub(crate) fn tile(&mut self, g: &c6_core::HexGeometry, p: PlotId, viewer: Option<PlayerId>) {
         self.0.get_mut().unwrap().retain(|f| {
+            let visited = |p: PlotId| {
+                f.closed.contains(p.index())
+                    || f.detours
+                        .as_ref()
+                        .is_some_and(|d| d.visited.contains(p.index()))
+            };
             // Only the discovering player's routes gain access to a plot.
             viewer.is_some_and(|id| id != f.actor)
-                || !f.closed.contains(p.index())
-                && !g
-                    .neighbors_raw(p)
-                    .into_iter()
-                    .any(|n| n.is_some() && f.closed.contains(n.index()))
+                || !visited(p)
+                    && !g
+                        .neighbors_raw(p)
+                        .into_iter()
+                        .any(|n| n.is_some() && visited(n))
         });
     }
 }
@@ -226,6 +232,15 @@ pub(super) struct Flood {
     hazards: Vec<(PlotId, u32)>,
     /// Districts left without refueling, except on the way to their city.
     stations: Vec<(CityId, u32)>,
+    detours: Option<Box<Detours>>,
+}
+
+// A destination-specific search can visit plots outside the shared flood.
+// Keep only its answer (including failures) and the union of those visits.
+#[derive(Clone)]
+struct Detours {
+    visited: BitSet,
+    paths: Vec<(CityId, PlotId, Option<Arc<[PlotId]>>)>,
 }
 
 impl Flood {
@@ -253,6 +268,7 @@ impl Flood {
         }
         self.hazards.clear();
         self.stations.clear();
+        self.detours = None;
     }
 
     /// Whether the plots expanded so far differ from a search for this city.
@@ -416,7 +432,7 @@ pub(super) enum Itinerary<'a> {
     Forward(&'a [PlotId]),
     Reverse(&'a [PlotId]),
     Shared(Arc<Flood>, PlotId),
-    Fresh(&'a Flood, PlotId),
+    Detour(Arc<[PlotId]>),
 }
 
 impl Itinerary<'_> {
@@ -425,7 +441,7 @@ impl Itinerary<'_> {
             Self::Forward(path) => path.to_vec(),
             Self::Reverse(path) => path.iter().rev().copied().collect(),
             Self::Shared(flood, goal) => flood.path(goal),
-            Self::Fresh(flood, goal) => flood.path(goal),
+            Self::Detour(path) => path.to_vec(),
         }
     }
 }
@@ -608,11 +624,30 @@ impl<'a> Search<'a> {
                 .then(|| Itinerary::Shared(flood.clone(), goal))
                 .ok_or("no trade path within range");
         }
-        drop(floods);
+        if let Some((_, _, path)) = flood.detours.as_ref().and_then(|d| {
+            d.paths
+                .iter()
+                .find(|(id, p, _)| *id == destination && *p == goal)
+        }) {
+            return path
+                .clone()
+                .map(Itinerary::Detour)
+                .ok_or("no trade path within range");
+        }
         self.single.begin(&self.map, origin, start, restricted);
-        self.single
+        let path = self
+            .single
             .reach(&mut self.map, goal, Some(destination))
-            .then_some(Itinerary::Fresh(&self.single, goal))
+            .then(|| Arc::from(self.single.path(goal)));
+        let detours = Arc::make_mut(flood).detours.get_or_insert_with(|| {
+            Box::new(Detours {
+                visited: BitSet::new(self.single.closed.len()),
+                paths: Vec::new(),
+            })
+        });
+        detours.visited.union_with(&self.single.closed);
+        detours.paths.push((destination, goal, path.clone()));
+        path.map(Itinerary::Detour)
             .ok_or("no trade path within range")
     }
 }

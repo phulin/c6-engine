@@ -746,10 +746,13 @@ impl GameState {
         }
     }
 
-    pub(super) fn update_map_tile(&mut self, p: PlotId, viewer: Option<PlayerId>) {
+    pub(super) fn update_map_tile(&mut self, p: PlotId) {
         let d = Arc::make_mut(&mut self.derived.values);
         d.touch_plot(p);
         d.economy = d.tick;
+    }
+    pub(super) fn trade_tile_changed(&mut self, p: PlotId, viewer: Option<PlayerId>) {
+        let d = Arc::make_mut(&mut self.derived.values);
         d.floods.tile(self.board.geometry(), p, viewer);
     }
     pub(super) fn resource_knowledge_changed(

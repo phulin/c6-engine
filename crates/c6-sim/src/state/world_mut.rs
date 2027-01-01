@@ -126,7 +126,12 @@ impl<'a> WorldMut<'a> {
     }
 
     fn map_changed(&mut self, plot: PlotId, routes: bool) {
-        self.state.update_map_tile(plot, None);
+        self.state.trade_tile_changed(plot, None);
+        self.land_use_changed(plot, routes);
+    }
+
+    fn land_use_changed(&mut self, plot: PlotId, routes: bool) {
+        self.state.update_map_tile(plot);
         self.state.update_navigation(plot);
         if routes {
             self.invalidate_waypoints();
@@ -438,6 +443,11 @@ impl<'a> WorldMut<'a> {
         };
         let owner = city.owner;
         let before = self.state.board.sight_owners(plot);
+        let submerged = self
+            .state
+            .board
+            .submerged_land_domain
+            .contains(plot.index());
         self.state.board.annex(plot, owner);
 
         self.state.board.city_owner[plot.index()] = city_id;
@@ -447,6 +457,10 @@ impl<'a> WorldMut<'a> {
                 city.plots_acquired = city.plots_acquired.saturating_add(1);
             }
             city.territory.push(plot);
+        }
+        // Trade ignores borders, but annexation clears a submerged tile's old domain.
+        if submerged {
+            self.state.trade_tile_changed(plot, None);
         }
         if self
             .board()
@@ -461,7 +475,7 @@ impl<'a> WorldMut<'a> {
         self.state.regional_power(city_id);
         self.plot_ownership_changed(plot, before, self.state.board.sight_owners(plot));
         self.extraction_changed(plot);
-        self.map_changed(plot, true);
+        self.land_use_changed(plot, true);
     }
 
     pub fn set_pending_capture(&mut self, pending: Option<crate::state::PendingCapture>) {
@@ -770,6 +784,7 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn set_route(&mut self, plot: PlotId, tier: RouteTier) {
+        let old = self.board().route_tier(plot);
         let rail = self.board().route(plot) == RouteTier::Railroad;
         self.state.board.route[plot.index()] = tier;
         self.state.board.route_pillaged.remove(plot.index());
@@ -786,7 +801,13 @@ impl<'a> WorldMut<'a> {
         if rail != (tier == RouteTier::Railroad) {
             self.state.refresh_crossings(plot);
         }
-        self.map_changed(plot, false);
+        // Trade prices all non-rail roads alike, including pillaged ones.
+        if (old == RouteTier::None) != (tier == RouteTier::None)
+            || (old == RouteTier::Railroad) != (tier == RouteTier::Railroad)
+        {
+            self.state.trade_tile_changed(plot, None);
+        }
+        self.land_use_changed(plot, false);
     }
 
     pub fn set_river(&mut self, a: PlotId, dir: Direction) {
