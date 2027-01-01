@@ -234,6 +234,36 @@ fn attack_into_fog_checks_a_new_encampment() {
     );
 }
 
+// Windows 57, 412325. An upgraded unit can retain ACTIVITY_OPERATION
+// without an order. Its next request skips Start, even on a hidden goal.
+#[test]
+fn continuing_attack_preserves_the_attack_flag_in_fog() {
+    let (mut sim, start) = field();
+    let destination = shift(start, 4);
+    let mut w = sim.world_mut();
+    let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, start, None);
+    w.set_unit_orders(unit, UnitOrders::OPERATING);
+    assert!(
+        !sim.state
+            .players()
+            .get(ROME)
+            .unwrap()
+            .visible
+            .contains(destination.index())
+    );
+    let order = Command::Movement(MovementOrder::AttackMove { unit, destination });
+    assert!(!sim.submit_operation(ROME, order).unwrap());
+    let u = sim.state.units().get(unit).unwrap();
+    assert_ne!(u.plot, start);
+    assert_eq!(
+        u.orders,
+        UnitOrders::active(crate::state::UnitOperation::MoveTo {
+            destination,
+            mode: crate::state::MoveMode::Attack,
+        })
+    );
+}
+
 #[test]
 fn unknown_intermediate_terrain_does_not_change_the_projected_route() {
     for terrain in [Terrain::Grassland, Terrain::Mountain] {

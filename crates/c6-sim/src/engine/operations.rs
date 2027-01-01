@@ -259,6 +259,16 @@ impl WorldMut<'_> {
         if previous != UnitOrders::IDLE {
             crate::movement::orders::clear(self, id, true);
         }
+        // Activate goes directly to MoveTo::Update. Only Start strips
+        // the attack flag for a destination outside current sight.
+        if continuing
+            && let Command::Movement(M::AttackMove { destination, .. }) = command
+            && destination.index() < self.state().board().plot_count()
+        {
+            self.set_unit_orders(id, UnitOrders::active(kind));
+            self.advance_unit_move_to(actor, id, false);
+            return Ok(false);
+        }
         if continuing
             && !matches!(
                 kind,

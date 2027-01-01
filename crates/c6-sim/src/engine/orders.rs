@@ -278,7 +278,7 @@ impl crate::WorldMut<'_> {
                 movement::orders::clear(self, unit, true);
                 return;
             }
-            if visible {
+            if visible || !resumed {
                 MovementPolicy::ATTACK
             } else {
                 MovementPolicy::MOVE
