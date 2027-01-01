@@ -1650,17 +1650,14 @@ impl Run {
                     && before["y"] == -9999
                     && a["handler"] == 19
                     && a["append"] == 0
+                    && self.sim.state().units().get(id).is_none()
                 {
-                    if self.sim.state().units().get(id).is_some() {
-                        self.check(id, &serde_json::from_value(before.clone())?)?;
-                    } else {
-                        self.check_delayed(
-                            actor,
-                            number(before, "id")?,
-                            before,
-                            a["unit_key"].as_str().ok_or("unit key")?,
-                        )?;
-                    }
+                    self.check_delayed(
+                        actor,
+                        number(before, "id")?,
+                        before,
+                        a["unit_key"].as_str().ok_or("unit key")?,
+                    )?;
                     let inherited = self.departed_moves.remove(&id);
                     let replacing = self.delayed_moves.remove(&id) || inherited;
                     if before["queue"] != usize::from(replacing)

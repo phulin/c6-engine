@@ -300,6 +300,11 @@ impl WorldMut<'_> {
         kind: Op,
         command: &Command,
     ) -> Result<bool, CommandError> {
+        // Manager::CanStart requires a plot. Unplaced reinforcements
+        // are still on the roster and follow the normal failed-start rule.
+        if self.unit(id).plot.is_none() {
+            return Ok(false);
+        }
         match Dispatch::execute_domain(self.reborrow(), actor, command) {
             Ok(()) => {
                 let Some(u) = self.units().get(id) else {

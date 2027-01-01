@@ -85,7 +85,7 @@ impl Dispatch<'_> {
             && let Some((id, kind)) = command.operation(s)
         {
             let unit = s.units().get(id).ok_or("unknown unit")?;
-            if unit.owner != actor || unit.hp <= 0 || unit.plot.is_none() {
+            if unit.owner != actor || unit.hp <= 0 {
                 return Err("unit cannot accept operations".into());
             }
             return self
