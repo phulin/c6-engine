@@ -139,15 +139,16 @@ fn construction_quests_filter_by_yield_slots_prerequisite_era_and_domain() {
         dedicate(w, Age::Normal, &[SkyAndStars]);
         let hangar = r.buildings.iter().find(|b| b.key == "hangar").unwrap().kind;
         complete(w, city, ProductionItem::Building(hangar));
-        ages::record(
-            w,
-            A,
-            ages::Moment::GreatPerson {
-                person: c6_rules::great_people::IndividualId(0),
-                plot: plot(2),
-                method: ages::Recruitment::Points,
-            },
-        );
+        // The dedication is awarded by recruitment, independently of
+        // recording a timeline moment. The Amphitheater earns the next point.
+        w.set_computer_difficulty(A, Some(c6_rules::Difficulty::Prince));
+        let class = c6_rules::GreatPersonClass::Writer;
+        progression::great_people::initialize(w);
+        let cost = progression::great_people::quote(w.state(), A, class)
+            .unwrap()
+            .points_cost;
+        w.change_person_points(A, class, (cost - 1) * 100);
+        progression::great_people::settle_great_people(w, A);
         assert_eq!(score(w), 6);
         dedicate(w, Age::Normal, &[WishYouWereHere]);
         ages::quests::artifact_extracted(w, A);
