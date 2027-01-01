@@ -2906,6 +2906,7 @@ fn a_parked_bomber_stops_enemy_movement_influence() {
         PlotId::new(53),
         None,
     );
+    crate::visibility::survey_world(&mut w, PlayerId::new(1));
     crate::visibility::survey_world(&mut w, actor);
     crate::visibility::refresh_all(&mut w);
     let mut q = SpatialQueries::new(w.state(), actor);

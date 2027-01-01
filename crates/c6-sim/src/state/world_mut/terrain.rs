@@ -34,6 +34,11 @@ impl WorldMut<'_> {
                 .filter_map(PlotId::into_option)
             {
                 if let Some((id, _)) = self.state.city_at_plot(center) {
+                    // Editing the base coastline changes the founding site.
+                    // Sea-level rise leaves existing city domains intact.
+                    if !self.board().is_submerged(plot) {
+                        self.state.board.set_center_domains(center);
+                    }
                     self.state.city_tables(id);
                     self.map_changed(center, true);
                 }
