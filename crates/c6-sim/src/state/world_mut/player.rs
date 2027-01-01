@@ -467,17 +467,6 @@ impl Player {
         }
     }
 
-    pub fn set_policy_adjacency(&mut self, city: CityId, card: PolicyKind, value: Option<i32>) {
-        if self.policy_adjacency(city, card) == value {
-            return;
-        }
-        let entries = &mut self.policy_adjacencies;
-        entries.retain(|&(c, k, _)| c != city || k != card);
-        if let Some(n) = value {
-            entries.push((city, card, n));
-        }
-    }
-
     fn detach_specialty_policies(&mut self, keep: impl Fn(PolicyKind) -> bool) {
         self.policy_adjacencies.retain(|&(_, card, _)| keep(card));
         self.transferred_specialties.retain(|&(_, source, _)| {

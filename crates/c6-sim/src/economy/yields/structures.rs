@@ -64,7 +64,17 @@ impl DistrictIncome {
         let rules = s.rules();
         let role = rules.district(d.kind).role;
         income.yields = adj;
-        let boost = buildings::policy_percent(ctx, role, raw);
+        let boost = if matches!(
+            role,
+            DistrictRole::Campus
+                | DistrictRole::HolySite
+                | DistrictRole::CommercialHub
+                | DistrictRole::TheaterSquare
+        ) {
+            buildings::policy_percent(ctx, role, raw)
+        } else {
+            0
+        };
         if boost != 0
             || !d.pillaged
                 && matches!(

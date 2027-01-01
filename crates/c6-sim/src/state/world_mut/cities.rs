@@ -432,7 +432,9 @@ impl WorldMut<'_> {
             district.completed = true;
             district.suspended_progress = 0;
             district.suspended_fraction = 0;
-            self.district_activity(before);
+            if !before.completed {
+                self.district_activity(before);
+            }
         }
     }
 

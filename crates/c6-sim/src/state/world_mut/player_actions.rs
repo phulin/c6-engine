@@ -860,18 +860,33 @@ impl WorldMut<'_> {
             p.remember_government(tier, government);
         });
     }
-    pub fn set_policy_adjacency(
+    pub(crate) fn set_policy_adjacency(
         &mut self,
         id: PlayerId,
         city: CityId,
         card: PolicyKind,
+        role: c6_rules::DistrictRole,
         value: Option<i32>,
     ) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_policy_adjacency(city, card, value);
-            self.state.reprice_structures(city);
+        let Some(p) = self.state.players.get_mut(id) else {
+            return;
+        };
+        if p.policy_adjacency(city, card) == value {
+            return;
         }
+        p.policy_adjacencies
+            .retain(|&(c, k, _)| c != city || k != card);
+        if let Some(n) = value {
+            p.policy_adjacencies.push((city, card, n));
+        }
+        // Only this district's percentage of building yields reads the sample.
+        self.state.policy_income(
+            city,
+            c6_core::BitMask128::EMPTY,
+            c6_core::BitMask64::bit(role as usize),
+        );
     }
+
     pub fn change_reserved_resource(&mut self, id: PlayerId, resource: ResourceKind, delta: i32) {
         self.update_player_if_present(id, |p| p.change_reserved_resource(resource, delta));
     }

@@ -164,5 +164,5 @@ fn sample(
             let raw = super::adjacency::at_event(s, d.kind, d.plot, restoring);
             super::yields::buildings::adjacency_value(role, raw)
         });
-    w.set_policy_adjacency(owner, city, card, value);
+    w.set_policy_adjacency(owner, city, card, role, value);
 }

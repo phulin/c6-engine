@@ -109,13 +109,41 @@ impl WorldMut<'_> {
     pub(super) fn district_site_changed(&mut self, city: CityId, plot: PlotId, kind: DistrictKind) {
         self.state
             .city_effects_changed(&[city], CityChange::District(kind));
-        self.state.regional_source(city);
+        let r = self.rules();
+        let old = r.district(kind);
+        let current = self
+            .board()
+            .district(plot)
+            .and_then(|id| self.state.districts().get(id))
+            .map_or(old, |d| r.district(d.kind));
+        // Only a change to the host can move a regional building's footprint.
+        if self.cities().get(city).is_some_and(|c| {
+            c.buildings.iter_ones().any(|i| {
+                let b = &r.buildings[i];
+                b.regional.is_some()
+                    && [old, current]
+                        .iter()
+                        .any(|d| d.kind == b.district || d.replaces == Some(b.district))
+            })
+        }) {
+            self.state.regional_source(city);
+        } else {
+            self.state.regional_power(city);
+        }
         self.state.refresh_nearby_yields(plot);
         self.state.refresh_city_trade(city);
-        self.extraction_changed(plot);
-        self.state.refresh_crossings(plot);
-        let def = self.rules().district(kind);
-        if def.free_embark || def.role == c6_rules::DistrictRole::Canal {
+        if self.board().resource(plot).is_some()
+            || self.board().feature(plot) == c6_rules::Feature::GeothermalFissure
+            || self.board().improvement(plot).is_some()
+        {
+            self.extraction_changed(plot);
+        }
+        let canal = old.role == c6_rules::DistrictRole::Canal
+            || current.role == c6_rules::DistrictRole::Canal;
+        if canal {
+            self.state.refresh_crossings(plot);
+        }
+        if canal || old.free_embark || current.free_embark {
             self.state.trade_tile_changed(plot);
         }
         self.land_use_changed(plot, true);
