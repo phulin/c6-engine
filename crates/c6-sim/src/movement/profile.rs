@@ -230,6 +230,28 @@ impl TileNav {
     pub fn tunnel_exit(self) -> bool {
         self.land() && !self.water()
     }
+    // CrossingRiver looks up the direction to the destination even on a
+    // nonadjacent portal link. CrossingPortal then adds its own cost.
+    pub fn portal_river(self, g: &c6_core::HexGeometry, origin: PlotId, to: PlotId) -> bool {
+        use c6_core::Direction::*;
+        let a = g.coord(origin);
+        let b = g.coord(to);
+        let mut dx = i32::from(b.x) - i32::from(b.y / 2) - i32::from(a.x) + i32::from(a.y / 2);
+        let width = i32::from(g.width());
+        if g.wrap_x() && dx.abs() * 2 > width {
+            dx -= dx.signum() * width;
+        }
+        let dir = if b.y > a.y {
+            if dx < 0 { NorthWest } else { NorthEast }
+        } else if b.y < a.y {
+            if dx > 0 { SouthEast } else { SouthWest }
+        } else if dx > 0 {
+            East
+        } else {
+            West
+        };
+        self.river(dir as usize)
+    }
     pub fn without_rivers(mut self) -> Self {
         self.rivers &= !0x3f;
         self
@@ -603,12 +625,15 @@ impl Member {
         let transition = self.domain == Domain::Land && next_embarked != embarked;
         // A unit exemption waives CrossingRiver, but cannot turn an
         // unbridged route into a discount. City edges never cross a river.
-        let river = dir != 6
-            && !from.water()
+        let river = !from.water()
             && !to.water()
             && !from.city()
             && !to.city()
-            && from.river(dir);
+            && if dir == 6 {
+                edge.portal_river
+            } else {
+                from.river(dir)
+            };
         let cost = {
             let mut whole = 1 + 2 * u32::from(to.polder);
             if !water && !self.exemptions.has(Exemptions::TERRAIN) {
@@ -617,7 +642,8 @@ impl Member {
                     && !(self.exemptions.has(Exemptions::WOODS) && to.bits & FEATURE == WOODS))
                     as u32;
             }
-            if dir == 6 || river && !self.exemptions.has(Exemptions::RIVERS) {
+            whole += 2 * u32::from(dir == 6);
+            if river && !self.exemptions.has(Exemptions::RIVERS) {
                 whole += 2;
             }
             // Embarking and Disembarking both inspect physical water.
@@ -669,6 +695,7 @@ pub(super) struct Edge {
     pub offshore: bool,
     pub to: TileNav,
     pub dir: usize,
+    pub portal_river: bool,
     pub closed: bool,
     pub owner: Option<c6_core::PlayerId>,
     /// Foreign district with a defense strength, carrying its current war status.

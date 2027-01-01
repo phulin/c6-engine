@@ -755,6 +755,7 @@ impl<'a> Nav<'a> {
             offshore: destination.offshore(self.geometry, origin, |p| self.tile(p)),
             to: destination,
             dir,
+            portal_river: dir == 6 && from.portal_river(self.geometry, origin, to),
             closed: site
                 .owner
                 .is_some_and(|id| !self.layer.open.contains(id.index())),
@@ -895,6 +896,7 @@ pub(super) fn attack_edge(
         }),
         to,
         dir,
+        portal_river: false,
         owner: site.owner,
         closed: site.owner.is_some_and(|host| {
             (owner == viewer.id || host == viewer.id || s.diplomacy().has_met(viewer.id, host))

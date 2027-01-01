@@ -327,8 +327,10 @@ fn movement_edge(
     use profile::{Edge, TileNav};
     let b = state.board();
     let destination = TileNav::live(state, to);
+    let source = TileNav::live(state, from);
     Edge {
-        from: TileNav::live(state, from),
+        from: source,
+        portal_river: dir == 6 && source.portal_river(b.geometry(), from, to),
         offshore: destination.offshore(b.geometry(), from, |p| TileNav::live(state, p)),
         to: destination,
         dir,
@@ -754,6 +756,7 @@ pub(crate) fn combat_edge(
     }
     let destination = TileNav::live(state, to);
     let edge = Edge {
+        portal_river: false,
         from: TileNav::live(state, u.plot),
         offshore: destination.offshore(state.board().geometry(), u.plot, |p| {
             TileNav::live(state, p)

@@ -2737,3 +2737,25 @@ fn approaching_the_target_city_waives_the_control_cost_but_still_locks_movement(
         assert_eq!(step.cost, cost);
     }
 }
+
+// Windows 53, 1243411. The eastern tunnel approach crosses a river,
+// while entering the same tunnel from the southeast avoids it.
+#[test]
+fn portal_cost_includes_the_directional_river_crossing() {
+    let mut state = tactical_board();
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let actor = PlayerId::new(0);
+    let [from, to, south] = [51, 53, 39].map(PlotId::new);
+    w.set_river(from, Direction::East);
+    let unit = spawn_unit(&mut w, actor, UnitKind::Apostle, from, None);
+    let u = w.unit(unit);
+    let member = profile::Member::resolve(w.state(), u).unwrap();
+    for (origin, cost) in [(from, 5), (south, 3)] {
+        let edge = movement_edge(w.state(), u, origin, to, 6, Default::default());
+        assert_eq!(
+            member.step(edge, false, true).unwrap().cost,
+            Mp::from_whole(cost)
+        );
+    }
+}

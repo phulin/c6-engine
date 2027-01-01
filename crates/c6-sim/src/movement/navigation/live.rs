@@ -92,6 +92,7 @@ impl LiveMap {
                 continue;
             }
             let edge = Edge {
+                portal_river: false,
                 dir,
                 from,
                 to: self.tile(to),
