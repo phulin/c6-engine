@@ -590,9 +590,7 @@ impl Member {
             // flooded tiles only the destination domain matters, so a Scout
             // can cross sunken land but cannot leave it (55, 1698966/1699080).
             Domain::Land
-                if !self.can_embark
-                    && (next_embarked
-                        || from.water() != to.water() && !from.bridge() && !to.bridge())
+                if !self.can_embark && (next_embarked || from.water() != to.water())
                     || transition && next_embarked && edge.offshore =>
             {
                 return Err(MoveError::CannotEmbark);

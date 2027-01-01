@@ -190,7 +190,25 @@ impl Query<'_> {
             if let Some(policy) = &self.projection {
                 after_first = policy.project_blockers(self, active, a, to, &mut edge)?;
             }
-            if SOLO {
+            if tunnel
+                && self.projection.is_some_and(|order| {
+                    !order.revealed.contains(a.plot.index()) && !order.revealed.contains(to.index())
+                })
+            {
+                // Portal exits come from the live map, but between two
+                // unknown plots PathValid skips terrain tests. Retain the
+                // inferred surface until land is revealed (55, T415).
+                if active
+                    .moving_members()
+                    .any(|m| m.domain == c6_rules::Domain::Sea)
+                {
+                    return None;
+                }
+                TerrainStep {
+                    cost: Mp::ONE,
+                    next_embarked: embarked,
+                }
+            } else if SOLO {
                 active.lead.step(edge, embarked, true).ok()?
             } else {
                 active.step(edge, embarked)?
