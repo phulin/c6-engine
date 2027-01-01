@@ -352,6 +352,8 @@ enum Write {
 }
 
 struct Program {
+    gate: u16,
+    test: u16,
     live: bool,
     write: Write,
 }
@@ -404,93 +406,17 @@ impl Table {
         self.experience_q8 += q8(new) - q8(old);
     }
 
-    // These city effects need individual rows for source attribution and Q8
-    // rounding, but none of their requirements depend on the current query.
-    fn fixed_sources(channel: Channel) -> bool {
-        matches!(
-            channel,
-            Channel::GreatPersonFlat | Channel::SpaceProductionPercent
-        )
-    }
-
-    fn eligible(ctx: &Evaluation, m: &CompiledModifier) -> bool {
-        // Reject inactive empire grants before retaining plot and order tests.
-        if matches!(m.def.target, TargetKind::Plot | TargetKind::Player)
-            && let Predicate::All(parts) = &m.def.predicate
-        {
-            return parts.iter().all(|p| match p {
-                Predicate::GoldenDedication(_) => ctx.matches(p),
-                Predicate::InWonderCity(_) if m.def.target == TargetKind::Plot => ctx.matches(p),
-                // Inland exceptions still need the queried plot.
-                Predicate::ReceivesCityStateBonus(k @ c6_rules::CityState::Auckland) => {
-                    ctx.state.has_city_state_bonus(ctx.owner(), *k)
-                }
-                _ => true,
-            });
-        }
-        // Check city-wide prerequisites once, before retaining any
-        // per-district or per-order conditions. A retained
-        // district bonus can override HasDistrict after a transfer.
-        if m.def.target == TargetKind::City
-            && let Some(city) = ctx.city
-        {
-            if Self::fixed_sources(m.def.channel) {
-                return ctx.requirements(m);
-            }
-            let major = ctx.player.unwrap().kind == PlayerKind::Major;
-            match &m.def.predicate {
-                Predicate::All(parts)
-                    if parts.iter().any(|p| match p {
-                        Predicate::CityStatePlayer | Predicate::CityStateOfCategory(_) => {
-                            ctx.player.unwrap().kind != PlayerKind::CityState
-                        }
-                        Predicate::InWonderCity(_) => !ctx.matches(p),
-                        Predicate::HasBuilding(_)
-                        | Predicate::GoldenDedication(_)
-                        | Predicate::HasTech(_)
-                        | Predicate::Retired(_)
-                        | Predicate::EstablishedPromotion(_)
-                            if !matches!(
-                                p,
-                                Predicate::EstablishedPromotion(
-                                    c6_rules::GovernorPromotion::LocalInformants
-                                )
-                            ) =>
-                        {
-                            !ctx.matches(p)
-                        }
-                        // The two inland exceptions depend on the specific plot,
-                        // so test only the empire grant here.
-                        Predicate::ReceivesCityStateBonus(
-                            k @ (c6_rules::CityState::NanMadol | c6_rules::CityState::Auckland),
-                        ) => !ctx.state.has_city_state_bonus(city.owner, *k),
-                        Predicate::ReceivesCityStateBonus(_) => !ctx.matches(p),
-                        _ => false,
-                    }) =>
-                {
-                    return false;
-                }
-                Predicate::MajorHandicap { .. } if !major => return false,
-                Predicate::EstablishedPromotion(_) if m.def.channel == Channel::GrowthPercent => {
-                    return ctx.requirements(m);
-                }
-                Predicate::InWonderCity(_) | Predicate::Retired(_) | Predicate::HasCivic(_)
-                    if m.def.channel == Channel::TourismFlat =>
-                {
-                    return ctx.requirements(m);
-                }
-                _ => {}
-            }
-        }
-        true
-    }
-
     fn change(&mut self, ctx: &Evaluation, m: &'static CompiledModifier, add: bool) {
         let channel = m.def.channel;
         let program = &PROGRAMS[m.program as usize];
         let live = program.live;
         let tracked = m.edit_slot != usize::MAX && !self.installed.is_empty();
-        let eligible = || Self::eligible(ctx, m) && (live || ctx.requirements(m));
+        let eligible = || {
+            (program.gate == 0
+                || m.def.target == TargetKind::City && ctx.city.is_none()
+                || ctx.test(program.gate, m))
+                && (live || ctx.requirements(m))
+        };
         let add = if tracked {
             let enable = add && eligible();
             if enable {
@@ -633,13 +559,19 @@ impl Table {
         channel: Channel,
     ) -> impl Iterator<Item = &'static CompiledModifier> + use<'s, 'a> {
         self.rows(channel).filter(move |m| {
-            (m.def.target == TargetKind::City && Self::fixed_sources(channel))
+            (m.def.target == TargetKind::City && super::channels::fixed_sources(channel))
                 || ctx.requirements(m)
         })
     }
 }
 
 impl<'a> Evaluation<'a> {
+    #[inline]
+    pub(super) fn compiled_condition(&self, m: &CompiledModifier) -> bool {
+        let test = PROGRAMS[m.program as usize].test;
+        test == 0 || self.test(test, m)
+    }
+
     // A proposed unit changes requirements, never the city's attachments.
     pub(super) fn city_table(&self) -> Option<&'a Table> {
         Self {

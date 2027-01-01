@@ -5,6 +5,8 @@ use std::{env, fmt::Write, fs, path::PathBuf};
 
 #[path = "src/modifiers/channels.rs"]
 mod channels;
+#[path = "build/conditions.rs"]
+mod conditions;
 use channels::{district_bonus, itemized};
 
 #[derive(Default)]
@@ -33,6 +35,9 @@ fn slots(list: &[Channel]) -> [u8; Channel::COUNT] {
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=src/modifiers/channels.rs");
+    println!("cargo:rerun-if-changed=build/conditions.rs");
+    let mut checks = conditions::Conditions::default();
+    checks.index("true".into());
     let rules = c6_rules::stock_rules();
     let mut rows: Vec<_> = rules.modifiers.entries().iter().collect();
     rows.sort_unstable_by_key(|m| m.program);
@@ -80,7 +85,13 @@ fn main() {
             }
             _ => format!("Write::Row({})", slot(&mut t.rows, ch)),
         };
-        writeln!(file, "Program {{ live: {live}, write: {op} }},").unwrap();
+        let gate = checks.index(conditions::gate(m));
+        let test = checks.index(conditions::condition(&d.predicate));
+        writeln!(
+            file,
+            "Program {{ live: {live}, write: {op}, gate: {gate}, test: {test} }},"
+        )
+        .unwrap();
     }
     writeln!(file, "];\nstatic LAYOUTS: [Layout; TargetKind::COUNT] = [").unwrap();
     for t in &layouts {
@@ -88,6 +99,7 @@ fn main() {
             slots(&t.scalars), slots(&t.yields), slots(&t.rows),t.scalars.len(),t.yields.len(),t.rows.len()+1).unwrap();
     }
     writeln!(file, "];").unwrap();
+    checks.emit(&mut file);
     fs::write(
         PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("effects.rs"),
         file,

@@ -5,6 +5,67 @@ impl Evaluation<'_> {
         matches!(pred, Predicate::Always) || self.evaluate(pred).unwrap_or(false)
     }
 
+    // The compiler supplies constant leaf predicates. Keep the small field
+    // tests inline and share the contextual tests with ordinary previews.
+    #[inline(always)]
+    pub(super) fn fact(&self, pred: &Predicate) -> Option<bool> {
+        use Predicate::*;
+        let Self {
+            state,
+            player,
+            city,
+            unit,
+            plot,
+            ..
+        } = *self;
+        let rules = state.rules();
+        let b = state.board();
+        let owner = self.owner();
+        let combat = self.combat.as_ref();
+        let kind = self.target.or_else(|| unit.map(|u| u.kind));
+        let definition = || kind.map(|k| state.rules().unit(k));
+        Some(match pred {
+            CityStatePlayer => player?.kind == PlayerKind::CityState,
+            PlayerEraAtLeast(era) => player?.era >= *era,
+            Age(age) => player?.ages.age == *age,
+            HasCapital => player?.capital.is_some(),
+            AtWar => !state.diplomacy().war_mask(owner).is_empty(),
+            HasTech(tech) => player?.has_tech(*tech),
+            HasCivic(civic) => player?.has_civic(*civic),
+            CityOnCoast => b.is_coastal_land(city?.plot),
+            PopulationAtLeast(n) => city?.population >= *n,
+            CityPowered => crate::economy::power::fully_powered(state, city?),
+            CityLoyalty { min, max } => (*min..=*max).contains(&city?.loyalty),
+            HasExactBuilding(kind) => city?.has_operating_building(*kind),
+            HasBuilding(kind) => city?.has_operating_building(state.mapped_building(owner, *kind)),
+            EcstaticCity => crate::economy::city_net_amenities(state, city?.id) >= 5,
+            HappyCity => crate::economy::city_net_amenities(state, city?.id) >= 3,
+            AdjacencyAtLeast(n) => self.adjacency >= *n,
+            IsCapital => player?.capital == city?.id,
+            AdjacentTerrain(t) => state.adjacent_terrain(plot?, *t),
+            Terrain(t) => b.terrain(plot?) == *t,
+            Feature(f) => b.feature(plot?) == *f,
+            Hills => b.is_hills(plot?),
+            ReligiousUnit => unit.is_some_and(|u| rules.unit(u.kind).religious_strength > 0),
+            UnitType(k) => kind == Some(*k),
+            Builder => definition()?.flags.can_improve,
+            Settler => definition()?.flags.can_found_city,
+            CombatUnit => definition()?.is_combat(),
+            UnitDomain(domain) => definition()?.domain == *domain,
+            AbilityTags(tags) => definition()?.flags.ability_tags.matches(*tags),
+            CavalryAbilityClass => definition()?.cavalry_ability_class(),
+            UnitClass(class) => definition()?.class == *class,
+            PromotionClass(class) => definition()?.promotion_class == *class,
+            SpreadsReligion => unit.is_some_and(|u| rules.unit(u.kind).flags.can_spread_religion),
+            CombatAttacking => combat?.attacking,
+            CombatDefending => !combat?.attacking,
+            CombatMethod(m) => combat?.method == Some(*m),
+            CombatVsAntiAir => combat?.opponent?.flags.anti_air_class,
+            CombatVsUnitClass(cls) => combat?.opponent?.promotion_class == *cls,
+            _ => return self.evaluate(pred),
+        })
+    }
+
     fn evaluate(&self, pred: &Predicate) -> Option<bool> {
         let Self {
             state,
@@ -59,6 +120,43 @@ impl Evaluation<'_> {
                 })
         };
         Some(match pred {
+            CityStatePlayer
+            | PlayerEraAtLeast(..)
+            | Age(..)
+            | HasCapital
+            | AtWar
+            | HasTech(..)
+            | HasCivic(..)
+            | CityOnCoast
+            | PopulationAtLeast(..)
+            | CityPowered
+            | CityLoyalty { .. }
+            | HasExactBuilding(..)
+            | HasBuilding(..)
+            | EcstaticCity
+            | HappyCity
+            | AdjacencyAtLeast(..)
+            | IsCapital
+            | AdjacentTerrain(..)
+            | Terrain(..)
+            | Feature(..)
+            | Hills
+            | ReligiousUnit
+            | UnitType(..)
+            | Builder
+            | Settler
+            | CombatUnit
+            | UnitDomain(..)
+            | AbilityTags(..)
+            | CavalryAbilityClass
+            | UnitClass(..)
+            | PromotionClass(..)
+            | SpreadsReligion
+            | CombatAttacking
+            | CombatDefending
+            | CombatMethod(..)
+            | CombatVsAntiAir
+            | CombatVsUnitClass(..) => return self.fact(pred),
             // Composition
             Always => true,
             Not(p) => !self.matches(p),
@@ -76,7 +174,6 @@ impl Evaluation<'_> {
                     && p.difficulty()
                         .is_some_and(|d| (*min as u8..=*max as u8).contains(&(d as u8)))
             }),
-            CityStatePlayer => player?.kind == PlayerKind::CityState,
             CityStateOfCategory(category) => player.is_some_and(|p| {
                 p.kind == PlayerKind::CityState
                     && p.city_state.is_some_and(|k| k.category() == *category)
@@ -117,7 +214,6 @@ impl Evaluation<'_> {
                 false
             }
             ReceivesCityStateBonus(kind) => state.has_city_state_bonus(owner, *kind),
-            PlayerEraAtLeast(era) => player?.era >= *era,
             AtPeaceWithAllMajors => !state.players().iter().any(|(id, p)| {
                 p.alive
                     && p.kind == crate::state::PlayerKind::Major
@@ -189,7 +285,6 @@ impl Evaluation<'_> {
                                 }))
                     })
             }
-            Age(age) => player?.ages.age == *age,
             RecentCityCapture(duration) => recent(player?.city_captured_turn, *duration),
             RecentLiberationWar => recent(player?.liberation_war_turn, 10),
             RecentTerritorialWar => recent(player?.territorial_war_turn, 10),
@@ -199,10 +294,6 @@ impl Evaluation<'_> {
             GoldenDedication(d) => player.is_some_and(|p| {
                 p.ages.age.is_golden() && p.ages.dedications.contains(*d as usize)
             }),
-            HasCapital => player?.capital.is_some(),
-            AtWar => !state.diplomacy().war_mask(owner).is_empty(),
-            HasTech(tech) => player?.has_tech(*tech),
-            HasCivic(civic) => player?.has_civic(*civic),
             // PlayerIsSuzerainOfX checks the actual envoy leader, independently
             // of economic alliance sharing for a minor's regular bonus.
             SuzerainOf(city) => state.players().iter().any(|(id, p)| {
@@ -276,7 +367,6 @@ impl Evaluation<'_> {
                             .is_some_and(|home| home != b.continent(c.plot))
                 })
             }
-            CityOnCoast => b.is_coastal_land(city?.plot),
             SpecialtyDistricts(n) => {
                 operating(city?)
                     .filter(|d| rules.district(d.kind).specialty)
@@ -284,7 +374,6 @@ impl Evaluation<'_> {
                     .count()
                     == *n as usize
             }
-            PopulationAtLeast(n) => city?.population >= *n,
             HasGarrison => {
                 let c = city?;
                 state
@@ -295,7 +384,6 @@ impl Evaluation<'_> {
                     || crate::economy::center_arrival(state, c).is_some()
                     || crate::economy::garrisons(state, c).next().is_some()
             }
-            CityPowered => crate::economy::power::fully_powered(state, city?),
             // City Patron Goddess sets MustBeFunctioning=false on its inverse
             // requirement. Pillaging the first district cannot restore the bonus.
             NoSpecialtyDistrict => {
@@ -305,10 +393,7 @@ impl Evaluation<'_> {
                 rules.district(d.kind).role == c6_rules::DistrictRole::HolySite
                     && b.has_any_river(d.plot)
             }),
-            CityLoyalty { min, max } => (*min..=*max).contains(&city?.loyalty),
             HasDistrict(kind) => operating(city?).any(|d| is_kind(d.kind, *kind)),
-            HasExactBuilding(kind) => city?.has_operating_building(*kind),
-            HasBuilding(kind) => city?.has_operating_building(state.mapped_building(owner, *kind)),
             HasWorldWonder => {
                 let id = city?.id;
                 rules
@@ -320,7 +405,6 @@ impl Evaluation<'_> {
             CityTerrainCount(..) | CityCapitalDistance(..) | UnitNearCapital(_) => {
                 plots::location(*self, pred)
             }
-            EcstaticCity => crate::economy::city_net_amenities(state, city?.id) >= 5,
             FestivalLuxury => {
                 let p = plot?;
                 let res = rules.resource(b.resource(p)?);
@@ -348,7 +432,6 @@ impl Evaluation<'_> {
                     c6_rules::AbilityTags::LAND_TRAINING.or(c6_rules::AbilityTags::ADMIRAL),
                 ) && (b.is_coastal_land(p) || b.terrain(p) == c6_rules::Terrain::Coast)
             }
-            HappyCity => crate::economy::city_net_amenities(state, city?.id) >= 3,
             EstablishedGovernor(g @ c6_rules::GovernorKind::Ibrahim) => {
                 let site = city?.id;
                 state.players().iter().any(|(_, p)| {
@@ -372,7 +455,6 @@ impl Evaluation<'_> {
                 player?.is_established(g) && player?.governor_title_count(g) >= *n
             }
             HasGovernor => crate::diplomacy::loyalty::city_has_governor(state, city?.id),
-            AdjacencyAtLeast(n) => self.adjacency >= *n,
             ProducingDistrictType(expected) => {
                 matches!(production()?, Item::District {kind,..} if kind==*expected)
             }
@@ -422,7 +504,6 @@ impl Evaluation<'_> {
                 };
                 kind.is_some_and(|k| rules.district(k).role == *role)
             }),
-            IsCapital => player?.capital == city?.id,
             // Plots
             OnOrAdjacentToCoast => plot
                 .or_else(|| city.map(|c| c.plot))
@@ -493,7 +574,6 @@ impl Evaluation<'_> {
                 })
             }
             AdjacentFeature(f) => neighbors(plot?).any(|p| b.feature(p) == *f),
-            AdjacentTerrain(t) => state.adjacent_terrain(plot?, *t),
             AdjacentNaturalWonder => neighbors(plot?).any(|p| b.natural_wonder(p).is_some()),
             // The internal wonder district survives pillage of the building.
             AdjacentOwnedWonder => {
@@ -528,7 +608,6 @@ impl Evaluation<'_> {
                                 || self.player.is_some_and(|p| state.sees_resource(p, res)))
                     })
             }
-            Terrain(t) => b.terrain(plot?) == *t,
             OldGrowthWoods => {
                 let plot = plot?;
                 b.feature(plot) == c6_rules::Feature::Woods
@@ -541,8 +620,6 @@ impl Evaluation<'_> {
                 let plot = plot?;
                 b.has_feature(plot) && (b.is_passable_land(plot) || b.is_navigable_water(plot))
             }
-            Feature(f) => b.feature(plot?) == *f,
-            Hills => b.is_hills(plot?),
 
             HasNotImproved => b.improvement(plot?).is_none(),
             // PlotUnitFlanked tests different owners, including neutral combatants.
@@ -627,25 +704,14 @@ impl Evaluation<'_> {
                 )
             }),
             ReligiousShoreGrant => unit.is_some_and(|u| state.unit_grants(u.id).religious_shores),
-            ReligiousUnit => unit.is_some_and(|u| rules.unit(u.kind).religious_strength > 0),
             Levied => self
                 .unit
                 .map(|c| c.id)
                 .is_some_and(|id| state.diplomacy().is_levied(id)),
-            UnitType(k) => kind == Some(*k),
-            Builder => definition()?.flags.can_improve,
-            Settler => definition()?.flags.can_found_city,
-            CombatUnit => definition()?.is_combat(),
-            UnitDomain(domain) => definition()?.domain == *domain,
-            AbilityTags(tags) => definition()?.flags.ability_tags.matches(*tags),
-            CavalryAbilityClass => definition()?.cavalry_ability_class(),
-            UnitClass(class) => definition()?.class == *class,
-            PromotionClass(class) => definition()?.promotion_class == *class,
             UnitEraAtMost(era) => crate::combat::unit_era(state, owner, definition()?) <= *era,
             UnitOnVegetation { owned } => {
                 movement::unit_ground(state, self) == Some((true, *owned))
             }
-            SpreadsReligion => unit.is_some_and(|u| rules.unit(u.kind).flags.can_spread_religion),
             Formation(rank) => unit.map(|u| u.formation) == Some(*rank),
             // AdjustCityAllMilitaryUnitsProduction excludes only civilian
             // formations. Support units qualify even with zero combat strength.
@@ -680,11 +746,6 @@ impl Evaluation<'_> {
                     || (self.owner_at(plot?) != Some(owner)
                         && neighbors(plot?).any(|p| self.owner_at(p) == Some(owner)))
             }
-            CombatAttacking => combat?.attacking,
-            CombatDefending => !combat?.attacking,
-            CombatMethod(m) => combat?.method == Some(*m),
-            CombatVsAntiAir => combat?.opponent?.flags.anti_air_class,
-            CombatVsUnitClass(cls) => combat?.opponent?.promotion_class == *cls,
             CombatVsStrongerUnit => combat?.opponent?.melee > definition()?.melee,
             CombatVsCityOrDistrict => combat?.opponent_is_site,
             CombatVsDomain(d) => combat?.opponent?.domain == *d,

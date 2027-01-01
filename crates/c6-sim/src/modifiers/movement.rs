@@ -101,11 +101,11 @@ pub(crate) fn movement_bonuses(
             for (i, v) in total.iter_mut().enumerate() {
                 let mut site = ctx;
                 site.movement = Some(MovementSite::ROWS[i]);
-                if site.matches(&m.def.predicate) {
+                if site.compiled_condition(m) {
                     *v = v.saturating_add(n);
                 }
             }
-        } else if ctx.matches(&m.def.predicate) {
+        } else if ctx.compiled_condition(m) {
             for v in &mut total {
                 *v = v.saturating_add(n);
             }

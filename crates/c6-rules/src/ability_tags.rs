@@ -7,6 +7,13 @@ use serde::{Deserialize, Serialize};
 pub struct AbilityTags(u32);
 
 impl AbilityTags {
+    pub const fn bits(self) -> u32 {
+        self.0
+    }
+    pub const fn from_bits(bits: u32) -> Self {
+        Self(bits)
+    }
+
     pub const MELEE: Self = Self(1);
     pub const RANGED: Self = Self(1 << 1);
     pub const ANTI_CAVALRY: Self = Self(1 << 2);

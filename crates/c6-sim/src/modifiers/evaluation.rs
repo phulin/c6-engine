@@ -261,9 +261,9 @@ impl<'a> Evaluation<'a> {
             && let Some(city) = self.city.map(|c| c.id)
             && let Some(adjacency) = self.player.and_then(|p| p.policy_adjacency(city, card))
         {
-            return Self { adjacency, ..*self }.matches(&m.def.predicate);
+            return Self { adjacency, ..*self }.compiled_condition(m);
         }
-        self.matches(&m.def.predicate)
+        self.compiled_condition(m)
     }
 
     pub(crate) fn catalog(
@@ -518,6 +518,15 @@ mod tests {
                 Evaluation::for_city(s, city),
                 Evaluation::for_unit(s, uid),
             ] {
+                for m in rules.modifiers.entries() {
+                    assert_eq!(
+                        ctx.compiled_condition(m),
+                        ctx.matches(&m.def.predicate),
+                        "step {step}, {:?} {:?}",
+                        m.source,
+                        m.def.predicate
+                    );
+                }
                 if ctx.city.is_some() {
                     let mut order = ctx;
                     order.target = Some(nth(&all.units, step).kind);
