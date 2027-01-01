@@ -41,10 +41,15 @@ fn solo_and_group_loops_agree_on_every_label() {
                 UnitKind::Scout
             },
         );
+        state.include_movement_class(id);
         let u = state.units().get(id).unwrap();
         let profile = UnitMoveProfile::new(&state, u).unwrap();
         let mut nav = Navigation::default();
         let (nav, regions) = nav.open(&state, actor, NavView::Actual).unwrap();
+        let mut exploration = Navigation::default();
+        let (fog, _) = exploration
+            .open(&state, actor, crate::movement::exploration_view(&state, u))
+            .unwrap();
         let geom = state.board().geometry();
         for (bound, goal) in [
             (Some(1), None),
@@ -121,27 +126,49 @@ fn solo_and_group_loops_agree_on_every_label() {
                 assert_eq!(solo.results, general.results);
                 assert_eq!(solo.labels, general.labels);
                 if goal.is_some() {
-                    // Only the solo ordered walk prunes using the departure
-                    // tile's road tier. Check partial balances and exit charges.
+                    // The general loop waits for the goal to pop. Compare it
+                    // with the solo cutoff on both frontier and revealed goals.
                     let player = state.players().get(actor).unwrap();
-                    let mode = Projection {
-                        ring: None,
-                        policy: RoutePolicy::MOVE,
-                        u,
-                        state: &state,
-                        prefer_land: true,
-                        visible: &player.visible,
-                        revealed: &player.discovered,
-                    };
-                    let q = Query {
-                        projection: Some(mode),
-                        ..q
-                    };
-                    assert_eq!(
-                        ordered::walk::<true, false>(&q, &mut solo, origin, &mode),
-                        ordered::walk::<false, false>(&q, &mut general, origin, &mode)
-                    );
-                    assert_eq!(solo.results, general.results);
+                    let mut all = player.discovered.clone();
+                    for i in 0..geom.plot_count() {
+                        all.insert(i);
+                    }
+                    let mut q = q;
+                    // Cached terrain must use the same visibility as the
+                    // projection. Keep the original uncached case as well.
+                    let cached = Some(nav.map.costs(profile.lead).unwrap());
+                    for (view, costs, revealed, goal) in [
+                        (nav, None, &player.discovered, PlotId::new(211)),
+                        (fog, cached, &player.discovered, PlotId::new(211)),
+                        (nav, cached, &all, PlotId::new(211)),
+                        (nav, cached, &all, PlotId::new(57)),
+                        (nav, cached, &all, PlotId::new(318)),
+                    ] {
+                        q.nav = view;
+                        q.costs = costs;
+                        q.goal = Some(goal);
+                        let mode = Projection {
+                            ring: None,
+                            policy: RoutePolicy::MOVE,
+                            u,
+                            state: &state,
+                            prefer_land: true,
+                            visible: &player.visible,
+                            revealed,
+                        };
+                        q.projection = Some(mode);
+                        assert_eq!(
+                            ordered::walk::<true, false>(&q, &mut solo, origin, &mode),
+                            ordered::walk::<false, false>(&q, &mut general, origin, &mode)
+                        );
+                        assert_eq!(
+                            solo.results,
+                            general.results,
+                            "seed {seed}, MP {mp}, goal {goal:?}, cached {}, revealed {}",
+                            costs.is_some(),
+                            revealed.contains(goal.index())
+                        );
+                    }
                 }
             }
         }

@@ -27,62 +27,151 @@ struct Node {
     parent: u32,
     known: u32,
     total: u32,
-    open: bool,
     water_stop: bool,
+    // Set on a full arrival once all its edges rule out a better wait.
+    skip_wait: bool,
 }
-impl Node {
-    fn key(self) -> (u32, u32) {
-        (self.total, self.known)
-    }
+
+// Each total has one circular list, starting at the cheap (pop) end.
+// Removing a label leaves its path record intact for its descendants.
+#[derive(Clone, Copy, Debug)]
+struct Links {
+    prev: u32,
+    next: u32,
 }
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Queue {
     nodes: Vec<Node>,
-    // Most expensive first so removal at the head is constant time.
-    // Keep the binary-search key beside the node index. Only tied
-    // scores need to consult the full path record.
+    links: Vec<Links>,
+    // Distinct totals, most expensive first. Military influence reuses
+    // this vector separately as a flat open list of its own labels.
     pub(super) open: Vec<(u32, u32)>,
 }
 
 impl Queue {
-    fn push(&mut self, mut node: Node) -> u32 {
+    fn clear(&mut self) {
+        self.nodes.clear();
+        self.links.clear();
+        self.open.clear();
+    }
+
+    fn splice_before(&mut self, next: u32, id: u32) {
+        let prev = self.links[next as usize].prev;
+        self.links[id as usize] = Links { prev, next };
+        self.links[prev as usize].next = id;
+        self.links[next as usize].prev = id;
+    }
+
+    // Mirror queue::insertion inside one total. Decreases can leave the
+    // known costs out of order, so scan strictly from the chosen end.
+    fn insert_tie(&mut self, i: usize, id: u32, from_tail: bool) {
+        let head = self.open[i].1;
+        let cost = self.nodes[id as usize].known;
+        let mut next = head;
+        if from_tail {
+            loop {
+                let prev = self.links[next as usize].prev;
+                if self.nodes[prev as usize].known <= cost {
+                    break;
+                }
+                next = prev;
+                if next == head {
+                    self.open[i].1 = id;
+                    break;
+                }
+            }
+        } else {
+            while self.nodes[next as usize].known < cost {
+                next = self.links[next as usize].next;
+                if next == head {
+                    self.splice_before(head, id);
+                    return;
+                }
+            }
+            if next == head {
+                self.open[i].1 = id;
+            }
+        }
+        self.splice_before(next, id);
+    }
+
+    fn push(&mut self, node: Node, wait: bool) -> u32 {
         let id = self.nodes.len() as u32;
-        node.open = true;
-        let key = node.key();
+        let total = node.total;
         self.nodes.push(node);
-        let i = crate::movement::queue::insertion(&self.open, key, |&(_, j)| {
-            self.nodes[j as usize].known
-        });
-        self.open.insert(i, (node.total, id));
+        self.links.push(Links { prev: id, next: id });
+        let i = self.open.partition_point(|&(t, _)| t > total);
+        let fresh = i == self.open.len() || self.open[i].0 != total;
+        if fresh {
+            self.open.insert(i, (total, id));
+        }
+        // Adding the full arrival and its wait changes neither end
+        // between the two tied insertions. XP2 compares distances as floats.
+        let from_tail =
+            ((self.open[0].0 - total) as f32) < (total - self.open.last().unwrap().0) as f32;
+        if !fresh {
+            self.insert_tie(i, id, from_tail);
+        }
+        if wait {
+            let mut partial = node;
+            partial.known = add(total, node.at.remaining.q8().saturating_mul(PRICE_SCALE));
+            partial.at.remaining = Mp::ZERO;
+            self.nodes.push(partial);
+            self.links.push(Links { prev: id, next: id });
+            // When both extremes have the same total, XP2 still checks
+            // the expensive endpoint before choosing the cheaper end.
+            let tail = self.links[self.open[i].1 as usize].prev;
+            if fresh && partial.known > total
+                || self.open.len() == 1 && partial.known > self.nodes[tail as usize].known
+            {
+                self.splice_before(self.open[i].1, id + 1);
+            } else {
+                self.insert_tie(i, id + 1, from_tail);
+            }
+        }
         id
+    }
+
+    fn unlink(&mut self, i: usize, id: u32) {
+        let Links { prev, next } = self.links[id as usize];
+        if next == id {
+            self.open.remove(i);
+        } else {
+            if self.open[i].1 == id {
+                self.open[i].1 = next;
+            }
+            self.links[prev as usize].next = next;
+            self.links[next as usize].prev = prev;
+        }
     }
 
     fn improve(&mut self, id: u32, mut node: Node) {
         let old = self.nodes[id as usize];
-        node.open = old.open;
-        // Decrease-key changes the approach, but children keep the
-        // domain cached when this plot was first added (Standard 30016).
+        // Children keep the domain cached on first discovery (Standard 30016).
         node.water_stop = old.water_stop;
         self.nodes[id as usize] = node;
-        if !old.open {
+        if self.links[id as usize].next == NONE {
             return;
         }
-        // Decrease-key moves only past strictly larger totals.
-        let first = self.open.partition_point(|&(total, _)| total > old.total);
-        let i = first
-            + self.open[first..]
-                .iter()
-                .position(|&(_, n)| n == id)
-                .unwrap();
-        self.open[i].0 = node.total;
-        crate::movement::queue::decrease(&mut self.open, i, node.total, |entry| entry.0);
+        let i = self.open.partition_point(|&(t, _)| t > old.total);
+        self.unlink(i, id);
+        // A decrease passes strictly larger totals only. Join the
+        // expensive end even when the wait at that end costs more.
+        let j = i + self.open[i..].partition_point(|&(t, _)| t > node.total);
+        if j < self.open.len() && self.open[j].0 == node.total {
+            self.splice_before(self.open[j].1, id);
+        } else {
+            self.links[id as usize] = Links { prev: id, next: id };
+            self.open.insert(j, (node.total, id));
+        }
     }
+
     fn pop(&mut self) -> Option<(u32, Node)> {
-        let (_, id) = self.open.pop()?;
-        let node = &mut self.nodes[id as usize];
-        node.open = false;
-        Some((id, *node))
+        let &(_, id) = self.open.last()?;
+        self.unlink(self.open.len() - 1, id);
+        self.links[id as usize].next = NONE;
+        Some((id, self.nodes[id as usize]))
     }
 }
 
@@ -138,6 +227,79 @@ fn add(cost: u32, extra: u32) -> u32 {
     cost.saturating_add(extra).min(i32::MAX as u32)
 }
 
+// Price a river-free approach on the same terrain. A refill caps the
+// charge in either domain, except that a zero refill pays full price.
+fn minimum_goal_entry(q: &Query<'_>, mode: &Projection<'_>, to: PlotId) -> u32 {
+    let tile = q.nav.tile(to);
+    let mut price = q
+        .nav
+        .minimum_entry(&q.profile, to)
+        .unwrap_or_else(|| tile.minimum());
+    for water in [false, true] {
+        let refill = q.profile.path_base(water);
+        if !refill.is_zero() {
+            price = price.min(refill);
+        }
+    }
+    let water = if mode.prefer_land && tile.water() {
+        WATER_PENALTY * 256
+    } else {
+        0
+    };
+    BASE + price.q8() * PRICE_SCALE + water
+}
+
+// Specialization of ordered_step for an empty, uncontrolled edge with
+// no domain or shore transition. Path timing pays any pending exit
+// charge. The member's own movement pays only the cached terrain price.
+#[inline(always)]
+fn cached_arrival(
+    q: &Query<'_>,
+    departure: Arrival,
+    to: PlotId,
+    water: bool,
+    initial: bool,
+    step: Mp,
+    limit: Mp,
+) -> Option<(Arrival, Mp)> {
+    let available = departure.remaining;
+    let charge = step + departure.exit_cost;
+    let now = !available.is_zero() && (available >= charge || initial && q.fresh);
+    if !now && !departure.can_stop {
+        return None;
+    }
+    let mp = if now {
+        available
+    } else if available.is_zero() {
+        q.profile.path_base(water)
+    } else {
+        Mp::ZERO
+    };
+    let price = if mp.is_zero() { charge } else { charge.min(mp) };
+    if price > limit {
+        return None;
+    }
+    Some((
+        Arrival {
+            plot: to,
+            turn: departure.turn + u32::from(!now),
+            remaining: mp - charge,
+            unit_remaining: departure.unit_remaining.map(|balance| {
+                (if now {
+                    balance
+                } else {
+                    q.lead_refill(departure, departure.embarked)
+                }) - step
+            }),
+            exit_cost: Mp::ZERO,
+            tunnel: false,
+            can_stop: true,
+            ..departure
+        },
+        price,
+    ))
+}
+
 /// TestMoveTo only needs to know whether a path exists. Expand the plots
 /// nearest the goal first, using only ones where the unit could wait. The
 /// weighted search visits every one of them too, whatever its route there,
@@ -162,8 +324,7 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
 ) -> bool {
     s.reset(q.geom.plot_count(), None, Mp::ZERO);
     let queue = &mut s.ordered;
-    queue.nodes.clear();
-    queue.open.clear();
+    queue.clear();
     let planning = q.planning();
     s.visits.clear();
     if planning {
@@ -174,31 +335,49 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
             defended: false,
         });
     }
-    queue.push(Node {
-        at: origin,
-        parent: NONE,
-        total: 0,
-        known: 0,
-        open: true,
-        water_stop: false,
-    });
+    queue.push(
+        Node {
+            at: origin,
+            parent: NONE,
+            total: 0,
+            known: 0,
+            water_stop: false,
+            skip_wait: false,
+        },
+        false,
+    );
+    let mut finish_at = u32::MAX;
+    let mut goal_id = NONE;
     while let Some((id, node)) = queue.pop() {
         // A voluntary stop has no children in a one-turn scout flood.
         // It still participates in the open-list ordering of equal costs.
         // PlotsOnly publishes each position once, at the full node.
-        if planning && mode.policy.exploring() && node.known != node.total {
-            continue;
+        if node.known != node.total {
+            // Waits immediately follow their original full node in storage.
+            // A decrease replaces just the full node, invalidating its hint.
+            let full = &queue.nodes[id as usize - 1];
+            if planning && mode.policy.exploring()
+                || SOLO && full.skip_wait && full.total == node.total
+            {
+                continue;
+            }
         }
         let p = node.at.plot;
-        if node.at.can_stop
-            && (Some(p) == q.goal
-                || mode.ring.is_some_and(|(center, range)| {
-                    mode.revealed.contains(p.index())
-                        && q.geom.distance(p, center) == range
-                        && q.nav.passable(&q.profile, p)
-                }))
+        let settled = node.total >= finish_at;
+        if settled
+            || node.at.can_stop
+                && (Some(p) == q.goal
+                    || mode.ring.is_some_and(|(center, range)| {
+                        mode.revealed.contains(p.index())
+                            && q.geom.distance(p, center) == range
+                            && q.nav.passable(&q.profile, p)
+                    }))
         {
-            let mut end = node;
+            let mut end = if settled {
+                queue.nodes[goal_id as usize]
+            } else {
+                node
+            };
             while end.parent != NONE {
                 s.results.push(end.at);
                 end = queue.nodes[end.parent as usize];
@@ -260,7 +439,22 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
         // Returning from fog can reset the departure domain below.
         let check_shore = !SOLO
             || q.profile.lead.domain == c6_rules::Domain::Land && (!revealed || !node.at.embarked);
-        let terrain = q.costs.filter(|_| SOLO && revealed && q.nav.explored(p));
+        let terrain = q
+            .costs
+            .filter(|_| {
+                SOLO && revealed
+                    && q.nav.explored(p)
+                    && node.at.embarked == q.profile.lead.embarked_at(from)
+            })
+            .map(|rows| &rows[p.index()]);
+        // Even a tiny unused balance is charged on a wait. Below two
+        // Q8 units the ordinary stop penalty alone can outweigh it.
+        let mut retry_wait = !SOLO
+            || PROBE
+            || planning
+            || node.at.remaining.q8() < 2
+            || node.parent == NONE
+            || mode.policy.exploring();
         let base = node.known + BASE;
         let cheapest = base + floor.q8() * PRICE_SCALE;
         // PathNodeExtraChildrenCount enumerates the live portal
@@ -305,20 +499,28 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                     if limit < floor {
                         continue;
                     }
-                    // Occupancy cannot discount known terrain. A fresh
-                    // move may pay just the balance, or one MP on refill.
-                    if limit < Mp::ONE
-                        && (node.at.remaining.is_zero() || limit < node.at.remaining)
-                        && known
-                        && dir < 6
-                        && let Some(costs) = terrain
-                        && q.nav.explored(to)
-                    {
-                        let price = costs[p.index()][dir];
-                        if price != u16::MAX && u32::from(price) > limit.q8() {
-                            continue;
-                        }
-                    }
+                }
+            }
+            let cached = if SOLO && !PROBE && !planning && dir < 6 && known && q.nav.explored(to) {
+                terrain.map(|row| row[dir])
+            } else {
+                None
+            };
+            if let Some(raw) = cached {
+                // This matches the cached domain. Occupants and closed
+                // borders can only further restrict terrain admission.
+                if raw == u16::MAX {
+                    continue;
+                }
+                // A fresh mover may pay only its balance. A later refill
+                // costs at least one MP, on top of a voluntary wait.
+                let cap = if node.parent == NONE && !node.at.remaining.is_zero() {
+                    node.at.remaining
+                } else {
+                    node.at.remaining + Mp::ONE
+                };
+                if u32::from(raw) > limit.q8() && limit < cap {
+                    continue;
                 }
             }
             // AddReachablePosition checks placement even at the frontier.
@@ -420,10 +622,58 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                     _ => {}
                 }
             }
-            let Some((mut at, mut cost)) =
-                q.ordered_step::<SOLO>(mode, departure, node.parent == NONE, to, edge, limit)
-            else {
-                continue;
+            // The cached price already includes terrain and river rules.
+            // Keep occupancy, control, domain changes and fog on ordered_step.
+            let (mut at, mut cost) = if let Some(raw) = cached
+                && edge.guarded.is_none()
+                && edge.occupants == Default::default()
+                && from.water() == tile.water()
+                && departure.embarked == q.profile.lead.embarked_at(tile)
+                && !q
+                    .nav
+                    .in_control_zone(&q.profile, to, q.profile.lead.started_embarked)
+            {
+                if q.profile.lead.denied(edge)
+                    || departure.turn == 0
+                        && q.avoid.is_some_and(|risk| {
+                            risk.levels[to.index()] != 0 && (!risk.water_only || tile.water())
+                        })
+                {
+                    continue;
+                }
+                let step = Mp::from_q8(raw.into());
+                let charge = step + departure.exit_cost;
+                let available = departure.remaining;
+                // A wait can gain by capping an expensive step at the
+                // refill or avoiding a stack penalty. Ordinary stops add
+                // at most 7 * 256, covered by the unused balance above.
+                if !retry_wait
+                    && charge >= available
+                    && (mode.state.has_any_unit(to)
+                        || charge > available + q.profile.path_base(tile.water()))
+                {
+                    retry_wait = true;
+                }
+                let Some(arrival) = cached_arrival(
+                    q,
+                    departure,
+                    to,
+                    tile.water(),
+                    node.parent == NONE,
+                    step,
+                    limit,
+                ) else {
+                    continue;
+                };
+                arrival
+            } else {
+                retry_wait = true;
+                let Some(step) =
+                    q.ordered_step::<SOLO>(mode, departure, node.parent == NONE, to, edge, limit)
+                else {
+                    continue;
+                };
+                step
             };
             if water_stop {
                 at.remaining = Mp::ZERO;
@@ -453,7 +703,7 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
             if PROBE && (slot.0 == s.generation || !at.can_stop) {
                 continue;
             }
-            let known = if PROBE {
+            let score = if PROBE {
                 q.goal.map_or(0, |g| q.geom.distance(to, g))
             } else {
                 add(node.known, edge_score(q, mode, at, cost))
@@ -461,30 +711,45 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
             let child = Node {
                 at,
                 parent: id,
-                known,
-                total: known,
-                open: true,
+                known: score,
+                total: score,
                 water_stop,
+                skip_wait: false,
             };
             if slot.0 == s.generation {
-                let prior = queue.nodes[slot.1 as usize];
-                if known < prior.known {
-                    queue.improve(slot.1, child);
+                if score >= queue.nodes[slot.1 as usize].known {
+                    continue;
                 }
-                continue;
+                queue.improve(slot.1, child);
+            } else {
+                let wait = !PROBE
+                    && (!planning || mode.policy.exploring())
+                    && !at.remaining.is_zero()
+                    && Some(to) != q.goal;
+                *slot = (s.generation, queue.push(child, wait));
             }
-            *slot = (s.generation, queue.push(child));
-            if !PROBE
-                && (!planning || mode.policy.exploring())
-                && !at.remaining.is_zero()
-                && Some(to) != q.goal
+            // Every future approach starts at or above the next total.
+            // Once even a minimum-price final edge would tie or lose,
+            // this path is settled. A conflicting stack could still end
+            // the search in failure, even on a more expensive approach.
+            if SOLO
+                && !PROBE
+                && !planning
+                && mode.ring.is_none()
+                && Some(to) == q.goal
+                && known
+                && !q.nav.conflict(&q.profile, to)
             {
-                let mut partial = child;
-                partial.known = add(known, at.remaining.q8().saturating_mul(PRICE_SCALE));
-                partial.at.remaining = Mp::ZERO;
-                queue.push(partial);
+                finish_at = score.saturating_sub(minimum_goal_entry(q, mode, to));
+                goal_id = slot.1;
             }
+        }
+        if !retry_wait {
+            queue.nodes[id as usize].skip_wait = true;
         }
     }
     planning
 }
+
+#[cfg(test)]
+mod tests;
