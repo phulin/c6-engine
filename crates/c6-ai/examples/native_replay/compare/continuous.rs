@@ -818,6 +818,41 @@ impl Run {
             }
             return Ok(());
         }
+        // These are nested consequences of a declaration or envoy change.
+        // The initiating order must already have brought the ally into war.
+        if a["name"] == "declare_war" {
+            let actor = seat(number(a, "owner")?);
+            let s = self.sim.state();
+            use c6_sim::state::diplomacy::WarCause::*;
+            let target = seat(number(a, "choice")?);
+            let cause = match a["arg"].as_i64().ok_or("missing declaration cause")? as i32 {
+                1348783716 => Some(Suzerain(s.suzerain(actor).ok_or("missing suzerain")?)),
+                -82274681 => Some(DefensivePact),
+                32824901 => Some(Emergency),
+                _ => None,
+            };
+            if let Some(cause) = cause {
+                let war = s.diplomacy().get(actor, target);
+                // Opposing city-states can both declare in one call. Each
+                // follows its own patron, but SetAtWar stores only the last
+                // initiator. Verify both patrons in the overwritten direction.
+                let reciprocal = matches!(cause, Suzerain(patron)
+                    if war.war_changed_turn == s.turn()
+                        && s.is_at_war(patron, target)
+                        && s.suzerain(target).is_some_and(|other|
+                            s.is_at_war(other, actor)
+                                && s.diplomacy().get(target, actor).initiated_war == Some(Suzerain(other))));
+                return if war.at_war && (war.initiated_war == Some(cause) || reciprocal) {
+                    Ok(())
+                } else {
+                    Err(format!(
+                        "expected {actor:?} to join war against {target:?} via {cause:?}, got {:?}",
+                        war.initiated_war
+                    )
+                    .into())
+                };
+            }
+        }
         if super::controller::automatic_peace(a) {
             let actor = seat(number(a, "owner")?);
             let target = seat(number(a, "choice")?);
@@ -1004,39 +1039,6 @@ impl Run {
         let s = self.sim.state();
         let name = a["name"].as_str().ok_or("no name")?;
         let player = s.players().get(actor).ok_or("missing player")?;
-        // These are nested consequences of a declaration or envoy change.
-        // The initiating order must already have brought the ally into war.
-        if name == "declare_war" {
-            use c6_sim::state::diplomacy::WarCause::*;
-            let target = seat(number(a, "choice")?);
-            let cause = match a["arg"].as_i64().ok_or("missing declaration cause")? as i32 {
-                1348783716 => Some(Suzerain(s.suzerain(actor).ok_or("missing suzerain")?)),
-                -82274681 => Some(DefensivePact),
-                32824901 => Some(Emergency),
-                _ => None,
-            };
-            if let Some(cause) = cause {
-                let war = s.diplomacy().get(actor, target);
-                // Opposing city-states can both declare in one call. Each
-                // follows its own patron, but SetAtWar stores only the last
-                // initiator. Verify both patrons in the overwritten direction.
-                let reciprocal = matches!(cause, Suzerain(patron)
-                    if war.war_changed_turn == s.turn()
-                        && s.is_at_war(patron, target)
-                        && s.suzerain(target).is_some_and(|other|
-                            s.is_at_war(other, actor)
-                                && s.diplomacy().get(target, actor).initiated_war == Some(Suzerain(other))));
-                return if war.at_war && (war.initiated_war == Some(cause) || reciprocal) {
-                    Ok(())
-                } else {
-                    Err(format!(
-                        "expected {actor:?} to join war against {target:?} via {cause:?}, got {:?}",
-                        war.initiated_war
-                    )
-                    .into())
-                };
-            }
-        }
         let active = s.active_player();
         let recipient_turn = name == "deal" && seat(number(a, "target")?) == active;
         if (actor != active && !recipient_turn) || a["turn"] != s.turn() {
