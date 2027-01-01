@@ -549,7 +549,7 @@ impl crate::WorldMut<'_> {
         } = *route;
         let steps = &mut route.steps;
         let second_check = !route.resumed || order.route.attacking();
-        let reached_stop = std::mem::take(&mut route.reached_stop);
+        let new_path = std::mem::take(&mut route.reached_stop) || (steps.is_empty() && !retry);
         // UpdatePathCache first retries a newly visible destination.
         // At the old visibility boundary try this turn's stop, then
         // fall back to the original goal if that stop became illegal.
@@ -602,10 +602,10 @@ impl crate::WorldMut<'_> {
                 );
             }
             self.route_to(cursor, destination, order, steps);
-            // After consuming an intermediate path, Update's first check
-            // rebuilt the route. Movement now asks for this turn's stop
-            // on that new path (Windows 55, 1753497).
-            if reached_stop
+            // On a fresh order or after consuming an intermediate path,
+            // Update's first check built the route. Movement then asks
+            // for this turn's stop (Windows 55, 1753497 and 1884366).
+            if new_path
                 && second_check
                 && steps
                     .last()
