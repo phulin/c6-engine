@@ -526,3 +526,26 @@ fn historical_agenda_accelerates_the_holders_grievance_decay() {
         assert_eq!(w.state().diplomacy().get(A, B).grievances, 20);
     });
 }
+
+// Windows 55, 899825. A Battering Ram cannot be captured. The victory
+// spreads religion around the Cavalry's original plot before it advances.
+#[test]
+fn byzantine_cavalry_spreads_religion_when_destroying_support() {
+    let (mut sim, (city, faith, attacker)) = scenario(&[PlayerKind::Major; 2], |w| {
+        w.set_leader(A, Some(Leader::BasilII));
+        let city = found(w, A, 5);
+        let faith = religion(w, A, city);
+        w.set_religion(A, Some(faith));
+        w.set_war(A, B, true);
+        spawn(w, B, UnitKind::BatteringRam, 12);
+        (city, faith, spawn(w, A, UnitKind::Cavalry, 11))
+    });
+    let pressure = |s: &GameState| s.cities().get(city).unwrap().pressure_q8(faith);
+    let before = pressure(sim.state());
+    let plan =
+        c6_sim::combat::prepare_unit_attack(sim.state(), A, attacker, AttackMode::Melee, plot(12))
+            .unwrap();
+    c6_sim::combat::apply_unit_attack(&mut sim.world_mut(), plan);
+    assert_eq!(sim.state().units().get(attacker).unwrap().plot, plot(12));
+    assert_eq!(pressure(sim.state()) - before, 250 * 256);
+}
