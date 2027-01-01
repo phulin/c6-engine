@@ -39,15 +39,7 @@ fn unworkable(s: &GameState, p: PlotId) -> bool {
 impl TileDerived {
     pub(crate) fn build(s: &GameState, p: PlotId) -> Self {
         let b = s.board();
-        let actor = b.owner(p);
-        let jobs = if unworkable(s, p) {
-            Default::default()
-        } else {
-            super::citizens::specialists(s, p).unwrap_or_else(|| super::citizens::Jobs {
-                capacity: 1,
-                yields: tile::<false>(s, p, actor),
-            })
-        };
+        let (jobs, natural) = tile(s, p, b.owner(p));
         let adjacency = b
             .district(p)
             .and_then(|id| s.districts().get(id))
@@ -59,7 +51,7 @@ impl TileDerived {
             appeal: s.tile(p).appeal,
             jobs,
             adjacency,
-            natural: tile::<true>(s, p, actor),
+            natural,
         }
     }
 }
@@ -69,26 +61,28 @@ pub fn plot_yields(state: &GameState, plot: PlotId, observer: Option<PlayerId>) 
     if state.board().owner(plot).is_some() {
         return state.tile(plot).jobs.yields;
     }
-    tile::<false>(state, plot, observer)
+    tile(state, plot, observer).0.yields
 }
 
 /// XP2 compares the full plot with its natural output. Plot modifiers
 /// supplied by buildings and policies count even when the tile is unworked.
 pub(crate) fn developed_yields(s: &GameState, p: PlotId, actor: PlayerId) -> Yields {
-    let natural = || tile::<true>(s, p, Some(actor));
-    let base = if s.board().owner(p).is_some() {
-        s.tile(p).natural
-    } else {
-        natural()
-    };
-    plot_yields(s, p, Some(actor)) - base
+    if s.board().owner(p).is_some() {
+        let t = s.tile(p);
+        return t.jobs.yields - t.natural;
+    }
+    let (jobs, natural) = tile(s, p, Some(actor));
+    jobs.yields - natural
 }
 
-fn tile<const NATURAL: bool>(
+// Natural and developed output share terrain, resource visibility and
+// natural wonder adjacency. Apply the center minimum only to developed
+// output, before adding either kind of adjacency.
+fn tile(
     state: &GameState,
     plot: PlotId,
     observer: Option<PlayerId>,
-) -> Yields {
+) -> (super::citizens::Jobs, Yields) {
     let rules = state.rules();
     // XP2 GetYield retains terrain and resource output under fallout.
     // Citizen assignment checks IsAllowedToWorkFallout, which permits a
@@ -102,18 +96,10 @@ fn tile<const NATURAL: bool>(
     // Impassable terrain and features also return zero before adjacency.
     // This applies even to unowned plots scored for border expansion.
     if unworkable(state, plot) {
-        return Yields::ZERO;
+        return Default::default();
     }
-    if (NATURAL || b.owner(plot).is_none())
-        && let Some(specialists) = super::citizens::specialists(state, plot)
-    {
-        // District workers contribute only to the developed plot. XP2
-        // returns zero before reading citizen yields in the natural pass.
-        return if NATURAL {
-            Yields::ZERO
-        } else {
-            specialists.yields
-        };
+    if let Some(jobs) = super::citizens::specialists(state, plot) {
+        return (jobs, Yields::ZERO);
     }
     let mut y = b.terrain(plot).base_yields();
     // Only Inca mountains pass the workability check.
@@ -130,6 +116,7 @@ fn tile<const NATURAL: bool>(
     let terrain_yields = y;
     let mut doubled = false;
     let mut adjacent = Yields::ZERO;
+    let mut natural_adjacent = Yields::ZERO;
     if let Some(site) = b.landmark(plot) {
         y = site.yields;
         if let Some((era, bonus)) = site.era_yields
@@ -146,10 +133,9 @@ fn tile<const NATURAL: bool>(
     y += disasters.fertility(plot);
     // Great Bath counts all historical floods of the plot's river, including
     // events before construction and floods mitigated by a Dam.
-    if !NATURAL
-        // GetRiverInstanceForFloodplain uses the first registered
-        // river at a confluence, independent of the current feature.
-        && let Some(floodplain) = b.floodplain_rivers(plot).iter().min_by_key(|f| f.river)
+    // GetRiverInstanceForFloodplain uses the first registered
+    // river at a confluence, independent of the current feature.
+    let bath = if let Some(floodplain) = b.floodplain_rivers(plot).iter().min_by_key(|f| f.river)
         && let Some(river) = disasters.river(floodplain.river)
         && let Some(city) = b.city_owner(plot)
         && rules
@@ -157,8 +143,10 @@ fn tile<const NATURAL: bool>(
             .iter()
             .any(|w| w.prevents_floods && state.operating_wonder_city(w.kind) == Some(city))
     {
-        y.faith += 100 * river.floods.iter().sum::<u32>() as i32;
-    }
+        100 * river.floods.iter().sum::<u32>() as i32
+    } else {
+        0
+    };
     for n in b
         .geometry()
         .neighbors_raw(plot)
@@ -173,18 +161,17 @@ fn tile<const NATURAL: bool>(
                 y += terrain_yields;
                 doubled = true;
             }
+            natural_adjacent += w.adjacent;
             adjacent += w.adjacent;
         }
         // The terrain modifier reads the adjacent improvement type even when pillaged.
-        if !NATURAL
-            && b.terrain(plot) == c6_rules::Terrain::Mountain
+        if b.terrain(plot) == c6_rules::Terrain::Mountain
             && b.improvement(n) == Some(c6_core::ImprovementKind::TerraceFarm)
             && b.owner(n) == b.owner(plot)
         {
             adjacent.food += 100;
         }
-        if !NATURAL
-            && let Some(k) = b.improvement(n)
+        if let Some(k) = b.improvement(n)
             && let Some((food, production)) = rules.improvement(k).nazca_unlocks
             && !b.is_improvement_pillaged(n)
             && b.owner(n) == b.owner(plot)
@@ -207,10 +194,7 @@ fn tile<const NATURAL: bool>(
         // XP2 evaluates each adjacent district independently. The receiving
         // tile can belong to a different city of the same player. Only
         // pillaging the source building itself suppresses this bonus.
-        if !NATURAL
-            && unimproved
-            && let Some(d) = b.district(n).and_then(|id| state.districts().get(id))
-        {
+        if unimproved && let Some(d) = b.district(n).and_then(|id| state.districts().get(id)) {
             let rows = &rules.district(d.kind).adjacent_appeal_yields;
             if !rows.is_empty()
                 && let Some(source) = state.cities().get(d.city)
@@ -242,8 +226,9 @@ fn tile<const NATURAL: bool>(
         }
     }
 
-    if !NATURAL
-        && b.owner(plot).is_some()
+    let mut natural = y + natural_adjacent;
+    y.faith += bath;
+    if b.owner(plot).is_some()
         && let Some(imp) = b.improvement(plot)
         && !b.is_improvement_pillaged(plot)
     {
@@ -275,24 +260,31 @@ fn tile<const NATURAL: bool>(
     }
     // XP2 raises the developed terrain, feature and resource yields to the
     // center minimum before adjacent features, plot effects and drought.
-    if !NATURAL && state.city_at_plot(plot).is_some() {
+    if state.city_at_plot(plot).is_some() {
         y = center_minimum(y);
     }
     y += adjacent;
-    if !NATURAL && crate::progression::parks::forestry(state, plot) {
+    if crate::progression::parks::forestry(state, plot) {
         y.gold += 200;
     }
     // CityPlots creates the plot yield effect on acquisition. A prospective
     // owner cannot apply their plot modifiers to a border candidate.
-    if !NATURAL && let Some(player) = b.owner(plot) {
+    if let Some(player) = b.owner(plot) {
         let mut ctx = Evaluation::for_player(state, player);
         ctx.plot = Some(plot);
         y += ctx.sum_yields(TargetKind::Plot, Channel::YieldFlat);
     }
     if crate::disasters::drought_penalty(state, plot) {
         y.food = (y.food - 100).max(0);
+        natural.food = (natural.food - 100).max(0);
     }
-    y
+    (
+        super::citizens::Jobs {
+            capacity: 1,
+            yields: y,
+        },
+        natural,
+    )
 }
 
 /// City center plot yields: terrain+feature raised to minimum 2 Food / 1 Production.

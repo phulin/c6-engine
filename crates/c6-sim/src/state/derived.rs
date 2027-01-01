@@ -663,16 +663,47 @@ impl GameState {
         plots.sort_unstable();
         plots.dedup();
         self.refresh_tiles(&plots);
-        let mut affected = cities.to_vec();
-        for p in plots {
-            if let Some(id) = self.board().city_owner(p)
-                && !affected.contains(&id)
-            {
-                affected.push(id);
+        self.plot_income(&plots, cities);
+    }
+
+    fn plot_income(&mut self, plots: &[PlotId], cities: &[CityId]) {
+        // Always refresh the edited cities. Across a border, a district,
+        // center or water-dependent amenity can change fixed output even
+        // when the plot is unworked. Other neighbors only contribute labor.
+        let mut affected: Vec<_> = cities.iter().map(|&id| (id, true)).collect();
+        for &p in plots {
+            let Some(id) = self.board().city_owner(p) else {
+                continue;
+            };
+            if cities.contains(&id) {
+                continue;
+            }
+            let Some(c) = self.cities().get(id) else {
+                continue;
+            };
+            let fixed = p == c.plot
+                || self.board().district(p).is_some()
+                || self.board().wonder(p).is_some()
+                || self
+                    .board()
+                    .improvement(p)
+                    .is_some_and(|k| self.rules().improvement(k).water_amenity);
+            if fixed || c.worked_plots.contains(&p) {
+                if let Some((_, full)) = affected.iter_mut().find(|(other, _)| *other == id) {
+                    *full |= fixed;
+                } else {
+                    affected.push((id, fixed));
+                }
+            } else {
+                self.touch_city(id);
             }
         }
-        for city in affected {
-            self.local_income(city);
+        for (city, full) in affected {
+            if full {
+                self.local_income(city);
+            } else {
+                self.refresh_workers(city);
+            }
         }
     }
 
@@ -686,7 +717,7 @@ impl GameState {
                 .into_iter()
                 .filter_map(PlotId::into_option)
             {
-                if self.board().owner(n).is_some() {
+                if self.board().city_owner(n) != Some(c.id) && self.board().owner(n).is_some() {
                     plots.push(n);
                 }
             }
@@ -803,7 +834,7 @@ impl GameState {
                 plots.extend_from_slice(&city.territory);
             }
         }
-        self.refresh_territory(plots, &[]);
+        self.refresh_territory(plots, self.board().city_owner(p).as_slice());
     }
 
     pub(super) fn refresh_era_yields(&mut self) {
@@ -965,37 +996,18 @@ impl GameState {
         old: crate::visibility::PlotKnowledge,
         new: crate::visibility::PlotKnowledge,
     ) {
-        let affected = economy::adjacency::resource_dependents(self, viewer, plot, old, new);
-        let mut cities = Vec::new();
-        for p in affected.into_iter().filter_map(PlotId::into_option) {
+        let mut plots = economy::adjacency::resource_dependents(self, viewer, plot, old, new);
+        let mut changed = 0;
+        for p in plots.into_iter().filter_map(PlotId::into_option) {
             let tile = economy::TileDerived::build(self, p);
-            if tile == *self.tile(p) {
-                continue;
-            }
-            Arc::make_mut(&mut self.derived_mut().tiles)[p.index()] = tile;
-            let Some(id) = self.board().city_owner(p) else {
-                continue;
-            };
-            let Some(city) = self.cities().get(id) else {
-                continue;
-            };
-            let full = city.plot == p || self.board().district(p).is_some();
-            if full || city.worked_plots.contains(&p) {
-                if let Some((_, local)) = cities.iter_mut().find(|(other, _)| *other == id) {
-                    *local |= full;
-                } else {
-                    cities.push((id, full));
-                }
-            } else {
-                self.touch_city(id);
+            if tile != *self.tile(p) {
+                Arc::make_mut(&mut self.derived_mut().tiles)[p.index()] = tile;
+                plots[changed] = p;
+                changed += 1;
             }
         }
-        for (id, full) in cities {
-            if full {
-                self.local_income(id);
-            } else {
-                self.refresh_workers(id);
-            }
+        if changed != 0 {
+            self.plot_income(&plots[..changed], &[]);
         }
     }
 

@@ -554,8 +554,40 @@ impl WorldMut<'_> {
                     .get(site)
                     .is_some_and(|c| c.owner == player || index == ibrahim)
                 {
-                    self.state.city_tables(site);
-                    self.state.owned_yields(&[site]);
+                    self.state.refresh_city_effects(&[site], false);
+                    // Only Liang's improvements and Reyna's forestry and
+                    // renewable grants change individual plot output.
+                    let changed = |title: GovernorPromotion| {
+                        let active = |(at, established, earned): (CityId, bool, u8)| {
+                            at == site && established && earned & title.bit() != 0
+                        };
+                        index == title.governor() as usize && active(old) != active(new)
+                    };
+                    let forest = changed(GovernorPromotion::ForestryManagement);
+                    let energy = changed(GovernorPromotion::RenewableEnergy);
+                    if forest || energy || index == GovernorKind::Liang as usize {
+                        let board = self.board();
+                        let plots: Vec<_> = self
+                            .state
+                            .cities
+                            .get(site)
+                            .unwrap()
+                            .territory
+                            .iter()
+                            .copied()
+                            .filter(|&p| {
+                                if let Some(kind) = board.improvement(p) {
+                                    let def = self.rules().improvement(kind);
+                                    (energy && def.renewable_power > 0)
+                                        || def.governor.is_some_and(|(title, _)| changed(title))
+                                } else {
+                                    forest && board.has_feature(p)
+                                }
+                            })
+                            .collect();
+                        self.state.tile_output(&plots);
+                    }
+                    self.state.local_income(site);
                     self.state.refresh_city_trade(site);
                 }
             }
