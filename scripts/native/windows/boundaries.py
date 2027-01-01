@@ -295,6 +295,8 @@ def labels(data, header, names, catalog, rivers):
     # history makes its tail variable in size. Read only the name marker.
     named = []
     for i, (_, banks, _, _) in enumerate(rivers):
+        if not banks:  # Unused river ID in the opening.
+            continue
         tag = struct.pack(f"<{2 + len(banks)}I", i, len(banks), *banks)
         pos = data.index(tag)
         version, name = struct.unpack_from("<Ii", data, pos - 8)

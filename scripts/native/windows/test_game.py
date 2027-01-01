@@ -6,10 +6,25 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from boundaries import labels
 from congress import ballots
 from promises import decisions
 from timeline import draw_source, request_details, records, transitions
-from game import canceled_order, selected_belief, replay, work_created
+from game import canceled_order, selected_belief, replay, rivers, work_created
+
+
+class Rivers(unittest.TestCase):
+    def test_name_after_unused_river_id(self):
+        # Two River v4 records with IDs 0 and 2, as in the gap on seed 59.
+        fields = [4, 3, 2,
+                  4, -1, 0, 2, 300, 301, 0, -1, 0, 0, 0, 0, 0,
+                  4, 55, 2, 2, 400, 401, 0, 0, 0, 0, 0, 0, 0]
+        data = struct.pack(f"<I5sI{len(fields)}i", 5, b"River", 4 * len(fields), *fields)
+        opening = rivers(data)
+        self.assertEqual(opening[2][1], (400, 401))
+        with patch("boundaries.territories", return_value=[]):
+            names = labels(data, {"seats": []}, {}, (), opening)
+        self.assertEqual(names["named_rivers"], [2])
 
 
 class Congress(unittest.TestCase):

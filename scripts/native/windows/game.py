@@ -267,8 +267,8 @@ def volcanoes(data, plots):
 
 def rivers(data):
     data = component(data, b"River")
-    version, count, size = struct.unpack_from("<3I", data)
-    if version != 4 or count != size or size > 3404:
+    version, next_id, size = struct.unpack_from("<3I", data)
+    if version != 4 or not size <= next_id <= 3404:
         raise ValueError("unexpected river component")
     offset = 12
 
@@ -284,19 +284,21 @@ def rivers(data):
             raise ValueError("bad river list")
         return read(count * width)
 
-    result = []
-    for n in range(count):
+    # Array indices are Windows river IDs. Map generation can leave gaps.
+    result = [[False, (), (), []] for _ in range(next_id)]
+    for _ in range(size):
         version, name, river = read(3)
         banks, flood = vector(), vector()
         read(1)  # civilization that discovered the river
-        if version != 4 or river != n or vector() or vector(4):
+        if (version != 4 or not 0 <= river < next_id or not banks
+                or result[river][1] or vector() or vector(4)):
             raise ValueError("expected opening river")
         edges = vector(2)
         vector()  # recurrence periods
         vector()  # probabilities
         if not set(flood) <= set(banks) or not set(edges) <= set(banks):
             raise ValueError("bad river bank")
-        result.append([name != -1, banks, flood, list(zip(edges[::2], edges[1::2]))])
+        result[river] = [name != -1, banks, flood, list(zip(edges[::2], edges[1::2]))]
     return result
 
 
