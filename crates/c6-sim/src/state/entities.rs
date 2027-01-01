@@ -901,9 +901,9 @@ pub struct City {
     /// Positive additions change only one contender. Rebuild both fields
     /// when removing rows, replacing the collection or restoring a game.
     #[serde(skip)]
-    pub(in crate::state) pressure_total_q8: i64,
+    pub pressure_total_q8: i64,
     #[serde(skip)]
-    pub(in crate::state) pressure_leader: usize,
+    pub pressure_leader: usize,
     /// Updated with pressure and population before conversion effects run.
     pub majority: Option<(ReligionId, u16)>,
     pub inherited_religion: crate::state::InheritedReligion,
