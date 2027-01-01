@@ -6,19 +6,27 @@ use c6_sim::{
     state::congress::{Resolution, Target, UnitCost, Vote},
 };
 
-fn matches(s: &GameState, target: Target, ballot: &Value) -> bool {
+fn matches(s: &GameState, target: Target, ballot: &crate::archive::ArchivedBallot) -> bool {
+    use crate::archive::ArchivedTarget;
     use Target::*;
     use c6_rules::CompetitionKind as C;
     use c6_sim::state::congress::EmergencyKind as E;
-    let value = &ballot["target"];
-    let name = value.as_str().unwrap_or_default();
+    let (name, value) = match ballot.target.as_ref() {
+        Some(ArchivedTarget::Name(k)) => (k.as_str(), None),
+        Some(ArchivedTarget::Index(i)) => ("", Some(*i)),
+        None => ("", None),
+    };
     let class = |prefix: &str, kind: String| {
         name.strip_prefix(prefix)
             .is_some_and(|v| v.replace('_', "").eq_ignore_ascii_case(&kind))
     };
-    let player = |id| value.as_u64().is_some_and(|n| seat(n as u32) == id);
+    let player = |id| {
+        value
+            .and_then(|n| u32::try_from(n).ok())
+            .is_some_and(|n| seat(n) == id)
+    };
     let rules = s.rules();
-    match (ballot["issue"].as_str().unwrap_or_default(), target) {
+    match (ballot.issue.as_str(), target) {
         (issue, Emergency(key)) => {
             player(key.target)
                 && issue
@@ -74,25 +82,25 @@ fn matches(s: &GameState, target: Target, ballot: &Value) -> bool {
                 | ("FEATURE_JUNGLE", c6_rules::Feature::Rainforest)
                 | ("FEATURE_MARSH", c6_rules::Feature::Marsh)
         ),
-        ("WC_RES_HERITAGE_ORG", Heritage(k)) => value == k as u8,
+        ("WC_RES_HERITAGE_ORG", Heritage(k)) => value == Some(k as i64),
         ("WC_RES_MERCENARY_COMPANIES", Cost(k)) => {
             value
-                == match k {
+                == Some(match k {
                     UnitCost::Production => 1,
                     UnitCost::Gold => 2,
                     UnitCost::Faith => 5,
-                }
+                })
         }
         _ => false,
     }
 }
 
 impl Run {
-    pub(super) fn congress(&mut self, row: &Value) -> Result<()> {
-        for ballot in row["ballots"].as_array().ok_or("missing ballots")? {
-            let actor = seat(number(ballot, "owner")?);
+    pub(super) fn congress(&mut self, row: &Event) -> Result<()> {
+        for ballot in row.ballots.as_deref().ok_or("missing ballots")? {
+            let actor = seat(ballot.owner);
             let state = self.sim.state();
-            if state.turn() != row["turn"] || state.active_player() != actor {
+            if state.turn() != row.turn || state.active_player() != actor {
                 return Err(format!(
                     "expected {actor:?} to vote, got {:?} on turn {}",
                     state.active_player(),
@@ -107,16 +115,16 @@ impl Run {
                 .find(|&t| matches(state, t, ballot))
                 .ok_or_else(|| {
                     format!(
-                        "unavailable ballot {ballot}, agenda {:?}",
+                        "unavailable ballot {ballot:?}, agenda {:?}",
                         state.congress().agenda
                     )
                 })?;
-            let support = ballot["support"].as_bool().ok_or("missing side")?;
+            let support = ballot.support;
             self.issue(
                 actor,
                 Command::Vote(Vote {
                     choice: Resolution { target, support },
-                    votes: number(ballot, "votes")?.try_into()?,
+                    votes: ballot.votes.try_into()?,
                 }),
             )?;
         }

@@ -171,6 +171,7 @@ run=artifacts/windows-xp2/installed/seed-52
 python3 -B scripts/native/windows/game.py "$run"
 python3 -B scripts/native/windows/boundaries.py "$run" > "$run/boundaries.jsonl"
 cargo build --release --locked -p c6-ai --example native_replay
+target/release/examples/native_replay --compile "$run"
 target/release/examples/native_replay --from-start "$run"
 ```
 

@@ -141,7 +141,17 @@ pub(super) fn key(s: &str) -> &str {
 
 impl Template {
     pub fn new(header: &Value, start: &Value) -> Result<Self, String> {
-        let sim = opening::load(header, start)?;
+        if start["kind"] != "frame" || start["turn"] != 1 || start["step"] != 0 {
+            return Err("wrong opening".into());
+        }
+        let setup: (crate::archive::Header, crate::archive::Opening) =
+            serde_json::from_value(serde_json::json!([header, start]))
+                .map_err(|e| e.to_string())?;
+        let bytes = rkyv::to_bytes::<_, 4096>(&setup).map_err(|e| e.to_string())?;
+        let (config, opening) =
+            rkyv::check_archived_root::<(crate::archive::Header, crate::archive::Opening)>(&bytes)
+                .map_err(|e| e.to_string())?;
+        let sim = opening::load(config, opening)?;
         let mut base = sim.snapshot();
         let ids: Vec<_> = base.units().iter().map(|(id, _)| id).collect();
         let mut ctx = SimRuntime::setup();

@@ -1,7 +1,10 @@
 //! Stop at the first disagreement. Later inputs never overwrite simulated state.
-use super::controller::{Recorded, civic, number, policy_command};
+use super::controller::{Recorded, civic, policy_command};
 use super::*;
-use crate::{opening, rows};
+use crate::{
+    archive::{ArchivedCheckpoint as Checkpoint, ArchivedUnit as SampleUnit},
+    opening,
+};
 use c6_core::CityId;
 use c6_sim::state::{
     GameState, Phase,
@@ -23,7 +26,7 @@ mod spies;
 
 enum Subject {
     Unit(UnitId, Option<(i64, bool)>),
-    DelayedMove(Value),
+    DelayedMove(crate::archive::Unit),
     NestedUnit(UnitId),
     OpeningRebase(UnitId),
     ReturnedLevy(String),
@@ -68,22 +71,28 @@ impl Run {
         Ok(id)
     }
 
-    fn sample(&mut self, b: &Value, kind: &str) -> Result<UnitId> {
-        let actor = seat(number(b, "owner")?);
-        let local = number(b, "id")?;
+    fn sample(&mut self, b: &SampleUnit, kind: &str) -> Result<UnitId> {
+        let actor = seat(b.owner);
+        let local = b.id;
         let id = self.bind_unit(actor, local, b, kind)?;
-        self.check(id, &serde_json::from_value(b.clone())?)?;
+        self.check(id, b, b.values())?;
         Ok(id)
     }
 
-    fn bind_unit(&mut self, actor: PlayerId, local: u32, b: &Value, kind: &str) -> Result<UnitId> {
+    fn bind_unit(
+        &mut self,
+        actor: PlayerId,
+        local: u32,
+        b: &SampleUnit,
+        kind: &str,
+    ) -> Result<UnitId> {
         let s = self.sim.state();
         let id = match self.units.get(&(actor, local)) {
             Some(&id) => id,
             None => {
                 let matches = s.units().iter().filter(|(id, u)| {
                     u.owner == actor
-                        && u.plot == crate::plot(b)
+                        && u.plot == c6_core::PlotId::new((b.x + 74 * b.y) as u32)
                         && s.rules().unit(u.kind).key.eq_ignore_ascii_case(key(kind))
                         && !self.units.values().any(|bound| bound == id)
                 });
@@ -91,7 +100,7 @@ impl Run {
                 let first = candidates.next().ok_or_else(|| {
                     format!(
                         "no {kind} for {actor:?}/{local} at {}, unbound {:?}",
-                        crate::plot(b).index(),
+                        c6_core::PlotId::new((b.x + 74 * b.y) as u32).index(),
                         s.units()
                             .iter()
                             .filter(
@@ -134,14 +143,20 @@ impl Run {
 
     // A unit can be created and removed between samples, e.g. a
     // captured Builder. Its delayed roster slot still identifies it.
-    fn check_delayed(&self, owner: PlayerId, local: u32, unit: &Value, name: &str) -> Result<()> {
+    fn check_delayed(
+        &self,
+        owner: PlayerId,
+        local: u32,
+        unit: &SampleUnit,
+        name: &str,
+    ) -> Result<()> {
         let state = self.sim.state();
         let (kind, hp) = state
             .players()
             .get(owner)
             .and_then(|p| p.delayed_unit_at((local & 0xffff) as usize))
             .ok_or_else(|| format!("missing delayed unit {owner:?}/{local} {name}"))?;
-        if unit["damage"] != 100 - hp.max(0)
+        if unit.damage != 100 - hp.max(0)
             || !state.rules().unit(kind).key.eq_ignore_ascii_case(key(name))
         {
             return Err(format!("unexpected delayed unit {kind:?} with {hp} HP").into());
@@ -149,9 +164,9 @@ impl Run {
         Ok(())
     }
 
-    fn check(&self, id: UnitId, row: &Sample) -> Result<()> {
+    fn check(&self, id: UnitId, row: &SampleUnit, want: Values) -> Result<()> {
         let got = actual(self.sim.state().units().get(id));
-        let want = expected(row);
+
         let n = if want[0] < 0 && self.sim.state().units().get(id).is_none() {
             1
         } else {
@@ -169,9 +184,9 @@ impl Run {
         Ok(())
     }
 
-    fn cursor(&self, a: &Value) -> Result<()> {
+    fn cursor(&self, a: &Event) -> Result<()> {
         let cursor = self.sim.state().rng().gameplay;
-        if let Some(expected) = a["calls"].as_u64()
+        if let Some(expected) = a.calls.as_ref().copied().map(u64::from)
             // The enclosing operation has completed before a nested
             // result is read. Later rolls are checked at their own rows.
             && (u64::from(cursor.call_count()) < expected
@@ -230,36 +245,35 @@ impl Run {
         self.issue(actor, end)
     }
 
-    fn boundary(&mut self, a: &Value) -> Result<()> {
-        if a["terminal"] != true
-            && let Some(id) = a["selected"].as_u64()
+    fn boundary(&mut self, f: &Checkpoint) -> Result<()> {
+        let a = &f.roster;
+        if !f.terminal
+            && let Some(id) = a.selected.as_ref().copied()
             && (self.sim.state().phase() != Phase::Starting
-                || self.sim.state().active_player() != seat(id as u32))
+                || self.sim.state().active_player() != seat(id))
         {
             return Err("wrong player handoff".into());
         }
         let rng = self.sim.state().rng().gameplay;
-        let cursor = json!([rng.seed(), rng.call_count()]);
-        if a["random"] != cursor {
-            return Err(format!("RNG expected {}, got {cursor}", a["random"]).into());
+        let cursor = [rng.seed(), rng.call_count()];
+        if a.random != cursor {
+            return Err(format!("RNG expected {:?}, got {cursor:?}", a.random).into());
         }
-        let units = a["units"].as_array().ok_or("no units")?;
+        let units = &a.units;
         self.spies.retain(|&(p, local), _| {
-            units.iter().any(|u| {
-                u["unit_key"] == "UNIT_SPY"
-                    && u["id"] == local
-                    && u["owner"].as_u64().is_some_and(|raw| seat(raw as u32) == p)
-            })
+            units
+                .iter()
+                .any(|u| u.unit_key == "UNIT_SPY" && u.id == local && seat(u.owner) == p)
         });
         let mut roster = BTreeSet::new();
         let mut dead = 0;
         let mut off_map = 0;
-        for u in units {
+        for u in units.iter() {
             // Dead and expended units can remain in a save until roster cleanup.
             // A levy can return and be removed during the same city capture.
             // A defeated owner has no live roster to bind it against.
-            if u["x"] == -9999 && u["y"] == -9999 && u["unit_key"] != "UNIT_SPY" {
-                let handle = (seat(number(u, "owner")?), number(u, "id")?);
+            if u.x == -9999 && u.y == -9999 && u.unit_key != "UNIT_SPY" {
+                let handle = (seat(u.owner), u.id);
                 // Failed InitUnit placement leaves a live off-map unit.
                 // Verify its actual roster slot and counters on every save.
                 let slot = (handle.1 & 0xffff) as usize;
@@ -272,7 +286,7 @@ impl Run {
                     && let Some(unit) = s.units().get(id)
                     && unit.plot.is_none()
                 {
-                    let name = u["unit_key"].as_str().ok_or("unit key")?;
+                    let name = u.unit_key.as_str();
                     if !s
                         .rules()
                         .unit(unit.kind)
@@ -283,10 +297,10 @@ impl Run {
                     {
                         return Err(format!("wrong off-map unit at {handle:?}").into());
                     }
-                    self.check(id, &serde_json::from_value(u.clone())?)?;
+                    self.check(id, u, u.values())?;
                     continue;
                 }
-                if u["damage"] != 100
+                if u.damage != 100
                     && !self.units.contains_key(&handle)
                     && !self
                         .sim
@@ -295,12 +309,7 @@ impl Run {
                         .get(handle.0)
                         .is_some_and(|p| !p.alive)
                 {
-                    self.check_delayed(
-                        handle.0,
-                        handle.1,
-                        u,
-                        u["unit_key"].as_str().ok_or("unit key")?,
-                    )?;
+                    self.check_delayed(handle.0, handle.1, u, u.unit_key.as_str())?;
                 }
                 if self
                     .units
@@ -312,10 +321,10 @@ impl Run {
                 dead += 1;
                 continue;
             }
-            if u["unit_key"] == "UNIT_SPY" {
-                if u["x"] == -9999 && u["y"] == -9999 {
-                    let owner = seat(number(u, "owner")?);
-                    let local = number(u, "id")?;
+            if u.unit_key == "UNIT_SPY" {
+                if u.x == -9999 && u.y == -9999 {
+                    let owner = seat(u.owner);
+                    let local = u.id;
                     if let Some(&slot) = self.spies.get(&(owner, local))
                         && self.agent(owner, slot).is_none()
                     {
@@ -328,14 +337,9 @@ impl Run {
                 }
                 let slot = self.bind_spy(u)?;
                 // A live spy with no location still occupies a roster slot.
-                off_map += usize::from(
-                    !self
-                        .agent(seat(number(u, "owner")?), slot)
-                        .unwrap()
-                        .on_map(),
-                );
+                off_map += usize::from(!self.agent(seat(u.owner), slot).unwrap().on_map());
             } else {
-                let id = self.sample(u, u["unit_key"].as_str().ok_or("unit key")?)?;
+                let id = self.sample(u, u.unit_key.as_str())?;
                 if !roster.insert(id) {
                     return Err(format!("duplicate native binding for {id:?}").into());
                 }
@@ -343,9 +347,12 @@ impl Run {
         }
         let s = self.sim.state();
         let mut expected = BTreeMap::new();
-        for camp in a["camps"].as_array().ok_or("missing camp requests")? {
-            let p = coordinate(number(camp, "x")?, number(camp, "y")?)?;
-            expected.insert(p.index(), camp["requests"].clone());
+        for camp in a.camps.iter() {
+            let p = coordinate(camp.x, camp.y)?;
+            expected.insert(
+                p.index(),
+                camp.requests.iter().map(|s| s.as_str()).collect::<Vec<_>>(),
+            );
         }
         let mut actual = BTreeMap::new();
         for t in s.tribes().iter().filter(|t| t.alive && t.needed != [0; 4]) {
@@ -355,7 +362,7 @@ impl Run {
                 .zip(t.needed)
                 .flat_map(|(tag, n)| std::iter::repeat_n(crate::recruit::native_tag(tag), n.into()))
                 .collect();
-            actual.insert(t.camp.index(), json!(needed));
+            actual.insert(t.camp.index(), needed);
         }
         if actual != expected {
             return Err(format!(
@@ -365,20 +372,13 @@ impl Run {
             )
             .into());
         }
-        for (slot, queue) in a["civic_queues"]
-            .as_array()
-            .ok_or("missing civic queues")?
-            .iter()
-            .enumerate()
-        {
+        for (slot, queue) in a.civic_queues.iter().enumerate() {
             let actor = seat(if slot >= 15 {
                 slot as u32 + 47
             } else {
                 slot as u32
             });
             let native: Vec<_> = queue
-                .as_array()
-                .ok_or("invalid queue")?
                 .iter()
                 .map(|entry| civic(s, entry))
                 .collect::<Result<_>>()?;
@@ -403,7 +403,7 @@ impl Run {
             .count();
         // A save may still contain a departing spy's off-map unit.
         let n = s.units().iter().count() + on_map + off_map;
-        if a["unit_count"] != n + dead || units.len() != n + dead {
+        if a.unit_count as usize != n + dead || units.len() != n + dead {
             let extra: Vec<_> = s
                 .units()
                 .iter()
@@ -416,18 +416,16 @@ impl Run {
                     (u.owner, native, u.kind, u.plot.index())
                 })
                 .collect();
-            return Err(format!("expected {} roster entries, got {} including {dead} pending removals, extra units {extra:?}",a["unit_count"],n+dead).into());
+            return Err(format!("expected {} roster entries, got {} including {dead} pending removals, extra units {extra:?}",a.unit_count as usize,n+dead).into());
         }
-        let cities = a["cities"].as_array().ok_or("no cities")?;
-        for row in cities {
-            let (x, y, raw, pop, native): (u32, u32, u32, u16, u32) =
-                serde_json::from_value(row.clone())?;
+        let cities = &a.cities;
+        for row @ &(x, y, raw, pop, native) in cities.iter() {
             let pos = coordinate(x, y)?;
             let (id, c) = s
                 .cities()
                 .iter()
                 .find(|(_, c)| c.plot == pos)
-                .ok_or_else(|| format!("missing city {row}"))?;
+                .ok_or_else(|| format!("missing city {row:?}"))?;
             if c.owner != seat(raw)
                 || c.population != pop
                 || self
@@ -436,7 +434,7 @@ impl Run {
                     .is_some_and(|old| old != id)
             {
                 return Err(format!(
-                    "city {row} has owner {:?} population {}",
+                    "city {row:?} has owner {:?} population {}",
                     c.owner, c.population
                 )
                 .into());
@@ -447,7 +445,7 @@ impl Run {
         }
         Ok(())
     }
-    fn extra(&self, f: &Frame) -> Result<()> {
+    fn extra(&self, f: &Checkpoint) -> Result<()> {
         let s = self.sim.state();
         for (owner, (titles, posts)) in f.governors.iter().enumerate() {
             let spent = posts.iter().map(|post| post.2.len()).sum::<usize>();
@@ -456,7 +454,7 @@ impl Run {
                 return Err(format!("seat {owner} governor titles: {titles} granted, {spent} spent, got {actual} available").into());
             }
         }
-        for sample in &f.units {
+        for sample in f.units.iter() {
             let handle = (seat(sample.owner), sample.id);
             if sample.x == -9999
                 && sample.y == -9999
@@ -507,7 +505,7 @@ impl Run {
             };
             let mut actual: Vec<_> = promotions
                 .iter_ones()
-                .map(|i| s.rules().promotions[i].key.clone())
+                .map(|i| s.rules().promotions[i].key.as_str())
                 .collect();
             let mut want: Vec<_> = earned.iter().map(|k| key(k).to_ascii_lowercase()).collect();
             actual.sort();
@@ -521,17 +519,13 @@ impl Run {
             }
         }
         let mut balances = BTreeMap::new();
-        for (raw, city, item, q8) in f
-            .production
-            .as_deref()
-            .ok_or("missing production inventory")?
-        {
+        for (raw, city, item, q8) in f.production.iter() {
             balances.insert(
                 (*raw, *city, key(item).to_ascii_lowercase()),
                 i64::from(*q8) * 25,
             );
         }
-        for &(_, _, raw, _, native, ..) in &f.cities {
+        for &(_, _, raw, _, native, ..) in f.cities.iter() {
             let id = self.cities[&(seat(raw), native)];
             let c = s.cities().get(id).ok_or("lost city")?;
             use ProductionItem::*;
@@ -542,7 +536,7 @@ impl Run {
                     .unwrap_or_default();
                 if expected != got {
                     return Err(format!(
-                        "production {raw}/{native} {item} expected {expected}/6400 got {got}/6400"
+                        "production {raw}/{native} {item:?} expected {expected}/6400 got {got}/6400"
                     )
                     .into());
                 }
@@ -610,12 +604,12 @@ impl Run {
         }
         Ok(())
     }
-    fn deal(&mut self, actor: PlayerId, row: &Value) -> Result<()> {
+    fn deal(&mut self, actor: PlayerId, row: &Event) -> Result<()> {
         use c6_sim::diplomacy::deals::{DURATION, Order};
         use c6_sim::state::diplomacy::{CitySettlement, CityTerm, Exchange::*, Terms};
         // Either participant can be taking its turn when negotiations
         // conclude. Items encode the actual transfer directions.
-        let target = seat(number(row, "target")?);
+        let target = seat(row.target.ok_or("missing target")?.try_into()?);
         let (actor, target) = if self.sim.state().active_player() == target {
             (target, actor)
         } else {
@@ -624,9 +618,9 @@ impl Run {
         let mut terms = Terms::default();
         let mut joint_signers = [false; 2];
         let mut allies = [false; 2];
-        for item in row["items"].as_array().ok_or("missing working deal")? {
-            let from = seat(number(item, "from")?);
-            let to = seat(number(item, "to")?);
+        for item in row.items.as_deref().ok_or("missing working deal")? {
+            let from = seat(item.from);
+            let to = seat(item.to);
             let give = from == actor && to == target;
             let payment = if give {
                 &mut terms.give
@@ -636,20 +630,20 @@ impl Run {
                 return Err(format!("unexpected deal direction {from:?} to {to:?}").into());
             };
             let direction = |out, incoming| if give { out } else { incoming };
-            let duration = number(item, "duration")?;
+            let duration = item.duration;
             terms.exchange_order.push(
-                match (item["type"].as_str(), item["subtype"].as_str(), duration) {
-                    (Some("05eb0df7"), _, 0) => {
-                        payment.gold = number(item, "amount")?;
+                match (item.r#type.as_str(), item.subtype.as_str(), duration) {
+                    ("05eb0df7", _, 0) => {
+                        payment.gold = item.amount.ok_or("missing amount")?.try_into()?;
                         direction(GiveGold, RequestGold)
                     }
-                    (Some("05eb0df7"), _, DURATION) => {
-                        payment.gold_per_turn = number(item, "amount")?.try_into()?;
+                    ("05eb0df7", _, DURATION) => {
+                        payment.gold_per_turn = item.amount.ok_or("missing amount")?.try_into()?;
                         direction(GiveGoldPerTurn, RequestGoldPerTurn)
                     }
-                    (Some("d384eeb7"), Some(subtype), 0) => {
+                    ("d384eeb7", subtype, 0) => {
                         let Some([0x234988cf, 3, 0, 0, local]) =
-                            item["parameters"].as_str().and_then(orders::wire_words)
+                            orders::wire_words(&item.parameters)
                         else {
                             return Err("invalid city deal parameters".into());
                         };
@@ -676,11 +670,11 @@ impl Run {
                             _ => return Err(format!("unknown city deal subtype {subtype}").into()),
                         }
                     }
-                    (Some("9cadb110"), _, 0) => {
+                    ("9cadb110", _, 0) => {
                         // Captive identifies a prisoner by the original owner's
                         // citizen name index, independent of unit or spy slots.
                         let Some([0x234988cf, 2, 0, 0, name]) =
-                            item["parameters"].as_str().and_then(orders::wire_words)
+                            orders::wire_words(&item.parameters)
                         else {
                             return Err("invalid captive deal parameters".into());
                         };
@@ -703,11 +697,10 @@ impl Run {
                         payment.captives.push(slot);
                         direction(GiveCaptive, RequestCaptive)
                     }
-                    (Some("7b595c2d"), _, 0) => {
+                    ("7b595c2d", _, 0) => {
                         // GreatWork::GetValueType is the global work index,
                         // bound at creation, independent of its current venue.
-                        let Some([0x234988cf, 2, 0, 0, id]) =
-                            item["parameters"].as_str().and_then(orders::wire_words)
+                        let Some([0x234988cf, 2, 0, 0, id]) = orders::wire_words(&item.parameters)
                         else {
                             return Err("invalid Great Work deal parameters".into());
                         };
@@ -716,33 +709,33 @@ impl Run {
                             .push(*self.works.get(&id).ok_or("unbound Great Work in deal")?);
                         direction(GiveWork, RequestWork)
                     }
-                    (Some("89431d84"), _, 0) => {
-                        payment.favor = number(item, "amount")?.try_into()?;
+                    ("89431d84", _, 0) => {
+                        payment.favor = item.amount.ok_or("missing amount")?.try_into()?;
                         direction(GiveFavor, RequestFavor)
                     }
-                    (Some("c03f9783"), _, 0 | DURATION) => {
+                    ("c03f9783", _, 0 | DURATION) => {
                         let r = self
                             .sim
                             .rules()
                             .resources
                             .iter()
-                            .find(|r| item["resource"] == r.key)
+                            .find(|r| item.resource.as_deref() == Some(r.key.as_str()))
                             .ok_or("unknown resource")?;
                         payment
                             .resources
-                            .push((r.kind, number(item, "amount")?.try_into()?));
+                            .push((r.kind, item.amount.ok_or("missing amount")?.try_into()?));
                         direction(GiveResource, RequestResource)
                     }
                     // The two treaty items end the war once, before
                     // the exchange of payments, regardless of item order.
-                    (Some("00000000"), Some("209afa81"), 10) => {
+                    ("00000000", "209afa81", 10) => {
                         terms.peace.get_or_insert_default();
                         continue;
                     }
-                    (Some("00000000"), Some("6932036b"), DURATION) => {
+                    ("00000000", "6932036b", DURATION) => {
                         use c6_rules::Alliance as Kind;
                         let Some([0x234988cf, 2, 0, 0, index]) =
-                            item["parameters"].as_str().and_then(orders::wire_words)
+                            orders::wire_words(&item.parameters)
                         else {
                             return Err("invalid alliance parameters".into());
                         };
@@ -764,10 +757,10 @@ impl Run {
                         }
                         Alliance
                     }
-                    (Some("00000000"), Some("236dda8a"), DURATION) => {
+                    ("00000000", "236dda8a", DURATION) => {
                         use c6_sim::state::diplomacy::{WarAgreement, WarCause};
                         let Some([0x234988cf, 2, 0, 0, opponent]) =
-                            item["parameters"].as_str().and_then(orders::wire_words)
+                            orders::wire_words(&item.parameters)
                         else {
                             return Err("invalid joint war parameters".into());
                         };
@@ -785,11 +778,11 @@ impl Run {
                         joint_signers[give as usize] = true;
                         continue;
                     }
-                    (Some("00000000"), Some("f18dfd9a"), DURATION) => {
+                    ("00000000", "f18dfd9a", DURATION) => {
                         payment.open_borders = true;
                         direction(GiveOpenBorders, RequestOpenBorders)
                     }
-                    _ => return Err(format!("unsupported deal item {item}").into()),
+                    _ => return Err(format!("unsupported deal item {item:?}").into()),
                 },
             );
         }
@@ -803,22 +796,26 @@ impl Run {
         self.issue(target, Command::Deal(Order::Accept { from: actor }))
     }
 
-    fn draw(&mut self, a: &Value) -> Result<()> {
-        let seed = number(a, "seed")?;
-        let count = number(a, "draw")?;
-        let bound = number(a, "bound")? as usize;
+    fn draw(&mut self, a: &Event) -> Result<()> {
+        let seed = a.seed.ok_or("missing seed")?;
+        let count = a.draw.ok_or("missing draw")?;
+        let bound = a.bound.ok_or("missing bound")? as usize;
         let cursor = self.sim.state().rng().gameplay;
         // Gameplay rolls belong to the enclosing command. The controller
         // owns only its own tie breaks, never a roll nested in game logic.
-        if a["source"] == "controller" {
+        if a.source.as_deref() == Some("controller") {
             if (cursor.seed(), cursor.call_count()) != (seed, count) {
                 return Err(format!("controller draw {seed}/{count} at {cursor:?}").into());
             }
             self.sim.world_mut().draw_gameplay(bound as u32);
-        } else if a["source"] != "gameplay" {
+        } else if a.source.as_deref() != Some("gameplay") {
             return Err("unknown draw source".into());
         } else if cursor.call_count() <= count {
-            return Err(format!("missing gameplay draw {} at {count}", a["purpose"]).into());
+            return Err(format!(
+                "missing gameplay draw {} at {count}",
+                a.purpose.as_deref().unwrap_or_default()
+            )
+            .into());
         }
         Ok(())
     }
@@ -840,17 +837,20 @@ impl Run {
 
     // Bind the native handle to a work independently created by the sim.
     // Its identity survives swaps, theft and the loss of its original city.
-    fn bind_work(&mut self, a: &Value) -> Result<()> {
-        let plot = coordinate(number(a, "x")?, number(a, "y")?)?;
+    fn bind_work(&mut self, a: &Event) -> Result<()> {
+        let plot = coordinate(
+            a.x.ok_or("missing x")?.try_into()?,
+            a.y.ok_or("missing y")?.try_into()?,
+        )?;
         let (_, city) = self
             .sim
             .state()
             .city_at_plot(plot)
             .ok_or("missing Great Work city")?;
-        let venue = self.venue(number(a, "building")?)?;
-        let owner = seat(number(a, "owner")?);
-        let creator = number(a, "creator")?;
-        let id = number(a, "work")?;
+        let venue = self.venue(a.building.ok_or("missing building")?.try_into()?)?;
+        let owner = seat(a.owner.ok_or("missing owner")?);
+        let creator = a.creator.ok_or("missing creator")?.try_into()?;
+        let id = a.work.ok_or("missing work")?.try_into()?;
         let mut candidates = city
             .works
             .iter()
@@ -870,18 +870,20 @@ impl Run {
         Ok(())
     }
 
-    fn move_work(&mut self, actor: PlayerId, a: &Value) -> Result<()> {
-        let f = &a["fields"];
-        if f["0483191c"] != a["owner"] {
+    fn move_work(&mut self, actor: PlayerId, a: &Event) -> Result<()> {
+        if a.field(0x0483191c) != a.owner.as_ref().copied().map(i64::from) {
             return Err("unexpected Great Work owner".into());
         }
         // A newly independent city can move its inherited works before
         // its first save boundary (Windows 56, 1860222).
-        let src = self.city(actor, number(f, "262cb79e")?)?;
-        let venue = self.venue(number(f, "84dbad68")?)?;
+        let src = self.city(
+            actor,
+            a.field(0x262cb79e).ok_or("missing 262cb79e")?.try_into()?,
+        )?;
+        let venue = self.venue(a.field(0x84dbad68).ok_or("missing 84dbad68")?.try_into()?)?;
         let identity = *self
             .works
-            .get(&number(f, "dc6e26b0")?)
+            .get(&a.field(0xdc6e26b0).ok_or("missing dc6e26b0")?.try_into()?)
             .ok_or("unbound Great Work")?;
         let source = self
             .sim
@@ -892,16 +894,19 @@ impl Run {
         // RemoveGreatWork can fail after a trade. In that case Windows
         // acknowledges the request immediately, with no move signal.
         let work = source.works.iter().find(|w| w.identity() == Some(identity));
-        let moved = number(a, "processed_at")? > number(a, "event_index")? + 1;
+        let moved = u64::from(a.processed_at.ok_or("missing processed_at")?) > a.event_index + 1;
         let from = match (work, moved) {
             (None, false) => return Ok(()),
             (Some(work), true) if work.slot.venue == venue => work.slot,
             _ => return Err("Great Work source disagrees with Windows move".into()),
         };
         let to = Slot {
-            city: self.city(actor, number(f, "e5f2cf9b")?)?,
-            venue: self.venue(number(f, "b18e6fa8")?)?,
-            index: number(f, "2baddf94")?.try_into()?,
+            city: self.city(
+                actor,
+                a.field(0xe5f2cf9b).ok_or("missing e5f2cf9b")?.try_into()?,
+            )?,
+            venue: self.venue(a.field(0xb18e6fa8).ok_or("missing b18e6fa8")?.try_into()?)?,
+            index: a.field(0x2baddf94).ok_or("missing 2baddf94")?.try_into()?,
         };
         self.issue(
             actor,
@@ -909,20 +914,20 @@ impl Run {
         )
     }
 
-    fn step(&mut self, a: &Value) -> Result<()> {
-        if a.get("scope").is_some() && super::controller::is_input(a) {
+    fn step(&mut self, a: &Event) -> Result<()> {
+        if a.scope.is_some() && super::controller::is_input(a) {
             return Err(format!(
                 "missing callback {} for native seat {} ({}, scope {})",
-                a["name"],
-                a["owner"],
-                a.get("key").unwrap_or(&a["civic"]),
-                a["scope"]
+                a.name.as_deref().unwrap_or_default(),
+                a.owner.ok_or("missing owner")?,
+                a.key.as_deref().or(a.civic.as_deref()).unwrap_or_default(),
+                a.scope.unwrap()
             )
             .into());
         }
-        if a["kind"] == "grant" {
+        if a.kind == Kind::Grant {
             // The command or activation has already awarded these titles.
-            let actor = seat(number(a, "owner")?);
+            let actor = seat(a.owner.ok_or("missing owner")?);
             let available = self
                 .sim
                 .state()
@@ -930,33 +935,31 @@ impl Run {
                 .get(actor)
                 .ok_or("missing grant recipient")?
                 .governor_titles;
-            if u32::from(available) < number(a, "titles")? {
+            if u32::from(available) < a.titles.ok_or("missing titles")? {
                 return Err(format!("missing governor title grant for {actor:?}").into());
             }
             return Ok(());
         }
-        if a["kind"] == "work_created" {
+        if a.kind == Kind::WorkCreated {
             return self.bind_work(a);
         }
-        if a["kind"] == "congress" {
+        if a.kind == Kind::Congress {
             return self.congress(a);
         }
-        if a["kind"] == "draw" {
+        if a.kind == Kind::Draw {
             return self.draw(a);
         }
-        if a["kind"] == "frame" {
-            return self.boundary(a);
-        }
-        if a["kind"] == "phase" {
-            let actor = seat(number(a, "owner")?);
-            let name = a["name"].as_str().ok_or("missing phase")?;
+
+        if a.kind == Kind::Phase {
+            let actor = seat(a.owner.ok_or("missing owner")?);
+            let name = a.name.as_deref().ok_or("missing phase")?;
             if name == "closed" {
                 return Ok(());
             }
-            if self.sim.state().active_player() != actor || a["turn"] != self.sim.state().turn() {
+            if self.sim.state().active_player() != actor || a.turn != self.sim.state().turn() {
                 return Err(format!(
                     "expected {actor:?} on {}, got {:?} on {}",
-                    a["turn"],
+                    a.turn,
                     self.sim.state().active_player(),
                     self.sim.state().turn()
                 )
@@ -965,11 +968,11 @@ impl Run {
             return match name {
                 "selected"
                     if matches!(self.sim.state().phase(), Phase::Starting | Phase::Finished)
-                        || a["step"] == 0 =>
+                        || a.step == 0 =>
                 {
                     Ok(())
                 }
-                "activate" if a["step"] == 0 => Ok(()),
+                "activate" if a.step == 0 => Ok(()),
                 "activate" => self
                     .sim
                     .activate_selected()
@@ -982,9 +985,9 @@ impl Run {
         }
         if let Some(kind) = crate::governors::kind(a) {
             use crate::governors::Call;
-            let actor = seat(number(a, "owner")?);
+            let actor = seat(a.owner.ok_or("missing owner")?);
             let s = self.sim.state();
-            if actor != s.active_player() || a["turn"] != s.turn() {
+            if actor != s.active_player() || a.turn != s.turn() {
                 return Err("governor decision outside player turn".into());
             }
             let (governor, call) = crate::governors::resolve(&self.sim, &self.cities, kind, a)?;
@@ -1022,19 +1025,19 @@ impl Run {
                 Call::UnknownCity => return Err("unknown governor post".into()),
                 Call::Check(..) | Call::Ignored => (),
             }
-            if a["name"] == "player_operation" && !a["processed_at"].is_u64() {
+            if a.name.as_deref() == Some("player_operation") && a.processed_at.is_none() {
                 return Err("missing governor execution report".into());
             }
             return Ok(());
         }
         // These are nested consequences of a declaration or envoy change.
         // DeclareWarOn is recorded before CanDeclareWarOn runs.
-        if a["name"] == "declare_war" {
-            let actor = seat(number(a, "owner")?);
+        if a.name.as_deref() == Some("declare_war") {
+            let actor = seat(a.owner.ok_or("missing owner")?);
             let s = self.sim.state();
             use c6_sim::state::diplomacy::WarCause::*;
-            let target = seat(number(a, "choice")?);
-            let cause = match a["arg"].as_i64().ok_or("missing declaration cause")? as i32 {
+            let target = seat(a.choice.ok_or("missing choice")?.try_into()?);
+            let cause = match a.arg.as_ref().copied().ok_or("missing declaration cause")? as i32 {
                 1348783716 => Some(Suzerain(s.suzerain(actor).ok_or("missing suzerain")?)),
                 -82274681 => Some(DefensivePact),
                 32824901 => Some(Emergency),
@@ -1072,12 +1075,12 @@ impl Run {
             }
         }
         if super::controller::automatic_peace(a) {
-            let actor = seat(number(a, "owner")?);
-            let target = seat(number(a, "choice")?);
+            let actor = seat(a.owner.ok_or("missing owner")?);
+            let target = seat(a.choice.ok_or("missing choice")?.try_into()?);
             let state = self.sim.state();
             // UpdateSuzerain attempts peace with every hostile minor.
             // CanMakePeaceWith rejects the call while its patron is an enemy.
-            let veto = a["flag"] == 0
+            let veto = a.flag == Some(0)
                 && state
                     .suzerain(target)
                     .is_some_and(|patron| state.is_at_war(actor, patron));
@@ -1092,41 +1095,40 @@ impl Run {
         }
         // ReturnLeviedMilitary replaces the borrowed units during
         // an envoy or governor change. Their new handles first appear in FinishMoves.
-        if a["name"] == "finish_moves" && a["callers"].get(1).is_some_and(|site| site == "2ed308") {
-            let kind = a["unit_key"].as_str().ok_or("missing levy unit type")?;
+        if a.name.as_deref() == Some("finish_moves")
+            && a.callers.get(1).is_some_and(|site| site == "2ed308")
+        {
+            let kind = a.unit_key.as_deref().ok_or("missing levy unit type")?;
             if self.pending.is_some() {
                 return Err("overlapping levy return".into());
             }
-            self.pending = Some((
-                a["event_index"].as_u64().ok_or("missing levy return")?,
-                Subject::ReturnedLevy(kind.to_owned()),
-            ));
+            self.pending = Some((a.event_index, Subject::ReturnedLevy(kind.to_owned())));
             return Ok(());
         }
         // An AI claim is paid automatically when its points cross the
         // threshold during activation. Validate the resulting recruitment.
-        if a["kind"] == "effect" {
-            let actor = seat(number(a, "owner")?);
-            if matches!(a["name"].as_str(), Some("delegation" | "embassy")) {
-                let host = seat(number(a, "choice")?);
-                let mission = if a["name"] == "delegation" {
+        if a.kind == Kind::Effect {
+            let actor = seat(a.owner.ok_or("missing owner")?);
+            if matches!(a.name.as_deref(), Some("delegation" | "embassy")) {
+                let host = seat(a.choice.ok_or("missing choice")?.try_into()?);
+                let mission = if a.name.as_deref() == Some("delegation") {
                     DiplomaticMission::Delegation
                 } else {
                     DiplomaticMission::Embassy
                 };
                 let actual = self.sim.state().diplomacy().get(actor, host).representation;
                 let present = actual == Representation::Present(mission);
-                if a["flag"] != u8::from(present) {
+                if a.flag != Some(i32::from(present)) {
                     return Err(format!(
                         "mission {actor:?} to {host:?} flag {}, got {actual:?}",
-                        a["flag"]
+                        a.flag.ok_or("missing flag")?
                     )
                     .into());
                 }
                 return Ok(());
             }
-            if a["name"] == "recruit_person" {
-                let id = number(a, "choice")?;
+            if a.name.as_deref() == Some("recruit_person") {
+                let id: u32 = a.choice.ok_or("missing choice")?.try_into()?;
                 if self.sim.state().great_people().past.iter().any(|p| {
                     u32::from(p.person.0) == id
                         && p.recipient.is_some_and(|(owner, _)| owner == actor)
@@ -1136,27 +1138,28 @@ impl Run {
                 return Err(format!("missing recruitment {id} by {actor:?}").into());
             }
             // Automatic movement exhaustion already ran in the enclosing phase.
-            if a["name"] != "finish_moves" {
-                return Err(format!("unknown effect {}", a["name"]).into());
+            if a.name.as_deref() != Some("finish_moves") {
+                return Err(
+                    format!("unknown effect {}", a.name.as_deref().unwrap_or_default()).into(),
+                );
             }
-            if a["unit_key"] == "UNIT_SPY" {
+            if a.unit_key.as_deref() == Some("UNIT_SPY") {
                 return self.spy_call(actor, a);
             }
             // Newly recruited partisans first appear here. The enclosing
             // operation already spent their moves, so check the result row.
             let id = self.bind_unit(
                 actor,
-                number(a, "unit")?,
-                &a["before"],
-                a["unit_key"]
-                    .as_str()
-                    .ok_or("missing automatic unit kind")?,
+                a.unit.ok_or("missing unit")?,
+                a.before()?,
+                a.unit_key.as_deref().ok_or("missing automatic unit kind")?,
             )?;
             if self
                 .pending
                 .replace((
-                    a["event_index"].as_u64().ok_or("missing effect")?,
-                    if a["phase"] == "opening" && a["callers"].get(2).is_some_and(|v| v == "379a5e")
+                    a.event_index,
+                    if a.phase.as_deref() == Some("opening")
+                        && a.callers.get(2).is_some_and(|v| v == "379a5e")
                     {
                         Subject::OpeningRebase(id)
                     } else {
@@ -1173,28 +1176,25 @@ impl Run {
         // allies and their random draws. The simulator has already returned
         // from the entire declaration. Check the recall as a nested result.
         if super::controller::trader_recall(a) {
-            let actor = seat(number(a, "owner")?);
+            let actor = seat(a.owner.ok_or("missing owner")?);
             let id = *self
                 .units
-                .get(&(actor, number(a, "unit")?))
+                .get(&(actor, a.unit.ok_or("missing unit")?))
                 .ok_or("unbound recalled trader")?;
             if self.pending.is_some()
                 || c6_sim::economy::trade::is_active_trader(self.sim.state(), id)
             {
                 return Err("expected trader recall".into());
             }
-            self.pending = Some((
-                a["event_index"].as_u64().ok_or("missing recall")?,
-                Subject::NestedUnit(id),
-            ));
+            self.pending = Some((a.event_index, Subject::NestedUnit(id)));
             return Ok(());
         }
-        if a["phase"] != "closing" && a["phase"] != "world" {
+        if a.phase.as_deref() != Some("closing") && a.phase.as_deref() != Some("world") {
             self.cursor(a)?;
         }
-        if a["kind"] == "result" {
+        if a.kind == Kind::Result {
             let (event, subject) = self.pending.take().ok_or("unexpected unit result")?;
-            if a["action"] != event {
+            if a.action.as_ref().copied().map(u64::from) != Some(event) {
                 return Err("mispaired result".into());
             }
             let (id, request) = match subject {
@@ -1202,18 +1202,23 @@ impl Run {
                 Subject::OpeningRebase(id) => {
                     // Disabled airfields evacuate before the opening movement refresh.
                     // Check the exhaustion and the refreshed budget independently.
-                    let mut sample: Sample = serde_json::from_value(a["after"].clone())?;
+                    let sample = a.after()?;
+                    let mut want = sample.values();
                     let state = self.sim.state();
                     if sample.moves != 0 || state.flight(id).is_none_or(|f| f.patrol.is_some()) {
                         return Err("invalid automatic rebase".into());
                     }
-                    sample.moves =
-                        c6_core::MovementPoints::from_whole(number(&a["after"], "max_moves")?).q8();
-                    return self.check(id, &sample);
+                    want[1] = i64::from(
+                        c6_core::MovementPoints::from_whole(
+                            sample.max_moves.ok_or("missing max moves")?,
+                        )
+                        .q8(),
+                    );
+                    return self.check(id, sample, want);
                 }
-                Subject::ReturnedLevy(kind) => return self.sample(&a["after"], &kind).map(|_| ()),
+                Subject::ReturnedLevy(kind) => return self.sample(a.after()?, &kind).map(|_| ()),
                 Subject::DelayedMove(expected) => {
-                    if a["starts"] != json!([]) || a["after"] != expected {
+                    if a.starts.as_deref() != Some(&[][..]) || !a.after()?.matches(&expected) {
                         return Err("move on a delayed unit started or changed the unit".into());
                     }
                     return Ok(());
@@ -1222,7 +1227,7 @@ impl Run {
                 Subject::Unit(id, request) => (id, request),
             };
             if let Some((handler, started)) = request {
-                let starts = a["starts"].as_array().ok_or("missing operation trace")?;
+                let starts = a.starts.as_deref().ok_or("missing operation trace")?;
                 if started == starts.is_empty() {
                     return Err(format!(
                         "operation start expected {}, got {started}",
@@ -1239,28 +1244,32 @@ impl Run {
                         .ok_or("unstarted operation removed unit")?;
                     let queued = u.has_pending_operation();
                     let front = if queued { handler } else { -1 };
-                    if a["after"]["queue"] != usize::from(queued) || a["after"]["front"] != front {
-                        return Err(
-                            format!("expected front {}, got {front}", a["after"]["front"]).into(),
-                        );
+                    if a.after()?.queue != Some(u32::from(queued))
+                        || a.after()?.front != Some(front as i32)
+                    {
+                        return Err(format!(
+                            "expected front {}, got {front}",
+                            a.after()?.front.ok_or("missing front")?
+                        )
+                        .into());
                     }
                 }
             }
-            if a["after"].is_null() {
+            if a.after.is_none() {
                 return if self.sim.state().units().get(id).is_none() {
                     Ok(())
                 } else {
                     Err("expected unit removal".into())
                 };
             }
-            return self.check(id, &serde_json::from_value(a["after"].clone())?);
+            return self.check(id, a.after()?, a.after()?.values());
         }
-        if a["kind"] == "unlock" {
-            let actor = seat(number(a, "owner")?);
+        if a.kind == Kind::Unlock {
+            let actor = seat(a.owner.ok_or("missing owner")?);
             let player = self.sim.state().players().get(actor).unwrap();
             let r = self.sim.rules();
-            let name = key(a["type_key"].as_str().ok_or("missing discovery")?);
-            let got = if a["name"] == "civic_completed" {
+            let name = key(a.type_key.as_deref().ok_or("missing discovery")?);
+            let got = if a.name.as_deref() == Some("civic_completed") {
                 r.civics
                     .iter()
                     .any(|d| d.key.eq_ignore_ascii_case(name) && player.has_civic(d.kind))
@@ -1276,45 +1285,51 @@ impl Run {
             };
         }
         if !matches!(
-            a["kind"].as_str(),
-            Some("action" | "selection" | "input" | "clear")
+            a.kind,
+            Kind::Action | Kind::Selection | Kind::Input | Kind::Clear
         ) {
-            return Err(format!("unhandled {}", a["kind"]).into());
+            return Err(format!("unhandled {:?}", a.kind).into());
         }
-        let actor = seat(number(a, "owner")?);
+        let actor = seat(a.owner.ok_or("missing owner")?);
         let s = self.sim.state();
-        let name = a["name"].as_str().ok_or("no name")?;
+        let name = a.name.as_deref().ok_or("no name")?;
         let player = s.players().get(actor).ok_or("missing player")?;
         let active = s.active_player();
-        let recipient_turn = name == "deal" && seat(number(a, "target")?) == active
-            || name == "friendship" && seat(number(a, "choice")?) == active;
-        if (actor != active && !recipient_turn) || a["turn"] != s.turn() {
+        let recipient_turn = name == "deal"
+            && seat(a.target.ok_or("missing target")?.try_into()?) == active
+            || name == "friendship"
+                && seat(a.choice.ok_or("missing choice")?.try_into()?) == active;
+        if (actor != active && !recipient_turn) || a.turn != s.turn() {
             return Err(format!(
                 "expected {:?} on {}, got {:?} on {}",
                 actor,
-                a["turn"],
+                a.turn,
                 s.active_player(),
                 s.turn()
             )
             .into());
         }
         // Progress notifications must never select or replace research.
-        if a["kind"] == "selection" {
-            let civic = civic(s, &a["key"])?;
+        if a.kind == Kind::Selection {
+            let civic = civic(s, a.key.as_deref().ok_or("missing key")?)?;
             return if player.current_civic == Some(civic)
                 || player.civic_progress_precise(civic.index()) > 0
                 || player.has_civic(civic)
             {
                 Ok(())
             } else {
-                Err(format!("unexpected civic progress {}", a["key"]).into())
+                Err(format!(
+                    "unexpected civic progress {}",
+                    a.key.as_deref().unwrap_or_default()
+                )
+                .into())
             };
         }
         match name {
             "cancel_move" | "cancel_fortify" | "cancel_swap" | "cancel_build_improvement" => {
                 let unit = *self
                     .units
-                    .get(&(actor, number(a, "unit")?))
+                    .get(&(actor, a.unit.ok_or("missing unit")?))
                     .ok_or("unknown cancellation")?;
                 if name == "cancel_move"
                     && (self.delayed_moves.remove(&unit)
@@ -1323,7 +1338,7 @@ impl Run {
                 {
                     return Ok(());
                 }
-                if a["phase"] == "opening" {
+                if a.phase.as_deref() == Some("opening") {
                     let current = s.units().get(unit).ok_or("missing unit after opening")?;
                     if current.has_pending_operation() {
                         return Err("expected opening to clear the unit operation".into());
@@ -1335,14 +1350,14 @@ impl Run {
             "make_peace" => self.issue(
                 actor,
                 Command::Diplomacy(DiplomacyOrder::MakePeace {
-                    target: seat(number(a, "choice")?),
+                    target: seat(a.choice.ok_or("missing choice")?.try_into()?),
                 }),
             ),
             // Windows records both sides of an agreed declaration.
             // The first call belongs to the active player, the second to the respondent.
-            "friendship" if a["flag"] == 1 => {
+            "friendship" if a.flag == Some(1) => {
                 use c6_sim::diplomacy::deals::Order;
-                let other = seat(number(a, "choice")?);
+                let other = seat(a.choice.ok_or("missing choice")?.try_into()?);
                 let order = if actor == active {
                     Order::Offer {
                         to: other,
@@ -1356,17 +1371,18 @@ impl Run {
                 };
                 self.issue(actor, Command::Deal(order))
             }
-            "denounce" if a["flag"] == 1 => self.issue(
+            "denounce" if a.flag == Some(1) => self.issue(
                 actor,
                 Command::Diplomacy(DiplomacyOrder::Denounce {
-                    target: seat(number(a, "choice")?),
+                    target: seat(a.choice.ok_or("missing choice")?.try_into()?),
                 }),
             ),
             "declare_war" => {
                 use c6_sim::state::diplomacy::WarCause::*;
                 // Types.Hash in the Windows gameplay database (KIND_WAR).
-                let target = seat(number(a, "choice")?);
-                let cause = match a["arg"].as_i64().ok_or("missing declaration cause")? as i32 {
+                let target = seat(a.choice.ok_or("missing choice")?.try_into()?);
+                let cause = match a.arg.as_ref().copied().ok_or("missing declaration cause")? as i32
+                {
                     1133958949 => Surprise,
                     1941490022 => Formal,
                     166064814 => Holy,
@@ -1385,34 +1401,34 @@ impl Run {
                     Command::Diplomacy(DiplomacyOrder::DeclareWarWithCause { target, cause }),
                 )
             }
-            "player_operation" if a["type_key"] == "BRIBE_CLAN" => {
-                let camp = c6_core::PlotId::new(number(&a["fields"], "0d893a64")?);
+            "player_operation" if a.type_key.as_deref() == Some("BRIBE_CLAN") => {
+                let camp = c6_core::PlotId::new(
+                    a.field(0x0d893a64).ok_or("missing 0d893a64")?.try_into()?,
+                );
                 let command = Command::Combat(c6_sim::CombatOrder::ClanDeal {
                     camp,
                     deal: c6_rules::barbarians::ClanDeal::Bribe,
                 });
-                let processed = a
-                    .get("processed_at")
-                    .ok_or("missing player operation outcome")?;
+                let processed = a.processed_at;
                 match self.sim.step(actor, command) {
-                    Ok(()) if processed.is_u64() => Ok(()),
+                    Ok(()) if processed.is_some() => Ok(()),
                     Ok(()) => Err("native declined the clan bribe".into()),
                     Err(c6_sim::CommandError::Rule(reason))
-                        if processed.is_null() && reason == "unavailable clan deal" =>
+                        if processed.is_none() && reason == "unavailable clan deal" =>
                     {
                         Ok(())
                     }
                     Err(e) => {
-                        Err(format!("bribe at {camp:?}, processed at {processed}: {e:?}").into())
+                        Err(format!("bribe at {camp:?}, processed at {processed:?}: {e:?}").into())
                     }
                 }
             }
             "player_operation" => {
-                if !a["processed_at"].is_u64() {
+                if a.processed_at.is_none() {
                     return Err("missing player operation execution".into());
                 }
-                if a["type_key"] == "SET_ESCAPE_ROUTE" {
-                    let native = number(&a["fields"], "c26f6f5b")?;
+                if a.type_key.as_deref() == Some("SET_ESCAPE_ROUTE") {
+                    let native = a.field(0xc26f6f5b).ok_or("missing c26f6f5b")?.try_into()?;
                     let spy = *self
                         .spies
                         .get(&(actor, native))
@@ -1420,7 +1436,7 @@ impl Run {
                     let order = orders::spy(&self.sim, spy, a).ok_or("unknown escape route")?;
                     return self.issue(actor, order);
                 }
-                if a["type_key"] == "MOVE_GREAT_WORK" {
+                if a.type_key.as_deref() == Some("MOVE_GREAT_WORK") {
                     return self.move_work(actor, a);
                 }
                 self.issue(
@@ -1429,7 +1445,9 @@ impl Run {
                 )
             }
             "found_pantheon" => {
-                let belief = orders::belief(self.sim.state(), &a["key"]).ok_or("unknown belief")?;
+                let belief =
+                    orders::belief(self.sim.state(), a.key.as_deref().ok_or("missing key")?)
+                        .ok_or("unknown belief")?;
                 self.issue(
                     actor,
                     Command::Religion(c6_sim::ReligionOrder::FoundPantheon { belief }),
@@ -1437,12 +1455,12 @@ impl Run {
             }
             "city_command"
                 if matches!(
-                    a["type_key"].as_str(),
+                    a.type_key.as_deref(),
                     Some("CITYCOMMAND_DESTROY" | "CITYCOMMAND_RANGE_ATTACK")
                 ) =>
             {
-                let local = number(a, "city")?;
-                let city = if a["type_key"] == "CITYCOMMAND_DESTROY" {
+                let local = a.city.ok_or("missing city")?.try_into()?;
+                let city = if a.type_key.as_deref() == Some("CITYCOMMAND_DESTROY") {
                     // A captured city receives a new local ID before its first save.
                     let city = s.pending_capture().ok_or("no pending capture")?.city;
                     if self
@@ -1463,26 +1481,26 @@ impl Run {
                 )
             }
             "city_command"
-                if a["type_key"] == "CITYCOMMAND_PURCHASE"
-                    && a["parameters"]["purchase_mode"] == 4 =>
+                if a.type_key.as_deref() == Some("CITYCOMMAND_PURCHASE")
+                    && a.params()?.purchase_mode == Some(4) =>
             {
                 let city = *self
                     .cities
-                    .get(&(actor, number(a, "city")?))
+                    .get(&(actor, a.city.ok_or("missing city")?.try_into()?))
                     .ok_or("unknown purchasing city")?;
                 let plot = coordinate(
-                    number(&a["parameters"], "x")?,
-                    number(&a["parameters"], "y")?,
+                    a.params()?.x.ok_or("missing x")?.try_into()?,
+                    a.params()?.y.ok_or("missing y")?.try_into()?,
                 )?;
                 self.issue(actor, Command::City(CityOrder::PurchasePlot { city, plot }))
             }
-            "city_command" if a["type_key"] == "CITYCOMMAND_SET_FOCUS" => {
+            "city_command" if a.type_key.as_deref() == Some("CITYCOMMAND_SET_FOCUS") => {
                 let city = *self
                     .cities
-                    .get(&(actor, number(a, "city")?))
+                    .get(&(actor, a.city.ok_or("missing city")?.try_into()?))
                     .ok_or("unknown focus city")?;
                 // SetFocus v1, zero modifiers, directive Favor, yield Food.
-                let enabled = match a["parameters"]["wire"].as_str() {
+                let enabled = match a.params()?.wire.as_deref() {
                     Some("0100000000000000000000000000000001") => true,
                     Some("0100000000000000000000000000000000") => false,
                     _ => return Err("unknown focus parameters".into()),
@@ -1499,7 +1517,7 @@ impl Run {
             "offer_delegation" | "offer_embassy" => self.issue(
                 actor,
                 Command::Diplomacy(DiplomacyOrder::OfferMission {
-                    target: seat(number(a, "target")?),
+                    target: seat(a.target.ok_or("missing target")?.try_into()?),
                     mission: if name == "offer_delegation" {
                         DiplomaticMission::Delegation
                     } else {
@@ -1510,13 +1528,13 @@ impl Run {
             "envoy" => self.issue(
                 actor,
                 Command::Diplomacy(DiplomacyOrder::SendEnvoy {
-                    city_state: seat(number(a, "choice")?),
+                    city_state: seat(a.choice.ok_or("missing choice")?.try_into()?),
                 }),
             ),
             "slot_policy" | "government" => self.issue(actor, policy_command(s, actor, a)?),
             "deal" => self.deal(actor, a),
             "production_clear" => {
-                let city = self.city(actor, number(a, "city")?)?;
+                let city = self.city(actor, a.city.ok_or("missing city")?.try_into()?)?;
                 let s = self.sim.state();
                 for index in (0..s.cities().get(city).ok_or("lost city")?.queue.len()).rev() {
                     self.issue(
@@ -1531,35 +1549,37 @@ impl Run {
                 orders::research(self.sim.state(), a).ok_or("unknown research")?,
             ),
             "unit_operation" | "unit_command" | "finish_moves" => {
-                if name == "unit_operation" && a["append"] != 0 {
+                if name == "unit_operation" && a.append != Some(0) {
                     return Err("unsupported appended unit operation".into());
                 }
-                if a["unit_key"] == "UNIT_SPY" {
+                if a.unit_key.as_deref() == Some("UNIT_SPY") {
                     return self.spy_call(actor, a);
                 }
                 if self.pending.is_some() {
                     return Err("unfinished request".into());
                 }
                 let id = self.sample(
-                    &a["before"],
-                    a["unit_key"].as_str().ok_or("missing unit type")?,
+                    a.before()?,
+                    a.unit_key.as_deref().ok_or("missing unit type")?,
                 )?;
-                let event = a["event_index"].as_u64().ok_or("missing request")?;
+                let event = a.event_index;
                 // Manager::Add clears a replacement queue before looking
                 // up its handler. NO_OPERATION therefore can cancel a move.
                 if name == "unit_operation"
-                    && a["handler"] == -1
-                    && a["hash"] == "00000000"
-                    && a["parameters"].is_null()
-                    && a["mode"] == 0
-                    && a["append"] == 0
+                    && a.handler == Some(-1)
+                    && a.hash.as_deref() == Some("00000000")
+                    && a.parameters.is_none()
+                    && a.mode == Some(0)
+                    && a.append == Some(0)
                 {
-                    let before = &a["before"];
+                    let before = a.before()?;
                     let unit = self.sim.state().units().get(id).ok_or("missing unit")?;
                     match unit.orders.kind() {
-                        None if before["queue"] == 0 && before["front"] == -1 => {}
+                        None if before.queue.ok_or("missing queue")? == 0
+                            && before.front.ok_or("missing front")? == -1 => {}
                         Some(c6_sim::state::UnitOperation::MoveTo { .. })
-                            if before["queue"] == 1 && before["front"] == 19 =>
+                            if before.queue.ok_or("missing queue")? == 1
+                                && before.front.ok_or("missing front")? == 19 =>
                         {
                             self.issue(
                                 actor,
@@ -1573,10 +1593,10 @@ impl Run {
                 }
                 // Tactical::ExecutePromotions clears the operation queue directly.
                 // This XP2 call site emits no UnitOperationsCleared event.
-                if a["type_key"] == "UNITCOMMAND_PROMOTE"
-                    && a["callers"].get(0).is_some_and(|c| c == "506d90")
+                if a.type_key.as_deref() == Some("UNITCOMMAND_PROMOTE")
+                    && a.callers.get(0).is_some_and(|c| c == "506d90")
                 {
-                    if a["before"]["queue"] != 0 {
+                    if a.before()?.queue != Some(0) {
                         return Err("expected tactical promotion to clear orders".into());
                     }
                     let unit = self
@@ -1595,14 +1615,18 @@ impl Run {
                 // A newly trained partner can be consumed before its first
                 // sample. The low half of the handle is its owner-local slot.
                 if matches!(
-                    a["type_key"].as_str(),
+                    a.type_key.as_deref(),
                     Some(
                         "UNITCOMMAND_ENTER_FORMATION"
                             | "UNITCOMMAND_FORM_CORPS"
                             | "UNITCOMMAND_FORM_ARMY"
                     )
                 ) {
-                    let partner = number(&a["parameters"], "target_id")?;
+                    let partner = a
+                        .params()?
+                        .target_id
+                        .ok_or("missing target_id")?
+                        .try_into()?;
                     if !self.units.contains_key(&(actor, partner)) {
                         let slot = (partner & 0xffff) as usize;
                         let Some((index, c6_sim::state::UnitInstance::Unit(found))) = self
@@ -1626,14 +1650,14 @@ impl Run {
                 self.displaced_moves.remove(&id);
                 // Homeland names bands directly. The recording includes the
                 // name draws but omits the localized string.
-                if a["type_key"] == "UNITOPERATION_TOURISM_BOMB"
+                if a.type_key.as_deref() == Some("UNITOPERATION_TOURISM_BOMB")
                     && self.sim.state().unit_name(id).is_none()
                 {
                     self.issue(
                         actor,
                         Command::Culture(c6_sim::CultureOrder::NameBand {
                             unit: id,
-                            name: format!("Band {}", a["unit"]),
+                            name: format!("Band {}", a.unit.ok_or("missing unit")?),
                         }),
                     )?;
                 }
@@ -1643,39 +1667,40 @@ impl Run {
                 // reinforcement consumed by FormCorps. With moves left the
                 // invalid operation is removed immediately. An exhausted unit
                 // retains it until cleanup. Neither starts moving.
-                let before = &a["before"];
+                let before = a.before()?;
                 if name == "unit_operation"
-                    && a["type_key"] == "UNITOPERATION_MOVE_TO"
-                    && before["x"] == -9999
-                    && before["y"] == -9999
-                    && a["handler"] == 19
-                    && a["append"] == 0
+                    && a.type_key.as_deref() == Some("UNITOPERATION_MOVE_TO")
+                    && before.x == -9999
+                    && before.y == -9999
+                    && a.handler == Some(19)
+                    && a.append == Some(0)
                     && self.sim.state().units().get(id).is_none()
                 {
                     self.check_delayed(
                         actor,
-                        number(before, "id")?,
+                        before.id,
                         before,
-                        a["unit_key"].as_str().ok_or("unit key")?,
+                        a.unit_key.as_deref().ok_or("unit key")?,
                     )?;
                     let inherited = self.departed_moves.remove(&id);
                     let replacing = self.delayed_moves.remove(&id) || inherited;
-                    if before["queue"] != usize::from(replacing)
-                        || before["front"] != if replacing { 19 } else { -1 }
+                    if before.queue.ok_or("missing queue")? != u32::from(replacing)
+                        || before.front.ok_or("missing front")? != if replacing { 19 } else { -1 }
                     {
                         return Err("unexpected prior order on a delayed unit".into());
                     }
-                    let mut expected = before.clone();
+                    let mut expected: crate::archive::Unit =
+                        rkyv::Deserialize::deserialize(before, &mut rkyv::Infallible).unwrap();
                     if inherited {
-                        expected["activity"] = json!("6b25012e");
+                        expected.activity = "6b25012e".into();
                     }
-                    if number(before, "moves")? == 0 {
+                    if before.moves == 0 {
                         self.delayed_moves.insert(id);
-                        expected["queue"] = json!(1);
-                        expected["front"] = json!(19);
+                        expected.queue = Some(1);
+                        expected.front = Some(19);
                     } else {
-                        expected["queue"] = json!(0);
-                        expected["front"] = json!(-1);
+                        expected.queue = Some(0);
+                        expected.front = Some(-1);
                     }
                     self.pending = Some((event, Subject::DelayedMove(expected)));
                     return Ok(());
@@ -1685,7 +1710,7 @@ impl Run {
                         .sim
                         .submit_operation(actor, order)
                         .map_err(|e| format!("{e:?}"))?;
-                    Some((i64::from(number(a, "handler")?), started))
+                    Some((i64::from(a.handler.ok_or("missing handler")?), started))
                 } else {
                     // The controller may clear the old roster slot before cleanup.
                     // The successor never inherits this move.
@@ -1693,7 +1718,7 @@ impl Run {
                         Command::Unit(c6_sim::UnitOrder::MergeUnits { reinforcement, .. }) => {
                             Some(*reinforcement)
                         }
-                        _ if a["type_key"] == "UNITCOMMAND_UPGRADE" => Some(id),
+                        _ if a.type_key.as_deref() == Some("UNITCOMMAND_UPGRADE") => Some(id),
                         _ => None,
                     };
                     if let Some(unit) = departing
@@ -1713,11 +1738,11 @@ impl Run {
                 Ok(())
             }
             "city_operation" | "city_command"
-                if a["type_key"] == "CITYOPERATION_BUILD"
-                    || a["type_key"] == "CITYCOMMAND_PURCHASE" =>
+                if a.type_key.as_deref() == Some("CITYOPERATION_BUILD")
+                    || a.type_key.as_deref() == Some("CITYCOMMAND_PURCHASE") =>
             {
-                let city = self.city(actor, number(a, "city")?)?;
-                let name = a["parameters"]["item"].as_str().ok_or("unknown build")?;
+                let city = self.city(actor, a.city.ok_or("missing city")?.try_into()?)?;
+                let name = a.params()?.item.as_deref().ok_or("unknown build")?;
                 let r = self.sim.rules();
                 let item = if name.starts_with("UNIT_") {
                     use c6_rules::MilitaryFormation::{Army, Corps};
@@ -1727,7 +1752,7 @@ impl Run {
                         .find(|d| d.key.eq_ignore_ascii_case(key(name)))
                         .ok_or("unit")?
                         .kind;
-                    match a["parameters"]["formation"].as_i64() {
+                    match a.params()?.formation.as_ref().copied() {
                         None | Some(-1 | 0) => ProductionItem::Unit(kind),
                         Some(1) => ProductionItem::Formation { kind, rank: Corps },
                         Some(2) => ProductionItem::Formation { kind, rank: Army },
@@ -1744,13 +1769,16 @@ impl Run {
                 } else if let Some(wonder) = r.wonders.iter().find(|w| {
                     w.key.eq_ignore_ascii_case(key(name)) && name.starts_with("BUILDING_")
                 }) {
-                    let p = &a["parameters"];
-                    let plot = if p["x"] == -9999 && p["y"] == -9999 {
+                    let p = a.params()?;
+                    let plot = if p.x == Some(-9999) && p.y == Some(-9999) {
                         None
                     } else {
-                        Some(coordinate(number(p, "x")?, number(p, "y")?)?)
+                        Some(coordinate(
+                            p.x.ok_or("missing x")?.try_into()?,
+                            p.y.ok_or("missing y")?.try_into()?,
+                        )?)
                     };
-                    if a["type_key"] == "CITYOPERATION_BUILD" {
+                    if a.type_key.as_deref() == Some("CITYOPERATION_BUILD") {
                         // The proposed plot need not be the existing construction site.
                         let request = c6_sim::state::ConstructionRequest::Wonder {
                             kind: wonder.kind,
@@ -1775,7 +1803,10 @@ impl Run {
                         .iter()
                         .find(|d| d.key.eq_ignore_ascii_case(key(name)))
                         .ok_or("unknown district")?;
-                    let plot = crate::plot(&a["parameters"]);
+                    let plot = coordinate(
+                        a.params()?.x.ok_or("missing x")?.try_into()?,
+                        a.params()?.y.ok_or("missing y")?.try_into()?,
+                    )?;
                     let s = self.sim.state();
                     if let Some(id) = s.board().district(plot)
                         && let Some(d) = s.districts().get(id)
@@ -1810,9 +1841,9 @@ impl Run {
                         ProductionItem::Building(b.kind)
                     }
                 };
-                let order = if a["type_key"] == "CITYCOMMAND_PURCHASE" {
+                let order = if a.type_key.as_deref() == Some("CITYCOMMAND_PURCHASE") {
                     use c6_sim::economy::Currency;
-                    let currency = match number(&a["parameters"], "yield_index")? {
+                    let currency = match a.params()?.yield_index.ok_or("missing yield_index")? {
                         2 => Currency::Gold,
                         5 => Currency::Faith,
                         _ => return Err("unknown purchase currency".into()),
@@ -1838,9 +1869,6 @@ impl Run {
 
 pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
     let path = args.next().ok_or("--from-start RUN")?;
-    let mut rows = rows::<Value>(&Path::new(&path).join("game.jsonl"))?;
-    let header = rows.next().ok_or("no header")??;
-    let start = rows.next().ok_or("no opening")??;
     let mut args = args.peekable();
     let mut trace = if args.peek().is_some_and(|a| a == "--trace-state") {
         args.next();
@@ -1850,21 +1878,24 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
     } else {
         None
     };
-    let boundary = args
-        .next()
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| Path::new(&path).join("boundaries.jsonl"));
-    let mut saves = crate::boundaries(&boundary, &header)?;
-    let mut checkpoint = |seen: &Value| -> Result<Frame> {
-        let f = saves.next().ok_or("missing boundary")??;
-        if seen["event_index"] != f.event_index || seen["file"] != f.file {
-            return Err("wrong save".into());
-        }
-        Ok(f)
+    let dir = Path::new(&path);
+    let archive = if dir.is_dir() {
+        dir.join("game.c6replay")
+    } else {
+        dir.to_owned()
     };
-    let first = checkpoint(&start)?;
-    let mut sim = opening::load(&header, &start)?;
-    opening::research(&mut sim, &first)?;
+    if args.next().is_some() {
+        return Err("usage: --from-start RUN [--trace-state FILE]".into());
+    }
+    let data = Recording::open(&archive)?;
+    let (header, start, tech, civic) = data.setup.as_ref().ok_or("missing opening")?;
+    let mut saves = data.checkpoints.iter();
+    let first = saves.next().ok_or("missing first checkpoint")?;
+    if first.row != 0 || data.events.first().is_none_or(|e| e.kind != Kind::Frame) {
+        return Err("missing opening frame".into());
+    }
+    let mut sim = opening::load(header, start)?;
+    opening::research(&mut sim, tech, civic)?;
     let mut run = Run {
         sim,
         units: HashMap::new(),
@@ -1876,32 +1907,23 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
         displaced_moves: BTreeSet::new(),
         schedule: Default::default(),
         spies: HashMap::new(),
-        controller: Recorded::new(rows),
+        controller: Recorded::new(data.clone(), 1..data.events.len()),
     };
-    if header["replay_version"] != 2 {
-        return Err("expected replay version 2".into());
-    }
     run.sim.runtime_mut().controller = Some(run.controller.clone());
-    for u in start["units"].as_array().ok_or("missing roster")? {
-        run.sample(u, u["unit_key"].as_str().unwrap())?;
+    for u in start.units.iter() {
+        run.sample(u, u.unit_key.as_str())?;
     }
     if run.units.len() != run.sim.state().units().iter().count() {
         return Err("opening roster mismatch".into());
     }
     let mut terminal = false;
     let mut frame_count = 1;
-    run.extra(&first)?;
-    let mut i = 0;
-    while let Some(a) = run.controller.next()? {
-        i += 1;
-        let kind = a["type_key"]
-            .as_str()
-            .or_else(|| a["name"].as_str())
-            .or_else(|| a["kind"].as_str())
-            .unwrap();
+    run.extra(first)?;
+    while let Some((i, _)) = run.controller.next()? {
+        let a = &data.events[i];
         if terminal {
-            if a["kind"] != "footer"
-                || a["frames"] != frame_count
+            if a.kind != Kind::Footer
+                || a.frames != Some(frame_count)
                 || run.controller.next()?.is_some()
                 || saves.next().is_some()
                 || run.pending.is_some()
@@ -1923,26 +1945,37 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
                 Score => "score",
                 LastStanding => "default",
             };
-            if a["condition"] != condition
-                || a["turn"] != v.turn
-                || seat(number(&a, "winner")?) != v.winner
+            if a.condition.as_deref() != Some(condition)
+                || a.turn != v.turn
+                || seat(a.winner.ok_or("missing winner")?) != v.winner
             {
                 return Err(format!("unexpected victory {v:?}, expected {a}").into());
             }
             println!(
                 "seed {} matched {frame_count} frames through {v:?}",
-                header["seed"]
+                header.seed
             );
             return Ok(());
         }
-        if a["kind"] == "frame" {
-            terminal = a["terminal"] == true;
+        let frame = if a.kind == Kind::Frame {
+            let f = saves.next().ok_or("missing checkpoint")?;
+            if f.row as usize != i || f.step != a.step || f.turn != a.turn {
+                return Err("wrong checkpoint".into());
+            }
+            terminal = f.terminal;
             frame_count += 1;
-        }
-        let result = run.step(&a);
+            Some(f)
+        } else {
+            None
+        };
+        let result = if let Some(f) = frame {
+            run.boundary(f)
+        } else {
+            run.step(a)
+        };
         if let Some(out) = trace.as_mut()
-            && a["kind"] == "phase"
-            && a["name"] == "activate"
+            && a.kind == Kind::Phase
+            && a.name.as_deref() == Some("activate")
             && result.is_ok()
             && let Some(map) = run.sim.state().initial_danger()
         {
@@ -1950,12 +1983,11 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
             writeln!(
                 out,
                 "{}",
-                json!({"turn":a["turn"],"event":a["event_index"],"owner":a["owner"],"risk":risk})
+                json!({"turn":a.turn,"event":a.event_index,"owner":a.owner.ok_or("missing owner")?,"risk":risk})
             )?;
         }
         if let Err(e) = run.controller.check().and(result).and_then(|()| {
-            if a["kind"] == "frame" {
-                let f = checkpoint(&a)?;
+            if let Some(f)=frame {
                 if let Some(out) = trace.as_mut() {
                     let state = run.sim.state();
                     let balances: Vec<_> = state.players().iter().take(6).map(|(_, p)| {
@@ -2002,17 +2034,17 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
                     writeln!(
                         out,
                         "{}",
-                        json!({"file":f.file,"workers":workers,"shores":shores,"ages":ages,"balances":balances})
+                        json!({"file":f.file.as_str(),"workers":workers,"shores":shores,"ages":ages,"balances":balances})
                     )?;
                 }
-                run.extra(&f)
+                run.extra(f)
             } else {
                 Ok(())
             }
         }) {
             return Err(format!(
-                "seed {} after {i} rows, turn {} step {} event {} {kind}: {e}",
-                header["seed"], a["turn"], a["step"], a["event_index"]
+                "seed {} after {i} rows, turn {} step {} {a}: {e}",
+                header.seed, a.turn, a.step
             )
             .into());
         }

@@ -1,15 +1,15 @@
 //! Build the simulator from native XP2 starting plots and player slots.
-use super::plot;
+use crate::archive::{ArchivedHeader, ArchivedOpening, ArchivedSeat};
 use c6_core::{Direction, NaturalWonderKind, PlotId, StockRng};
 use c6_rules::{CityState, Difficulty, Feature, GameSpeed, Leader, Terrain};
 use c6_sim::state::{Board, GameState};
 use c6_sim::{CityStateSelection, GameSettings, MapSize, Roster, Simulator};
-use serde_json::Value;
+use rkyv::{string::ArchivedString, vec::ArchivedVec};
 
-fn major(seat: &Value, installed: bool) -> Result<Leader, String> {
+fn major(seat: &ArchivedSeat, installed: bool) -> Result<Leader, String> {
     use Leader::*;
-    let civ = seat["civ"].as_str().ok_or("missing civilization")?;
-    let leader = seat["leader"].as_str().ok_or("missing leader")?;
+    let civ = seat.civ.as_str();
+    let leader = seat.leader.as_str();
     Ok(match (civ, leader) {
         ("AMERICA", "T_ROOSEVELT") if installed => BullMoose,
         ("AMERICA", "T_ROOSEVELT") => TeddyRoosevelt,
@@ -74,8 +74,8 @@ fn major(seat: &Value, installed: bool) -> Result<Leader, String> {
     })
 }
 
-fn minor(seat: &Value) -> Result<Option<CityState>, String> {
-    let civ = seat["civ"].as_str().ok_or("missing city-state")?;
+fn minor(seat: &ArchivedSeat) -> Result<Option<CityState>, String> {
+    let civ = seat.civ.as_str();
     let name = match civ {
         "JAKARTA" => "BANDAR_BRUNEI",
         "PALENQUE" => "Mitla",
@@ -91,28 +91,25 @@ fn minor(seat: &Value) -> Result<Option<CityState>, String> {
         .ok_or_else(|| format!("unsupported XP2 city-state {civ}"))
 }
 
-pub fn load(header: &Value, frame: &Value) -> Result<Simulator, String> {
-    let installed = header["installed"] == true;
-    let slots = header["seats"].as_array().ok_or("missing participants")?;
-    if header["schema"] != "windows-xp2-six-v1"
+pub fn load(header: &ArchivedHeader, frame: &ArchivedOpening) -> Result<Simulator, String> {
+    let installed = header.installed;
+    let slots = &header.seats;
+    if header.schema != "windows-xp2-six-v1"
         || slots.len() != 17
-        || slots[15]["civ"] != "FREE_CITIES"
-        || slots[16]["civ"] != "BARBARIAN"
+        || slots[15].civ != "FREE_CITIES"
+        || slots[16].civ != "BARBARIAN"
         || slots.iter().enumerate().any(|(i, p)| {
-            p["human"] != false
-                || p["major"] != (i < 6)
-                || p["team"] != if installed || i < 15 { i } else { i + 47 }
-                || p["owner"] != if i < 15 { i } else { i + 47 }
+            p.human
+                || p.major != (i < 6)
+                || p.team as usize != if installed || i < 15 { i } else { i + 47 }
+                || p.owner as usize != if i < 15 { i } else { i + 47 }
         })
-        || frame["kind"] != "frame"
-        || frame["turn"] != 1
-        || frame["step"] != 0
     {
         return Err("unsupported opening or player configuration".into());
     }
-    let speed = match header["speed"].as_str() {
-        Some("online") => GameSpeed::Online,
-        Some("standard") => GameSpeed::Standard,
+    let speed = match header.speed.as_str() {
+        "online" => GameSpeed::Online,
+        "standard" => GameSpeed::Standard,
         x => return Err(format!("unsupported speed {x:?}")),
     };
     let leaders = slots[..6]
@@ -137,8 +134,8 @@ pub fn load(header: &Value, frame: &Value) -> Result<Simulator, String> {
     let mut state = GameState::new(
         Board::new(74, 46, true, Terrain::Ocean),
         GameSettings {
-            seed: header["seed"].as_u64().ok_or("missing game seed")?,
-            map_seed: header["map_seed"].as_u64().ok_or("missing map seed")?,
+            seed: header.seed,
+            map_seed: header.map_seed,
             turn_limit: speed.turn_limit(),
             content: if installed {
                 c6_rules::Content::INSTALLED
@@ -157,29 +154,19 @@ pub fn load(header: &Value, frame: &Value) -> Result<Simulator, String> {
     for i in 0..17 {
         w.set_external_controller(c6_core::PlayerId::new(i), true);
     }
-    let plots = frame["plots"].as_array().unwrap();
+    let plots = &frame.plots;
     assert_eq!(plots.len(), 3404);
     let mut regions = vec![];
-    for (i, row) in plots.iter().enumerate() {
+    for (i, (t, f, c, res, rivers, cliffs, village, region)) in plots.iter().enumerate() {
         let p = PlotId::new(i as u32);
-        let (t, f, c, res, rivers, cliffs, village, region): (
-            String,
-            String,
-            u8,
-            String,
-            u8,
-            u8,
-            bool,
-            u16,
-        ) = serde_json::from_value(row.clone()).unwrap();
-        regions.push(region);
-        w.set_continent(p, c);
-        landscape(&mut w, p, &t, &f)?;
+        regions.push(*region);
+        w.set_continent(p, *c);
+        landscape(&mut w, p, t, f)?;
         if !res.is_empty() {
             let kind = r
                 .resources
                 .iter()
-                .find(|k| k.key == res)
+                .find(|k| k.key == res.as_str())
                 .unwrap_or_else(|| panic!("unknown resource {res}"))
                 .kind;
             w.set_resource(p, kind);
@@ -192,19 +179,15 @@ pub fn load(header: &Value, frame: &Value) -> Result<Simulator, String> {
                 w.set_cliff(p, dir);
             }
         }
-        if village {
+        if *village {
             w.place_village(p);
         }
     }
     use c6_sim::state::climate::Lowland;
-    let registry = |field: &str| {
-        serde_json::from_value::<Vec<(u32, u8)>>(frame[field].clone())
-            .map_err(|e| format!("missing or invalid {field} in opening: {e}"))
-    };
-    for (plot, phase) in registry("melting_ice")? {
+    for &(plot, phase) in frame.melting_ice.iter() {
         w.add_melting_ice(PlotId::new(plot), phase);
     }
-    for (plot, level) in registry("lowlands")? {
+    for &(plot, level) in frame.lowlands.iter() {
         let height = match level {
             1 => Lowland::OneMeter,
             2 => Lowland::TwoMeters,
@@ -215,10 +198,10 @@ pub fn load(header: &Value, frame: &Value) -> Result<Simulator, String> {
     }
     // Plot iteration differs from the order of XP2's activity and
     // eruption rolls. Restore the feature manager's opening registry.
-    let volcanoes: Vec<(u32, bool, i32)> = serde_json::from_value(frame["volcanoes"].clone())
-        .expect("regenerate opening with game.py");
-    let registry: Vec<_> = volcanoes
-        .into_iter()
+    let registry: Vec<_> = frame
+        .volcanoes
+        .iter()
+        .copied()
         .map(|(p, named, turn)| (PlotId::new(p), named, turn))
         .collect();
     w.restore_xp2_volcanoes(&registry).unwrap();
@@ -226,15 +209,19 @@ pub fn load(header: &Value, frame: &Value) -> Result<Simulator, String> {
     let mut labels = vec![0; plots.len()];
     let mut kinds = vec![];
     let mut names = vec![];
-    for t in frame["territories"].as_array().unwrap() {
-        let (kind, plots, name): (c6_rules::TerritoryClass, Vec<usize>, Option<(u16, u32)>) =
-            serde_json::from_value(t.clone()).unwrap();
-        kinds.push(kind);
-        if let Some((id, owner)) = name {
-            names.push((PlotId::new(plots[0] as u32), super::seat(owner), id));
+    for (kind, plots, name) in frame.territories.iter() {
+        use serde::Deserialize;
+        kinds.push(
+            c6_rules::TerritoryClass::deserialize(serde::de::value::StrDeserializer::<
+                serde::de::value::Error,
+            >::new(kind))
+            .map_err(|e| e.to_string())?,
+        );
+        if let Some(&(id, owner)) = name.as_ref() {
+            names.push((PlotId::new(plots[0]), super::seat(owner), id));
         }
-        for p in plots {
-            labels[p] = kinds.len() as u16;
+        for &p in plots.iter() {
+            labels[p as usize] = kinds.len() as u16;
         }
     }
     w.set_territories(labels, kinds);
@@ -245,13 +232,11 @@ pub fn load(header: &Value, frame: &Value) -> Result<Simulator, String> {
     // The simulator filters its banks in order when rolling for damage
     // and fertility. Register the floodplains first, in their own order.
     // The other banks are used only to discover and name the river.
-    for (i, row) in frame["rivers"].as_array().unwrap().iter().enumerate() {
-        let (named, banks, floodplain, edges): (bool, Vec<u32>, Vec<u32>, Vec<(u32, u32)>) =
-            serde_json::from_value(row.clone()).unwrap();
-        for &plot in floodplain.iter().chain(&banks) {
+    for (i, (named, banks, floodplain, edges)) in frame.rivers.iter().enumerate() {
+        for &plot in floodplain.iter().chain(banks.iter()) {
             w.add_river_bank(PlotId::new(plot), i as u32);
         }
-        for (a, b) in edges {
+        for &(a, b) in edges.iter() {
             for (p, q) in [(a, b), (b, a)] {
                 if floodplain.contains(&p) {
                     let p = PlotId::new(p);
@@ -266,23 +251,21 @@ pub fn load(header: &Value, frame: &Value) -> Result<Simulator, String> {
                 }
             }
         }
-        w.set_river_named(i as u32, named);
+        w.set_river_named(i as u32, *named);
     }
     let mut rng = StockRng::from_seed(w.state().seed());
-    for _ in 0..frame["random"][1].as_u64().unwrap() {
+    for _ in 0..frame.random[1] {
         rng.advance();
     }
-    assert_eq!(rng.seed(), frame["random"][0].as_u64().unwrap() as u32);
+    assert_eq!(rng.seed(), frame.random[0]);
     let starts: Vec<_> = (0..15)
         .map(|seat| {
-            plot(
-                frame["units"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .find(|u| u["owner"] == seat && u["unit_key"] == "UNIT_SETTLER")
-                    .unwrap(),
-            )
+            let u = frame
+                .units
+                .iter()
+                .find(|u| u.owner == seat && u.unit_key == "UNIT_SETTLER")
+                .unwrap();
+            PlotId::new((u.x + 74 * u.y) as u32)
         })
         .collect();
     // Map setup consumes the original tree draws before rolling player
@@ -297,18 +280,16 @@ pub fn load(header: &Value, frame: &Value) -> Result<Simulator, String> {
 /// Future Era costs and prerequisite graph from the opening save.
 fn research_tree(
     s: &GameState,
-    frame: &Value,
+    frame: &ArchivedOpening,
 ) -> Result<c6_sim::state::research::Research, String> {
     use c6_sim::state::research::{Node, Research};
     fn nodes(
-        rows: &Value,
+        rows: &[(ArchivedString, i32, ArchivedVec<ArchivedString>)],
         index: impl Fn(&str) -> Option<(usize, c6_rules::Era)>,
     ) -> Result<Vec<Node>, String> {
-        let rows: Vec<(String, i32, Vec<String>)> =
-            serde_json::from_value(rows.clone()).map_err(|e| e.to_string())?;
         let mut out = Vec::new();
         for (name, cost, requirements) in rows {
-            let Some((id, c6_rules::Era::Future)) = index(&name) else {
+            let Some((id, c6_rules::Era::Future)) = index(name) else {
                 continue;
             };
             let mut prereqs = c6_core::BitMask128::EMPTY;
@@ -320,7 +301,7 @@ fn research_tree(
             }
             out.push(Node {
                 index: id as u16,
-                cost,
+                cost: *cost,
                 prereqs,
                 rolled,
             });
@@ -328,12 +309,12 @@ fn research_tree(
         out.sort_by_key(|n| n.cost);
         Ok(out)
     }
-    let tree = &frame["research"];
+    let tree = &frame.research;
     let r = s.rules();
-    let techs = nodes(&tree["techs"], |name| {
+    let techs = nodes(&tree.techs, |name| {
         super::orders::tech(s, name).map(|k| (k.index(), r.tech(k).era))
     })?;
-    let civics = nodes(&tree["civics"], |name| {
+    let civics = nodes(&tree.civics, |name| {
         super::orders::civic(s, name).map(|k| (k.index(), r.civic(k).era))
     })?;
     if techs.len()
@@ -354,18 +335,28 @@ fn research_tree(
 
 // A controller can have selected research before recording begins, even
 // when it has no cities. Only the opening save supplies these choices.
-pub fn research(sim: &mut Simulator, start: &super::import::Frame) -> Result<(), String> {
+pub fn research(
+    sim: &mut Simulator,
+    tech: &[ArchivedVec<ArchivedString>],
+    civic: &[ArchivedVec<ArchivedString>],
+) -> Result<(), String> {
     for raw in 0..6 {
         let player = super::seat(raw);
-        let techs = start
-            .tech
+        let techs = tech
             .get(raw as usize)
-            .and_then(|a| a.resolve_queue(|name| super::orders::tech(sim.state(), name)))
+            .and_then(|a| {
+                a.iter()
+                    .map(|name| super::orders::tech(sim.state(), name))
+                    .collect::<Option<Vec<_>>>()
+            })
             .ok_or_else(|| format!("unknown opening tech queue for {player:?}"))?;
-        let civics = start
-            .civic
+        let civics = civic
             .get(raw as usize)
-            .and_then(|a| a.resolve_queue(|name| super::orders::civic(sim.state(), name)))
+            .and_then(|a| {
+                a.iter()
+                    .map(|name| super::orders::civic(sim.state(), name))
+                    .collect::<Option<Vec<_>>>()
+            })
             .ok_or_else(|| format!("unknown opening civic queue for {player:?}"))?;
         let mut w = sim.world_mut();
         w.set_tech_queue(player, &techs);

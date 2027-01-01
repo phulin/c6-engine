@@ -12,7 +12,7 @@ mod opening;
 
 #[path = "native/recruit.rs"]
 mod recruit;
-use c6_core::{PlayerId, PlotId};
+use c6_core::PlayerId;
 use import::{Frame, Template};
 use serde_json::Value;
 use std::{
@@ -20,10 +20,6 @@ use std::{
     io::{BufRead, BufReader},
     path::Path,
 };
-
-fn plot(v: &Value) -> PlotId {
-    PlotId::new((v["x"].as_u64().unwrap() + 74 * v["y"].as_u64().unwrap()) as u32)
-}
 
 fn seat(raw: u32) -> PlayerId {
     PlayerId::new(match raw {
@@ -203,7 +199,7 @@ fn main() -> Result<()> {
             if start["kind"] == "frame" {
                 break;
             }
-            actions.push(start);
+            actions.push(serde_json::from_value(start)?);
         }
         previous = current.map(|(f, s)| (f, s, actions));
     }

@@ -5,6 +5,26 @@ the simulation. See [recording and import instructions](README.md#import-saves).
 All inputs and reports are private. No replay mode, event queue or verification
 callbacks run in a normal game.
 
+## Compiling a recording
+
+Run `native_replay --compile RUN` once after generating `game.jsonl` and
+`boundaries.jsonl`. This writes `RUN/game.c6replay`. Keep the JSONL inputs
+and recompile when the inputs or the archive schema change. The archive
+is a disposable local file for the current build. Keep it private with
+the recording. Conversion publishes by rename, so active readers can
+finish using the previous version. Never modify a mapped file in place.
+
+`--from-start` accepts the directory or the archive itself. It maps and
+validates the archive once. It reads the opening, ordered events and
+checkpoint arrays directly from that mapping. Each checkpoint indexes
+the frame by row, turn and player step. Row order matters because multiple
+events may share a native event index. Controller calls use the same cursor
+as the driver. They can pass over observations to find a requested input,
+leaving the observation indices for the driver to check on return.
+
+The separate interval diagnostic still uses JSONL so it can inspect raw,
+incomplete and deliberately modified saves independently.
+
 ## Continuous comparison
 
 `--from-start` initializes the simulator once from the recorded map, leaders,

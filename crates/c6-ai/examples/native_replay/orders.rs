@@ -1,5 +1,6 @@
 //! Translate controller inputs. The result of a call is never a command input.
 use super::import::{coordinate, key};
+use crate::archive::{ArchivedEvent as Event, ArchivedParameters as Parameters};
 use c6_core::{CityId, PlayerId, UnitId};
 use c6_sim::{
     BuilderAction, CaptureDisposition, CityOrder, CombatOrder, Command, MovementOrder as M,
@@ -7,7 +8,6 @@ use c6_sim::{
     combat::{self, air, occupation::Action, weapons},
 };
 use c6_sim::{CultureOrder as C, ReligionOrder as R};
-use serde_json::Value;
 
 pub fn tech(s: &c6_sim::state::GameState, name: &str) -> Option<c6_core::TechKind> {
     s.rules()
@@ -25,9 +25,9 @@ pub fn civic(s: &c6_sim::state::GameState, name: &str) -> Option<c6_core::CivicK
         .map(|d| d.kind)
 }
 
-pub fn research(sim: &c6_sim::state::GameState, request: &Value) -> Option<Command> {
-    let name = request["key"].as_str()?;
-    Some(Command::Progression(match request["name"].as_str()? {
+pub fn research(sim: &c6_sim::state::GameState, request: &Event) -> Option<Command> {
+    let name = request.key.as_deref()?;
+    Some(Command::Progression(match request.name.as_deref()? {
         "research" => P::ChooseTech {
             tech: tech(sim, name)?,
         },
@@ -39,8 +39,8 @@ pub fn research(sim: &c6_sim::state::GameState, request: &Value) -> Option<Comma
 }
 
 // The native parameter stream writes little-endian words after version 1.
-fn words<const N: usize>(p: &Value) -> Option<[u32; N]> {
-    wire_words(p["wire"].as_str()?)
+fn words<const N: usize>(p: &Parameters) -> Option<[u32; N]> {
+    wire_words(p.wire.as_deref()?)
 }
 
 pub fn wire_words<const N: usize>(wire: &str) -> Option<[u32; N]> {
@@ -61,21 +61,21 @@ pub fn city(
     sim: &c6_sim::state::GameState,
     actor: PlayerId,
     city: CityId,
-    request: &Value,
+    request: &Event,
 ) -> Option<Command> {
-    let p = &request["parameters"];
-    Some(match request["type_key"].as_str()? {
+    let p = request.parameters.as_deref();
+    Some(match request.type_key.as_deref()? {
         "CITYCOMMAND_RANGE_ATTACK" => {
             use combat::strikes::Site;
-            let [_, x, y] = words(p)?;
+            let [_, x, y] = words(p?)?;
             let combat::CombatTarget::Unit(target) =
                 combat::field_target(sim, actor, coordinate(x, y).ok()?)?
             else {
                 return None;
             };
             let origin = coordinate(
-                request["origin_x"].as_u64()?.try_into().ok()?,
-                request["origin_y"].as_u64()?.try_into().ok()?,
+                request.origin_x.as_ref().copied()?.try_into().ok()?,
+                request.origin_y.as_ref().copied()?.try_into().ok()?,
             )
             .ok()?;
             let site = if origin == sim.cities().get(city)?.plot {
@@ -90,7 +90,7 @@ pub fn city(
             Command::Combat(CombatOrder::Strike(site, target))
         }
         "CITYCOMMAND_DESTROY" => {
-            let [_, directive] = words(p)?;
+            let [_, directive] = words(p?)?;
             let disposition = match directive {
                 0 => CaptureDisposition::Liberate,
                 1 => CaptureDisposition::LiberatePrevious,
@@ -104,8 +104,8 @@ pub fn city(
     })
 }
 
-pub fn belief(sim: &c6_sim::state::GameState, value: &Value) -> Option<c6_core::BeliefId> {
-    let name = key(value.as_str()?);
+pub fn belief(sim: &c6_sim::state::GameState, value: &str) -> Option<c6_core::BeliefId> {
+    let name = key(value);
     Some(
         sim.rules()
             .beliefs
@@ -115,36 +115,36 @@ pub fn belief(sim: &c6_sim::state::GameState, value: &Value) -> Option<c6_core::
     )
 }
 
-pub fn player(a: &Value) -> Option<Command> {
+pub fn player(a: &Event) -> Option<Command> {
     use c6_sim::{
         progression::great_people::{Currency, Order},
         state::congress::{EmergencyKey, EmergencyKind},
     };
-    let f = &a["fields"];
-    let player = |field: &str| match f[field].as_u64()? {
+
+    let player = |field| match u32::try_from(a.field(field)?).ok()? {
         n @ (0..=14 | 62 | 63) => Some(crate::seat(n as u32)),
         _ => None,
     };
-    Some(match a["type_key"].as_str()? {
+    Some(match a.type_key.as_deref()? {
         "CHOOSE_ARTIFACT_PLAYER" => Command::Culture(C::ChooseArtifactPlayer {
-            player: player("0483191c")?,
+            player: player(0x0483191c)?,
         }),
         "LEVY_MILITARY" => Command::Diplomacy(c6_sim::DiplomacyOrder::Levy {
-            city_state: player("0483191c")?,
+            city_state: player(0x0483191c)?,
         }),
         "COMMEMORATE" => Command::Progression(P::ChooseDedication {
             dedication: *c6_rules::Dedication::ALL
-                .get(usize::try_from(f["6a475e64"].as_u64()?).ok()?)?,
+                .get(usize::try_from(a.field(0x6a475e64)?).ok()?)?,
         }),
         "PATRONIZE_GREAT_PERSON" | "RECRUIT_GREAT_PERSON" => {
-            let id = c6_rules::great_people::IndividualId(f["385fc342"].as_u64()?.try_into().ok()?);
+            let id = c6_rules::great_people::IndividualId(a.field(0x385fc342)?.try_into().ok()?);
             id.definition()?;
-            Command::GreatPerson(if a["type_key"] == "RECRUIT_GREAT_PERSON" {
+            Command::GreatPerson(if a.type_key.as_deref() == Some("RECRUIT_GREAT_PERSON") {
                 Order::Recruit(id)
             } else {
                 Order::Patronize(
                     id,
-                    match f["2b8aba02"].as_u64()? {
+                    match a.field(0x2b8aba02)? {
                         5 => Currency::Faith,
                         2 => Currency::Gold,
                         _ => return None,
@@ -153,7 +153,7 @@ pub fn player(a: &Value) -> Option<Command> {
             })
         }
         "WORLD_CONGRESS_DISCUSSION_SELECTION" => {
-            let kind = match f["fb44138c"].as_i64()? {
+            let kind = match a.field(0xfb44138c)? {
                 -1752096834 => EmergencyKind::Military,
                 -789239900 => EmergencyKind::DisasterAid,
                 -1606079065 => EmergencyKind::Religious,
@@ -162,7 +162,7 @@ pub fn player(a: &Value) -> Option<Command> {
             };
             Command::Congress(c6_sim::CongressOrder::SelectDiscussion(EmergencyKey {
                 kind,
-                target: player("ba2f6c9f")?,
+                target: player(0xba2f6c9f)?,
             }))
         }
         _ => return None,
@@ -173,27 +173,30 @@ pub fn unit(
     sim: &Simulator,
     units: &super::compare::Units,
     unit: UnitId,
-    request: &Value,
+    request: &Event,
 ) -> Option<Command> {
-    let p = &request["parameters"];
+    let p = request.parameters.as_deref();
     let target = || {
         coordinate(
-            p["x"].as_u64()?.try_into().ok()?,
-            p["y"].as_u64()?.try_into().ok()?,
+            p?.x.as_ref().copied()?.try_into().ok()?,
+            p?.y.as_ref().copied()?.try_into().ok()?,
         )
         .ok()
     };
-    let flags = p["flags"].as_i64().unwrap_or(0);
-    let kind = request["type_key"]
-        .as_str()
-        .or_else(|| request["name"].as_str())?;
+    let flags = p.and_then(|p| p.flags.as_ref().copied()).unwrap_or(0);
+    let kind = request
+        .type_key
+        .as_deref()
+        .or_else(|| request.name.as_deref())?;
     let s = sim.state();
     let partner = || {
-        if p["component"] != 1 || p["target_owner"] != request["owner"] {
+        if p?.component != Some(1)
+            || p?.target_owner != request.owner.as_ref().copied().map(i64::from)
+        {
             return None;
         }
         let owner = s.units().get(unit)?.owner;
-        let id = p["target_id"].as_u64()?.try_into().ok()?;
+        let id = p?.target_id.as_ref().copied()?.try_into().ok()?;
         units.get(&(owner, id)).copied()
     };
     Some(Command::Movement(match kind {
@@ -309,7 +312,7 @@ pub fn unit(
         }
         "UNITOPERATION_REBASE" => return Some(Command::Air(air::rebase_at(s, unit, target()?)?)),
         "UNITOPERATION_WMD_STRIKE" => {
-            let [_, hash, x, y] = words(p)?;
+            let [_, hash, x, y] = words(p?)?;
             let device = match hash {
                 0x578a381d => c6_rules::Device::Thermonuclear,
                 _ => return None,
@@ -342,11 +345,11 @@ pub fn unit(
                 },
                 "UNITCOMMAND_DELETE" => U::Delete { unit },
                 "UNITCOMMAND_WONDER_PRODUCTION" => U::WonderProduction { unit },
-                "UNITOPERATION_BUILD_ROUTE" if p["item"] == "ROUTE_ANCIENT_ROAD" => {
+                "UNITOPERATION_BUILD_ROUTE" if p?.item.as_deref() == Some("ROUTE_ANCIENT_ROAD") => {
                     U::BuildRoute { engineer: unit }
                 }
                 "UNITOPERATION_MAKE_TRADE_ROUTE" => {
-                    let [_, dx, dy, ox, oy, resource] = words(p)?;
+                    let [_, dx, dy, ox, oy, resource] = words(p?)?;
                     if resource != u32::MAX || coordinate(ox, oy).ok()? != s.units().get(unit)?.plot
                     {
                         return None;
@@ -358,7 +361,7 @@ pub fn unit(
                     }
                 }
                 "UNITOPERATION_BUILD_IMPROVEMENT" | "UNITOPERATION_BUILD_IMPROVEMENT_ADJACENT" => {
-                    let name = key(p["item"].as_str()?);
+                    let name = key(p?.item.as_deref()?);
                     let improvement = sim
                         .rules()
                         .improvements
@@ -379,7 +382,7 @@ pub fn unit(
                     }
                 }
                 "UNITCOMMAND_PROMOTE" => {
-                    let promotion = promotion(sim, p)?;
+                    let promotion = promotion(sim, p?)?;
                     U::PromoteUnit { unit, promotion }
                 }
                 "UNITCOMMAND_UPGRADE" => U::UpgradeUnit { unit },
@@ -398,18 +401,18 @@ pub fn unit(
     }))
 }
 
-pub fn spy(sim: &Simulator, spy: u16, a: &Value) -> Option<Command> {
+pub fn spy(sim: &Simulator, spy: u16, a: &Event) -> Option<Command> {
     use c6_rules::Mission;
     use c6_sim::espionage::Order;
-    let p = &a["parameters"];
-    Some(Command::Espionage(match a["type_key"].as_str()? {
+    let p = a.parameters.as_deref();
+    Some(Command::Espionage(match a.type_key.as_deref()? {
         "UNITCOMMAND_DELETE" => Order::Disband { spy },
         "UNITCOMMAND_PROMOTE" => Order::Promote {
             spy,
-            promotion: promotion(sim, p)?,
+            promotion: promotion(sim, p?)?,
         },
         "SET_ESCAPE_ROUTE" => {
-            let index = a["fields"]["5fae19ef"].as_u64()?;
+            let index = u64::try_from(a.field(0x5fae19ef)?).ok()?;
             let route = sim
                 .rules()
                 .districts
@@ -420,8 +423,8 @@ pub fn spy(sim: &Simulator, spy: u16, a: &Value) -> Option<Command> {
         }
         "UNITOPERATION_SPY_TRAVEL_NEW_CITY" => {
             let plot = coordinate(
-                p["x"].as_u64()?.try_into().ok()?,
-                p["y"].as_u64()?.try_into().ok()?,
+                p?.x.as_ref().copied()?.try_into().ok()?,
+                p?.y.as_ref().copied()?.try_into().ok()?,
             )
             .ok()?;
             let (city, _) = sim.state().city_at_plot(plot)?;
@@ -445,8 +448,8 @@ pub fn spy(sim: &Simulator, spy: u16, a: &Value) -> Option<Command> {
     }))
 }
 
-fn promotion(sim: &Simulator, p: &Value) -> Option<c6_core::PromotionKind> {
-    let name = key(p["item"].as_str()?);
+fn promotion(sim: &Simulator, p: &Parameters) -> Option<c6_core::PromotionKind> {
+    let name = key(p.item.as_deref()?);
     Some(
         sim.rules()
             .promotions

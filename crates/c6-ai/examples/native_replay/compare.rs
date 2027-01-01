@@ -7,10 +7,11 @@ use super::{
     import::{Sample, Snapshot, coordinate, key},
     orders, seat,
 };
+use crate::archive::{ArchivedEvent as Event, ArchivedKind as Kind, Recording};
 use c6_core::{MovementPoints as Mp, PlayerId, UnitId};
 use c6_sim::{SimRuntime, Simulator, WorldMut, state::Unit};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 #[derive(Deserialize)]
@@ -320,7 +321,7 @@ pub fn interval(
     left: Frame,
     snapshot: Snapshot,
     right: &Frame,
-    actions: Vec<Value>,
+    events: Vec<crate::archive::Event>,
     mut calls: Vec<Call>,
     draws: Vec<(u64, [u32; 2], u32)>,
     routes: &HashMap<u64, Vec<[i64; 5]>>,
@@ -348,21 +349,19 @@ pub fn interval(
         }
         c.before.unit.unit_key = std::mem::take(&mut c.unit_key);
     }
+    let data = Recording::interval(events)?;
+    let actions = &data.events;
     let results: HashMap<_, _> = actions
         .iter()
         .enumerate()
-        .filter_map(|(i, a)| Some((a["action"].as_u64()?, i)))
+        .filter_map(|(i, a)| Some((u64::from(a.action.as_ref().copied()?), i)))
         .collect();
     let mut predicted = HashMap::new();
     let mut research = BTreeSet::new();
     let mut draws = draws.into_iter().peekable();
     let mut consumed = 0;
-    for (i, a) in actions
-        .iter()
-        .chain(std::iter::once(&Value::Null))
-        .enumerate()
-    {
-        let event = a["event_index"].as_u64().unwrap_or(right.event_index);
+    for i in 0..=actions.len() {
+        let event = actions.get(i).map_or(right.event_index, |a| a.event_index);
         while let Some((at, old, bound)) = draws.next_if(|d| d.0 <= event) {
             report.check(
                 "draws",
@@ -374,33 +373,34 @@ pub fn interval(
             );
             rng.below(bound);
         }
+        let Some(a) = actions.get(i) else { break };
         if i < consumed {
             continue;
         }
-        if a["kind"] == "unlock" || a["kind"] == "review" && a["civic"].is_string() {
+        if a.kind == Kind::Unlock || a.kind == Kind::Review && a.civic.is_some() {
             super::government::unlock(&mut sim, a)?;
             continue;
         }
-        if a["kind"] == "grant" {
-            let actor = seat(a["owner"].as_u64().ok_or("title recipient")? as u32);
+        if a.kind == Kind::Grant {
+            let actor = seat(a.owner.ok_or("title recipient")?);
             sim.world_mut()
-                .add_governor_titles(actor, a["titles"].as_u64().ok_or("title count")? as u8);
+                .add_governor_titles(actor, a.titles.ok_or("title count")? as u8);
             continue;
         }
         let governor = super::governors::kind(a);
         if governor.is_none()
             && !matches!(
-                a["kind"].as_str(),
-                Some("action" | "phase" | "clear" | "input")
+                a.kind,
+                Kind::Action | Kind::Phase | Kind::Clear | Kind::Input
             )
         {
             continue;
         }
-        report.turn = a["turn"].as_u64().ok_or("missing turn")? as u32;
-        report.step = a["step"].as_u64().ok_or("missing step")? as u32;
-        let name = a["name"].as_str().ok_or("missing action name")?;
-        let kind = a["type_key"].as_str().unwrap_or(name);
-        if let Some(n) = a["calls"].as_u64() {
+        report.turn = a.turn;
+        report.step = a.step;
+        let name = a.name.as_deref().ok_or("missing action name")?;
+        let kind = a.type_key.as_deref().unwrap_or(name);
+        if let Some(n) = a.calls.as_ref().copied().map(u64::from) {
             report.check(
                 "cursors",
                 event,
@@ -411,7 +411,7 @@ pub fn interval(
             );
         }
         if matches!(name, "government" | "slot_policy") {
-            let raw = a["owner"].as_u64().ok_or("policy owner")? as u32;
+            let raw = a.owner.ok_or("policy owner")?;
             let actor = seat(raw);
             sim.world_mut().set_turn(report.turn);
             sim.world_mut().set_active_player(actor);
@@ -430,9 +430,9 @@ pub fn interval(
             continue;
         }
         if name == "activate"
-            && let Some(raw @ 0..=5) = a["owner"].as_u64()
+            && let Some(raw @ 0..=5) = a.owner.as_ref().copied()
         {
-            sim.world_mut().advance_governors(seat(raw as u32));
+            sim.world_mut().advance_governors(seat(raw));
         }
         if let Some(kind) = governor {
             super::governors::request(&mut sim, report, &cities, kind, a)?;
@@ -441,18 +441,18 @@ pub fn interval(
         // A side record can share an index with the following unit call.
         let call = by_event
             .get(&event)
-            .filter(|_| a["before"].is_object())
+            .filter(|_| a.before.is_some())
             .map(|&i| &calls[i]);
-        if a["kind"] == "phase" {
+        if a.kind == Kind::Phase {
             continue;
         }
         let choice = matches!(name, "research" | "civic" | "next_civic");
-        if (call.is_none() && !choice) || (name == "unit_operation" && a["append"] != 0) {
+        if (call.is_none() && !choice) || (name == "unit_operation" && a.append != Some(0)) {
             report.count("commands").unsupported += 1;
             *report.unsupported.entry(kind.into()).or_default() += 1;
             continue;
         }
-        let raw = a["owner"].as_u64().ok_or("missing player")? as u32;
+        let raw = a.owner.ok_or("missing player")?;
         let actor = seat(raw);
         let mut world = sim.world_mut();
         world.set_turn(report.turn);
@@ -462,22 +462,22 @@ pub fn interval(
         let returned = end.map(|index| &actions[index]);
         let mut bound = None;
         let command = if let Some(c) = call {
-            if c.owner != raw || a["unit"] != c.unit {
+            if c.owner != raw || a.unit != Some(c.unit) {
                 return Err(format!("wrong unit at {event}").into());
             }
             if let Some(result) = returned {
-                if result["event_index"] != c.result_index || end.is_some_and(|index| index <= i) {
+                if result.event_index != c.result_index || end.is_some_and(|index| index <= i) {
                     return Err(format!("wrong result at {event}").into());
                 }
                 if let Some(after) = &c.after {
-                    let row: Sample = serde_json::from_value(result["after"].clone())?;
+                    let row = result.after()?;
                     report.check(
                         "recording",
                         event,
                         &label((raw, c.unit)),
                         "unit_result",
                         expected(after),
-                        expected(&row),
+                        row.values(),
                     );
                 }
             }
@@ -507,15 +507,14 @@ pub fn interval(
         // Phase grants come from the interval's independent observations.
         let controller = end.map(|end| {
             consumed = end + 1;
-            let nested = actions[i + 1..end].to_vec();
-            controller::Recorded::new(nested.into_iter().map(Ok))
+            controller::Recorded::new(data.clone(), i + 1..end)
         });
         if let Some(c) = &controller {
             sim.runtime_mut().controller = Some(c.clone());
         }
         let result = if name == "unit_operation" {
             sim.submit_operation(actor, cmd).map(|started| {
-                if let Some(starts) = returned.and_then(|r| r["starts"].as_array()) {
+                if let Some(starts) = returned.and_then(|r| r.starts.as_deref()) {
                     report.check(
                         "operation_start",
                         event,
@@ -575,7 +574,7 @@ pub fn interval(
         order.divergent += u64::from(bad);
         report.count("commands").compared += 1;
         report.count("commands").divergent += u64::from(bad);
-        if let Some(n) = returned.and_then(|r| r["calls"].as_u64()) {
+        if let Some(n) = returned.and_then(|r| r.calls.as_ref().copied().map(u64::from)) {
             report.check(
                 "command_rng",
                 event,

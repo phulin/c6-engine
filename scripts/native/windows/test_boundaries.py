@@ -69,9 +69,11 @@ class BoundaryTest(unittest.TestCase):
 
         run = Path(os.environ["C6_STANDARD_52"])
         with tempfile.TemporaryDirectory() as tmp:
+            frames_seen = 0
             with (run / "game.jsonl").open() as src, (Path(tmp) / "game.jsonl").open("w") as dst:
                 for line in src:
                     row = json.loads(line)
+                    frames_seen += row["kind"] == "frame"
                     if row["kind"] == "reaction_end":
                         scope = row["scope"]
                         row["scope"] += 1
@@ -80,12 +82,27 @@ class BoundaryTest(unittest.TestCase):
                     dst.write(line)
                 else:
                     self.fail("missing controller reactions")
+            root = Path(tmp)
+            with (run / "boundaries.jsonl").open() as src, (root / "boundaries.jsonl").open("w") as dst:
+                for _ in range(1 + frames_seen):
+                    dst.write(next(src))
+            runner = os.environ["C6_NATIVE_REPLAY"]
+            subprocess.run([runner, "--compile", root], check=True, capture_output=True)
+            (root / "game.jsonl").unlink()
+            (root / "boundaries.jsonl").unlink()
             result = subprocess.run(
-                [os.environ["C6_NATIVE_REPLAY"], "--from-start", tmp, run / "boundaries.jsonl"],
+                [runner, "--from-start", root],
                 capture_output=True, text=True,
             )
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(f"expected reaction {scope} at", result.stderr)
+
+            archive = root / "game.c6replay"
+            with archive.open("r+b") as output:
+                output.truncate(12)
+            result = subprocess.run([runner, "--from-start", archive], capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("invalid replay", result.stderr)
 
     @unittest.skipUnless(
         os.getenv("C6_STANDARD_52") and os.getenv("C6_NATIVE_REPLAY"),

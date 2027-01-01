@@ -55,6 +55,7 @@ pub struct Opening {
 #[derive(Archive, Serialize, Deserialize, rkyv::Deserialize)]
 #[archive(check_bytes)]
 #[archive_attr(derive(Debug, PartialEq))]
+#[derive(PartialEq)]
 pub struct Unit {
     pub owner: u32,
     pub id: u32,
@@ -75,6 +76,10 @@ pub struct Unit {
     pub max_attacks: Option<u8>,
 }
 impl ArchivedUnit {
+    pub fn matches(&self, other: &Unit) -> bool {
+        let own: Unit = rkyv::Deserialize::deserialize(self, &mut rkyv::Infallible).unwrap();
+        own == *other
+    }
     pub fn values(&self) -> [i64; 6] {
         [
             if self.x < 0 {
@@ -147,6 +152,7 @@ pub struct Parameters {
 
 #[derive(Archive, Serialize, Deserialize)]
 #[archive(check_bytes)]
+#[archive_attr(derive(Debug))]
 pub struct Item {
     pub from: u32,
     pub to: u32,

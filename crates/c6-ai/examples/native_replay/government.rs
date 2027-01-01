@@ -5,6 +5,7 @@ use super::{
     import::{Frame, key},
     seat,
 };
+use crate::archive::{ArchivedEvent as Event, ArchivedKind as Kind};
 use c6_core::PolicyKind;
 use c6_rules::{CompiledRules, PolicySlotKind as Slot};
 use c6_sim::{
@@ -12,7 +13,6 @@ use c6_sim::{
     progression::government::placements,
     state::{PolicyPlacement, PolicyPosition},
 };
-use serde_json::Value;
 
 pub type Cabinet = (String, Vec<(u8, String)>);
 
@@ -71,15 +71,18 @@ pub fn restore(w: &mut WorldMut<'_>, f: &Frame) -> Result<()> {
 // The AI can change government and edit multiple slots inside that call.
 // The isolated check uses that callback's own civic as a prerequisite.
 // The subsequent completion report also covers players without a callback.
-pub fn unlock(sim: &mut Simulator, a: &Value) -> Result<()> {
-    let review = a["kind"] == "review";
-    let name = key(a[if review { "civic" } else { "type_key" }]
-        .as_str()
-        .ok_or("missing unlock")?);
-    let actor = seat(a["owner"].as_u64().ok_or("missing owner")? as u32);
+pub fn unlock(sim: &mut Simulator, a: &Event) -> Result<()> {
+    let review = a.kind == Kind::Review;
+    let name = key((if review {
+        a.civic.as_deref()
+    } else {
+        a.type_key.as_deref()
+    })
+    .ok_or("missing unlock")?);
+    let actor = seat(a.owner.ok_or("missing owner")?);
     let r = sim.rules();
     let mut w = sim.world_mut();
-    if review || a["name"] == "civic_completed" {
+    if review || a.name.as_deref() == Some("civic_completed") {
         let c = r
             .civics
             .iter()

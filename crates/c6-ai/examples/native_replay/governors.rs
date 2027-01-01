@@ -1,5 +1,6 @@
 //! XP2 stores six promotion rows per governor. The first is earned at appointment.
 use super::{Result, compare::Report, import::Frame, seat};
+use crate::archive::ArchivedEvent as Event;
 use c6_core::{CityId, PlayerId};
 use c6_rules::{GovernorKind as G, GovernorPromotion as P};
 use c6_sim::{Command, ProgressionOrder as Order, Simulator, WorldMut};
@@ -60,9 +61,9 @@ pub fn restore(w: &mut WorldMut<'_>, cities: &Cities, frame: &Frame) -> Result<(
     Ok(())
 }
 
-pub fn kind(a: &Value) -> Option<&str> {
-    match a["name"].as_str()? {
-        "player_operation" => a["type_key"].as_str().filter(|key| {
+pub fn kind(a: &Event) -> Option<&str> {
+    match a.name.as_deref()? {
+        "player_operation" => a.type_key.as_deref().filter(|key| {
             matches!(
                 *key,
                 "ASSIGN_GOVERNOR" | "APPOINT_GOVERNOR" | "PROMOTE_GOVERNOR"
@@ -80,20 +81,19 @@ pub enum Call {
     UnknownCity,
 }
 
-pub fn resolve(sim: &Simulator, cities: &Cities, kind: &str, a: &Value) -> Result<(G, Call)> {
-    let event = a["event_index"].as_u64().ok_or("event")?;
-    let callback = a["name"] != "player_operation";
-    let actor = seat(a["owner"].as_u64().ok_or("owner")? as u32);
-    let field = |key: &str, name: &str| -> Result<i64> {
-        (if callback {
-            &a[name]
+pub fn resolve(sim: &Simulator, cities: &Cities, kind: &str, a: &Event) -> Result<(G, Call)> {
+    let event = a.event_index;
+    let callback = a.name.as_deref() != Some("player_operation");
+    let actor = seat(a.owner.ok_or("owner")?);
+    let field = |key, value: rkyv::option::ArchivedOption<i64>| -> Result<i64> {
+        let v = if callback {
+            value.as_ref().copied()
         } else {
-            &a["fields"][key]
-        })
-        .as_i64()
-        .ok_or_else(|| format!("missing {name} at {event}").into())
+            a.field(key)
+        };
+        v.ok_or_else(|| format!("missing field {key:08x} at {event}").into())
     };
-    let g = governor(field("af5e1625", "choice")? as usize)?;
+    let g = governor(field(0xaf5e1625, a.choice)? as usize)?;
     let p = sim
         .state()
         .players()
@@ -104,7 +104,7 @@ pub fn resolve(sim: &Simulator, cities: &Cities, kind: &str, a: &Value) -> Resul
         "APPOINT_GOVERNOR" => Call::Issue(Order::AppointGovernor { governor: g }),
         "appoint_governor" => Call::Check("appointed", json!(true), json!(p.has_governor(g))),
         "promote_governor" | "PROMOTE_GOVERNOR" => {
-            let i = field("6d4bd4ea", "promotion")? as usize;
+            let i = field(0x6d4bd4ea, a.promotion)? as usize;
             if governor(i / 6)? != g {
                 return Err("invalid governor promotion".into());
             }
@@ -123,8 +123,8 @@ pub fn resolve(sim: &Simulator, cities: &Cities, kind: &str, a: &Value) -> Resul
             }
         }
         "ASSIGN_GOVERNOR" | "assign_governor" => {
-            let raw = field("0483191c", "city_owner")?;
-            let local = field("e5f2cf9b", "city")? as u32;
+            let raw = field(0x0483191c, a.city_owner)?;
+            let local = field(0xe5f2cf9b, a.city)? as u32;
             // AssignGovernor ignores an invalid target. Its instance hook
             // precedes CanAssignGovernor even on duplicates and neutralization.
             if raw == -1 && local == u32::MAX {
@@ -155,17 +155,17 @@ pub fn request(
     report: &mut Report,
     cities: &Cities,
     kind: &str,
-    a: &Value,
+    a: &Event,
 ) -> Result<()> {
-    let event = a["event_index"].as_u64().ok_or("event")?;
-    let actor = seat(a["owner"].as_u64().ok_or("owner")? as u32);
+    let event = a.event_index;
+    let actor = seat(a.owner.ok_or("owner")?);
     let (g, call) = resolve(sim, cities, kind, a)?;
     let entity = format!("player/{}/{g:?}", actor.index());
     match call {
         Call::Issue(order) => {
             let mut w = sim.world_mut();
             w.set_active_player(actor);
-            w.set_turn(a["turn"].as_u64().ok_or("turn")? as u32);
+            w.set_turn(a.turn);
             let error = sim
                 .execute(actor, Command::Progression(order))
                 .err()
@@ -178,7 +178,7 @@ pub fn request(
         Call::UnknownCity => report.count("governor_orders").unknown += 1,
         Call::Ignored => {
             report
-                .count(if a["name"] == "player_operation" {
+                .count(if a.name.as_deref() == Some("player_operation") {
                     "governor_orders"
                 } else {
                     "governor_calls"
