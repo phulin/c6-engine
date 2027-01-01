@@ -241,6 +241,20 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
         }
         let neighbors = q.geom.neighbors_raw(p);
         let revealed = mode.revealed.contains(p.index());
+        // An edge can use at best the road under the departing unit. A
+        // frontier step can charge just the exit cost, and a fresh unit
+        // can spend less than the price. Refills are whole moves (a zero
+        // refill pays full price). Split formations have a second balance.
+        let mut floor = Mp::ZERO;
+        if SOLO && !PROBE && !planning {
+            floor = if revealed { from } else { q.nav.beyond(p) }.minimum();
+            for cap in [node.at.remaining, node.at.exit_cost] {
+                if !cap.is_zero() {
+                    floor = floor.min(cap);
+                }
+            }
+        }
+        let cheapest = add(node.known, floor.q8() * 1000 + 2 * 256);
         // PathNodeExtraChildrenCount enumerates the live portal
         // links even beyond the frontier (Windows 56, 1430863).
         let exits = q.nav.map.exits(p);
@@ -260,11 +274,9 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                 continue;
             }
             let slot = &mut s.heads[to.index() * 2];
-            // Every edge costs at least two score units. Still check blocked goals and
-            // record every legal approach for combat planning.
-            let dominated = !PROBE
-                && slot.0 == s.generation
-                && queue.nodes[slot.1 as usize].known <= node.known + 2 * 256;
+            // Still check blocked goals and record every legal approach for planning.
+            let dominated =
+                !PROBE && slot.0 == s.generation && queue.nodes[slot.1 as usize].known <= cheapest;
             if dominated && !planning && q.goal != Some(to) {
                 continue;
             }

@@ -119,6 +119,29 @@ fn solo_and_group_loops_agree_on_every_label() {
                 }
                 assert_eq!(solo.results, general.results);
                 assert_eq!(solo.labels, general.labels);
+                if goal.is_some() {
+                    // Only the solo ordered walk prunes using the departure
+                    // tile's road tier. Check partial balances and exit charges.
+                    let player = state.players().get(actor).unwrap();
+                    let mode = Projection {
+                        ring: None,
+                        policy: RoutePolicy::MOVE,
+                        u,
+                        state: &state,
+                        prefer_land: true,
+                        visible: &player.visible,
+                        revealed: &player.discovered,
+                    };
+                    let q = Query {
+                        projection: Some(mode),
+                        ..q
+                    };
+                    assert_eq!(
+                        ordered::walk::<true, false>(&q, &mut solo, origin, &mode),
+                        ordered::walk::<false, false>(&q, &mut general, origin, &mode)
+                    );
+                    assert_eq!(solo.results, general.results);
+                }
             }
         }
     }
