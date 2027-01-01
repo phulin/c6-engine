@@ -516,6 +516,9 @@ impl Activation {
                                 progression::unit_created(w, id);
                                 crate::combat::history::trained(w, id);
                                 economy::construction::record_training(w, actor, kind);
+                                // Sucre's granted unit starts with FinishMoves before
+                                // placement. Its free promotion does not restore them.
+                                crate::movement::finish_unit_moves(w, id);
                                 progression::experience::promote(w, id);
                                 w.set_unit_ignore_resource_maintenance(id, true);
                             }
