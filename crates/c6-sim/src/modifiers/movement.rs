@@ -76,49 +76,23 @@ pub(crate) fn movement_bonuses(
     state: &GameState,
     u: &crate::state::Unit,
 ) -> [i32; MovementSite::COUNT] {
-    fn depends_on_territory(pred: &Predicate) -> bool {
-        match pred {
-            Predicate::UnitOnVegetation { .. }
-            | Predicate::FriendlyTerritory
-            | Predicate::EnemyTerritory
-            | Predicate::AtWarWithPlotOwner => true,
-            Predicate::All(list) | Predicate::Any(list) => list.iter().any(depends_on_territory),
-            Predicate::Not(inner) => depends_on_territory(inner),
-            _ => false,
-        }
-    }
     let target = TargetKind::Unit;
     let channel = Channel::MovementAllowance;
     let ctx = Evaluation::for_projected_unit(state, u, u.plot);
-    let table = ctx.table(target);
-    let base = table.map_or(0, |t| t.scalar(target, channel));
-    let mut total = [base; MovementSite::COUNT];
-    let apply = |m: &CompiledModifier| {
-        let ModifierOp::Add(n) = m.def.op else {
-            return;
-        };
-        if depends_on_territory(&m.def.predicate) {
-            for (i, v) in total.iter_mut().enumerate() {
-                let mut site = ctx;
-                site.movement = Some(MovementSite::ROWS[i]);
-                if site.compiled_condition(m) {
-                    *v = v.saturating_add(n);
-                }
-            }
-        } else if ctx.compiled_condition(m) {
-            for v in &mut total {
-                *v = v.saturating_add(n);
-            }
+    if let Some(t) = ctx.table(target) {
+        let base = t.scalar(target, channel);
+        if !t.has_rows(target, channel) {
+            return [base; MovementSite::COUNT];
         }
-    };
-    if let Some(table) = table {
-        table.rows(channel).for_each(apply);
-    } else {
-        ctx.catalog(target, channel)
-            .filter(|m| ctx.attached(m))
-            .for_each(apply);
+        return ctx.movement_totals(t, base);
     }
-    total
+    MovementSite::ROWS.map(|site| {
+        Evaluation {
+            movement: Some(site),
+            ..ctx
+        }
+        .sum_i32(target, channel)
+    })
 }
 
 pub(super) fn combat_ground(ctx: &Evaluation, c: CombatEvalFacts) -> (bool, c6_rules::Feature) {

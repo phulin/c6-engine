@@ -582,13 +582,7 @@ pub(crate) fn other_growth_q8(state: &GameState, c: &crate::state::City) -> i32 
         None => 0,
     };
     let era = (state.start_era().opening().growth as f32 * 0.01 * 256.0) as i32;
-    let other = ctx
-        .city_sources(Channel::GrowthPercent)
-        .map(|m| match m.def.op {
-            c6_rules::ModifierOp::AddPercent(pct) => (pct * 256).div_euclid(100),
-            _ => 0,
-        })
-        .sum::<i32>();
+    let other = ctx.city_q8(Channel::GrowthPercent).0;
     other + c.growth_rounding_q8 + (migration * 256).div_euclid(100) + era
 }
 

@@ -42,12 +42,3 @@ pub(crate) fn district_bonus(
         _ => None,
     }
 }
-
-// These city effects need individual rows for source attribution and Q8
-// rounding, but none of their requirements depend on the current query.
-pub(super) fn fixed_sources(channel: Channel) -> bool {
-    matches!(
-        channel,
-        Channel::GreatPersonFlat | Channel::SpaceProductionPercent
-    )
-}

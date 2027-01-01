@@ -89,11 +89,7 @@ pub(super) fn market_terms(eval: Evaluation, market: Option<&super::ForeignMarke
             );
             private == observing && eval.active(m)
         });
-    eval.sum_entries(
-        rows,
-        Channel::TradeSent,
-        market.map(|m| (m.resources, m.specialties)),
-    )
+    eval.sum_entries(rows, market.map(|m| (m.resources, m.specialties)))
 }
 
 pub(super) fn price(

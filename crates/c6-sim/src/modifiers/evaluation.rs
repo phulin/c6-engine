@@ -484,10 +484,10 @@ mod tests {
                     let actual: Vec<_> = ctx.matching(target, channel).collect();
                     assert_eq!(
                         ctx.sum_i32(target, channel),
-                        ctx.scalar_rows(channel, 0, actual.iter().copied(), |_, _| {}),
+                        ctx.scalar_rows(0, actual.iter().copied(), |_, _| {}),
                         "step {step}, {target:?} {channel:?}"
                     );
-                    let expected = ctx.sum_entries(actual.iter().copied(), channel, None);
+                    let expected = ctx.sum_entries(actual.iter().copied(), None);
                     assert_eq!(
                         ctx.sum_yields(target, channel),
                         expected,

@@ -3,10 +3,14 @@
 use c6_rules::{Channel, CompiledModifier, ModifierOp, ModifierSource, Predicate, TargetKind};
 use std::{collections::HashMap, env, fmt::Write, fs, path::PathBuf};
 
+#[path = "build/amounts.rs"]
+mod amounts;
 #[path = "src/modifiers/channels.rs"]
 mod channels;
 #[path = "build/conditions.rs"]
 mod conditions;
+#[path = "build/reads.rs"]
+mod reads;
 use channels::{district_bonus, itemized};
 
 #[derive(Default)]
@@ -220,7 +224,7 @@ fn main() {
                 let bit = t.bits;
                 t.bits += 1;
                 dynamic.push((m, bit));
-                format!("t.change_row({i},{bit},m,add);")
+                format!("t.change_row({i},{bit},add);")
             }
         };
         writeln!(
@@ -230,6 +234,7 @@ fn main() {
         .unwrap();
     }
     assert!(flag_bits <= 64);
+    reads::emit(&mut file, &rows, &dynamic, &layouts);
     writeln!(file,"
  #[allow(unused_parens)] impl Evaluation<'_> {{
  pub fn condition(&self,source:ModifierSource,ordinal:usize)->bool{{ match (source,ordinal){{ {raw} _=>true }} }}
@@ -242,8 +247,8 @@ fn main() {
     writeln!(file, "static LAYOUTS: [Layout; TargetKind::COUNT] = [").unwrap();
     for t in &layouts {
         assert!(t.rows.len() <= u64::BITS as usize);
-        writeln!(file,"Layout {{ scalar: {:?}, income: {:?}, rows: {:?}, amounts: {}, yields: {}, bits: {} }},",
-            slots(&t.scalars), slots(&t.yields), slots(&t.rows),t.scalars.len(),t.yields.len(),t.bits).unwrap();
+        writeln!(file,"Layout {{ scalar: {:?}, income: {:?}, rows: {:?}, amounts: {}, yields: {}, bits: {}, channels: {} }},",
+            slots(&t.scalars), slots(&t.yields), slots(&t.rows),t.scalars.len(),t.yields.len(),t.bits,t.rows.len()).unwrap();
     }
     writeln!(file, "];").unwrap();
     // Rationalism and its counterparts only affect the district contribution
@@ -331,4 +336,13 @@ fn amount(m: &CompiledModifier) -> Option<String> {
         }
         _ => return None,
     })
+}
+
+// These city effects need individual rows for source attribution and Q8
+// rounding, but none of their requirements depend on the current query.
+fn fixed_sources(channel: Channel) -> bool {
+    matches!(
+        channel,
+        Channel::GreatPersonFlat | Channel::SpaceProductionPercent
+    )
 }

@@ -149,26 +149,11 @@ fn production_scale(
     };
     if channel == Channel::WonderProductionPercent {
         scale += i64::from(city.construction_rounding.all_wonders);
-        use c6_rules::{ModifierOp, Predicate};
-        // Heartbeat of Steam combines its era range with a Golden Age
-        // requirement. The requirement gates the same per-building effect.
-        fn era_bonus(predicate: &Predicate) -> bool {
-            match predicate {
-                Predicate::WonderEraAtMost(_) | Predicate::WonderEraBetween(..) => true,
-                Predicate::All(rows) => rows.iter().any(era_bonus),
-                _ => false,
-            }
-        }
-        for m in ctx.city_sources(channel) {
-            let ModifierOp::AddPercent(pct) = m.def.op else {
-                continue;
-            };
-            let slot = match m.def.predicate {
-                ref predicate if era_bonus(predicate) => &mut building,
-                _ => &mut scale,
-            };
-            *slot += (i64::from(pct) * ONE).div_euclid(100);
-        }
+        // Heartbeat of Steam gates an era bonus on a Golden Age. Era
+        // modifiers multiply investment separately from general bonuses.
+        let (general, era) = ctx.city_q8(channel);
+        scale += i64::from(general);
+        building += i64::from(era);
     } else {
         scale = (scale + factor(channel) - ONE).max(0);
     }

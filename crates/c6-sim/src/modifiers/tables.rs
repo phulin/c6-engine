@@ -312,12 +312,9 @@ pub(super) struct Table {
     pub experience_q8: i32,
     pub ability_bits: c6_core::BitMask64,
     active: c6_core::BitSet,
-    // Offsets into the installed rows by channel. Each row comes from
-    // the fixed catalog, which fits in u16 even before filtering.
-    // Only channels with contextual rows need to touch the offset array.
-    occupied: u64,
-    offsets: Box<[u16]>,
-    conditional: Vec<&'static CompiledModifier>,
+    // One bit per contextual source in this target, one count per
+    // channel to bypass its generated function when all bits are clear.
+    counts: Box<[u16]>,
 }
 
 struct Layout {
@@ -327,6 +324,7 @@ struct Layout {
     amounts: usize,
     yields: usize,
     bits: usize,
+    channels: usize,
 }
 
 include!(concat!(env!("OUT_DIR"), "/effects.rs"));
@@ -348,9 +346,7 @@ impl Table {
             experience_q8: 0,
             ability_bits: Default::default(),
             active: c6_core::BitSet::new(layout.bits),
-            occupied: 0,
-            offsets: vec![0; Channel::COUNT + 1].into(),
-            conditional: Vec::new(),
+            counts: vec![0; layout.channels].into(),
         };
         let leader = ctx.player.and_then(|p| p.leader);
         for m in rules.modifiers.effects(leader, target) {
@@ -451,68 +447,17 @@ impl Table {
     #[inline(always)]
     pub(super) fn has_rows(&self, target: TargetKind, channel: Channel) -> bool {
         let i = LAYOUTS[target as usize].rows[channel as usize];
-        i != u8::MAX && self.occupied & (1u64 << i) != 0
+        i != u8::MAX && self.counts[i as usize] != 0
     }
 
-    fn change_row(&mut self, index: usize, bit: usize, m: &'static CompiledModifier, add: bool) {
+    fn change_row(&mut self, index: usize, bit: usize, add: bool) {
         if add {
-            self.active.insert(bit);
-        } else {
-            self.active.remove(bit);
+            if self.active.insert(bit) {
+                self.counts[index] += 1;
+            }
+        } else if self.active.remove(bit) {
+            self.counts[index] -= 1;
         }
-        let start = usize::from(self.offsets[index]);
-        let end = usize::from(self.offsets[index + 1]);
-        if add {
-            // All rows refer to the same compiled entries allocation. Preserve
-            // catalog order within each channel even when a card is reinserted.
-            // Promotions follow the base rows in grant order.
-            let order = |r: &CompiledModifier| {
-                if matches!(r.source, ModifierSource::Promotion(_)) {
-                    usize::MAX
-                } else {
-                    std::ptr::from_ref(r).addr()
-                }
-            };
-            let i = self.conditional[start..end].partition_point(|row| order(row) <= order(m));
-            self.conditional.insert(start + i, m);
-            self.occupied |= 1 << index;
-            for offset in &mut self.offsets[index + 1..] {
-                *offset += 1;
-            }
-        } else if start != end {
-            let old = self.conditional.len();
-            self.conditional.retain(|row| !std::ptr::eq(*row, m));
-            let removed = old - self.conditional.len();
-            if removed == end - start {
-                self.occupied &= !(1 << index);
-            }
-            let removed = removed as u16;
-            for offset in &mut self.offsets[index + 1..] {
-                *offset -= removed;
-            }
-        }
-    }
-
-    #[inline]
-    pub fn rows(&self, channel: Channel) -> impl Iterator<Item = &'static CompiledModifier> + '_ {
-        let i = self.layout.rows[channel as usize] as usize;
-        let range = if i == u8::MAX as usize {
-            0..0
-        } else {
-            usize::from(self.offsets[i])..usize::from(self.offsets[i + 1])
-        };
-        self.conditional[range].iter().copied()
-    }
-
-    pub fn live<'s, 'a>(
-        &'s self,
-        ctx: &'s Evaluation<'a>,
-        channel: Channel,
-    ) -> impl Iterator<Item = &'static CompiledModifier> + use<'s, 'a> {
-        self.rows(channel).filter(move |m| {
-            (m.def.target == TargetKind::City && super::channels::fixed_sources(channel))
-                || ctx.requirements(m)
-        })
     }
 }
 
@@ -565,18 +510,12 @@ impl<'a> Evaluation<'a> {
         channel: Channel,
     ) -> impl Iterator<Item = &'static CompiledModifier> + '_ {
         let table = self.city_table();
-        table
-            .into_iter()
-            .flat_map(move |t| t.live(self, channel))
-            .chain(
-                table
-                    .is_none()
-                    .then(|| self.matching(TargetKind::City, channel))
-                    .into_iter()
-                    .flatten(),
-            )
+        self.catalog(TargetKind::City, channel)
+            .filter(move |m| match table {
+                Some(t) => self.installed_source(t, m),
+                None => self.active(m),
+            })
     }
-
     fn unit_effects(&self) -> Option<&'a UnitEffects> {
         self.state.derived().effects.unit(self.unit?.id)
     }
@@ -670,14 +609,9 @@ fn city_changes_match_fresh_tables_through_policy_and_source_removal() {
             assert_eq!(actual.installed, expected.installed);
             assert_eq!(actual.scalars, expected.scalars);
             assert_eq!(actual.flags, expected.flags);
-            assert_eq!(actual.conditional, expected.conditional);
-            assert_eq!(actual.offsets, expected.offsets);
-            assert_eq!(actual.occupied, expected.occupied);
-            for row in &actual.conditional {
-                let channel = row.def.channel;
-                assert!(actual.rows(channel).any(|m| std::ptr::eq(m, *row)));
-                assert!(actual.rows(channel).all(|m| m.def.channel == channel));
-            }
+            assert_eq!(actual.active, expected.active);
+            assert_eq!(actual.ability_bits, expected.ability_bits);
+            assert_eq!(actual.counts, expected.counts);
             assert_eq!(actual.yields, expected.yields);
         }
     };
