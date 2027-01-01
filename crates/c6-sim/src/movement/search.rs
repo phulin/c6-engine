@@ -10,12 +10,16 @@ use crate::SimRuntime;
 use crate::state::{GameState, Unit};
 use c6_core::{EntityId, HexGeometry, MovementPoints as Mp, PlotId, UnitId};
 
-// Placement looks up the live defender even outside the mover's sight.
+// Placement uses CAN_SEE_PLOT | CAN_BE_NON_COMBAT (0x108). Even a
+// concealed embarked Builder blocks another embarked unit (56, 1456184).
 pub(super) fn embarked_defender(s: &GameState, mover: &Unit, to: PlotId) -> bool {
     s.has_any_unit(to)
         && s.units_at(to).any(|id| {
             s.units().get(id).is_some_and(|u| {
-                u.owner != mover.owner && u.embarked && s.rules().unit(u.kind).is_combat()
+                u.owner != mover.owner
+                    && u.embarked
+                    && s.rules().unit(u.kind).layer_mask()
+                        == s.rules().unit(mover.kind).layer_mask()
             })
         })
 }

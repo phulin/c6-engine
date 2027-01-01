@@ -468,7 +468,7 @@ impl Layer {
                 def.domain == Domain::Air && s.flight(u.id).is_some_and(|f| f.patrol.is_some()),
             );
             layer.occupants[i].embarked_defender |=
-                u.owner != actor && u.embarked && def.is_combat();
+                u.owner != actor && u.embarked && def.on_primary_layer();
             let religious = def.stack_bit() == c6_rules::UnitDef::RELIGIOUS;
             if u.owner == actor
                 || u.hp <= 0

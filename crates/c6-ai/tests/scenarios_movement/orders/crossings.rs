@@ -249,7 +249,11 @@ fn great_admirals_need_ocean_access_even_without_an_escort() {
 
 #[test]
 fn an_embarked_formation_cannot_route_through_a_peaceful_embarked_defender() {
-    for owner in [A, B] {
+    for (owner, kind) in [
+        (A, UnitKind::Crossbowman),
+        (B, UnitKind::Crossbowman),
+        (B, UnitKind::Builder),
+    ] {
         let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 3);
             found(w, B, 17);
@@ -260,7 +264,7 @@ fn an_embarked_formation_cannot_route_through_a_peaceful_embarked_defender() {
                 w.grant_tech(player, TechKind::Shipbuilding);
             }
             let unit = spawn(w, A, UnitKind::Warrior, 4);
-            let other = spawn(w, owner, UnitKind::Crossbowman, 5);
+            let other = spawn(w, owner, kind, 5);
             w.set_unit_embarked(unit, true);
             w.set_unit_embarked(other, true);
             unit

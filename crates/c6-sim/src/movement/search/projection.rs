@@ -65,7 +65,7 @@ impl Projection<'_> {
         edge: &mut Edge,
     ) -> Option<bool> {
         // IsValidLocation checks foreign defenders even at peace. A
-        // formation starting embarked cannot pass another embarked combatant.
+        // formation starting embarked cannot pass an embarked foreign unit on its layer.
         if edge.occupants.embarked_defender
             && edge.from.water()
             && edge.to.water()
