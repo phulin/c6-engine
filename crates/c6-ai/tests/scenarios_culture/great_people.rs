@@ -160,6 +160,21 @@ fn passes_are_per_player_and_an_unclaimed_offer_keeps_its_discount() {
         Some(writer)
     );
 }
+
+#[test]
+fn active_computer_recruit_starts_without_moves() {
+    let mut state = claims(0).snapshot();
+    let mut runtime = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut runtime);
+    w.set_human_difficulty(A, None);
+    w.set_computer_difficulty(A, Some(Difficulty::Prince));
+    let mut sim = Simulator::from_snapshot(state);
+    let writer = choice(&sim, A, G::Writer).unwrap().person;
+    perform(&mut sim, A, Recruit(writer));
+    let id = sim.state().players().get(A).unwrap().units[0];
+    assert!(sim.state().units().get(id).unwrap().movement.is_zero());
+}
+
 #[test]
 fn recruited_individual_survives_restore_and_successor_advances_to_world_era() {
     let sim = claims(0);

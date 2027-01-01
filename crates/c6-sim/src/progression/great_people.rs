@@ -715,7 +715,18 @@ fn grant(world: &mut WorldMut<'_>, actor: PlayerId, offer: Offer, method: Recrui
         eligible_to_heal: false,
         religion: None,
     });
-    if matches!(method, Recruitment::Gold { .. } | Recruitment::Faith { .. }) {
+    // Control::Manager::OnUnitCreated processes a computer player's
+    // new recruit during its own activation, before placement. A later
+    // unit refresh can still restore moves for an opening claim.
+    if matches!(method, Recruitment::Gold { .. } | Recruitment::Faith { .. })
+        || world.state().active_player() == actor
+            && world
+                .players()
+                .get(actor)
+                .unwrap()
+                .computer_difficulty()
+                .is_some()
+    {
         crate::movement::finish_unit_moves(world, unit);
     }
     super::unit_created(world, unit);

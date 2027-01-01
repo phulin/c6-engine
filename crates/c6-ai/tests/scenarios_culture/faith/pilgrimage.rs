@@ -24,6 +24,8 @@ fn start() -> (Simulator, CityId, CityId, CityId) {
     .snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
+    // Rome follows scripted orders here, including moving the Prophet on recruitment.
+    w.set_computer_difficulty(A, None);
     let mut capital = |actor, location, name: &str| {
         let p = w.state().players().get(actor).unwrap();
         assert_eq!(p.start_plot, Some(PlotId::new(location)));
