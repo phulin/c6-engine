@@ -323,7 +323,9 @@ pub(super) struct Table {
     pub flags: [u8; RuleFlag::COUNT],
     pub experience_q8: i32,
     pub flag_checks: Vec<(RuleFlag, &'static CompiledModifier)>,
-    live_channels: [u64; Channel::COUNT.div_ceil(64)],
+    // Offsets into the installed rows by channel. Each row comes from
+    // the fixed catalog, which fits in u16 even before filtering.
+    offsets: [u16; Channel::COUNT + 1],
     conditional: Vec<&'static CompiledModifier>,
 }
 
@@ -404,7 +406,7 @@ impl Table {
             flags: [0; RuleFlag::COUNT],
             experience_q8: 0,
             flag_checks: Vec::new(),
-            live_channels: [0; Channel::COUNT.div_ceil(64)],
+            offsets: [0; Channel::COUNT + 1],
             conditional: Vec::new(),
         };
         let leader = ctx.player.and_then(|p| p.leader);
@@ -606,51 +608,45 @@ impl Table {
 
     pub(super) fn has_rows(&self, channel: Channel) -> bool {
         let i = channel as usize;
-        self.live_channels[i / 64] & (1 << (i % 64)) != 0
+        self.offsets[i] != self.offsets[i + 1]
     }
 
     fn change_row(&mut self, m: &'static CompiledModifier, add: bool) {
         let index = m.def.channel as usize;
-        let bit = 1 << (index % 64);
-        let mask = &mut self.live_channels[index / 64];
+        let start = usize::from(self.offsets[index]);
+        let end = usize::from(self.offsets[index + 1]);
         if add {
             // All rows refer to the same compiled entries allocation. Preserve
             // catalog order within each channel even when a card is reinserted.
             // Promotions follow the base rows in grant order.
-            let key = |r: &CompiledModifier| {
-                let order = if matches!(r.source, ModifierSource::Promotion(_)) {
+            let order = |r: &CompiledModifier| {
+                if matches!(r.source, ModifierSource::Promotion(_)) {
                     usize::MAX
                 } else {
                     std::ptr::from_ref(r).addr()
-                };
-                (r.def.channel as u8, order)
+                }
             };
-            let i = self.conditional.partition_point(|row| key(row) <= key(m));
-            self.conditional.insert(i, m);
-            *mask |= bit;
-        } else {
+            let i = self.conditional[start..end].partition_point(|row| order(row) <= order(m));
+            self.conditional.insert(start + i, m);
+            for offset in &mut self.offsets[index + 1..] {
+                *offset += 1;
+            }
+        } else if start != end {
+            let old = self.conditional.len();
             self.conditional.retain(|row| !std::ptr::eq(*row, m));
-            if !self
-                .conditional
-                .iter()
-                .any(|row| row.def.channel == m.def.channel)
-            {
-                *mask &= !bit;
+            let removed = (old - self.conditional.len()) as u16;
+            for offset in &mut self.offsets[index + 1..] {
+                *offset -= removed;
             }
         }
     }
 
+    #[inline]
     pub fn rows(&self, channel: Channel) -> impl Iterator<Item = &'static CompiledModifier> + '_ {
-        let start = if self.has_rows(channel) {
-            self.conditional
-                .partition_point(|m| (m.def.channel as u8) < channel as u8)
-        } else {
-            self.conditional.len()
-        };
-        self.conditional[start..]
+        let i = channel as usize;
+        self.conditional[usize::from(self.offsets[i])..usize::from(self.offsets[i + 1])]
             .iter()
             .copied()
-            .take_while(move |m| m.def.channel == channel)
     }
 
     pub fn live<'s, 'a>(
@@ -786,6 +782,12 @@ fn city_changes_match_fresh_tables_through_policy_and_source_removal() {
             assert_eq!(actual.scalars, expected.scalars);
             assert_eq!(actual.flags, expected.flags);
             assert_eq!(actual.conditional, expected.conditional);
+            assert_eq!(actual.offsets, expected.offsets);
+            for row in &actual.conditional {
+                let channel = row.def.channel;
+                assert!(actual.rows(channel).any(|m| std::ptr::eq(m, *row)));
+                assert!(actual.rows(channel).all(|m| m.def.channel == channel));
+            }
             for (channel, _) in actual.yields.iter().chain(&expected.yields) {
                 let value = |table: &Table| {
                     table
