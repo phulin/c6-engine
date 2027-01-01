@@ -312,6 +312,16 @@ impl Query<'_> {
         edge: Edge,
     ) {
         let a = label.at;
+        // PathValid checks the staging plot when a visible defender
+        // obstructs the path. A friendly stack allows transit but cannot
+        // stage that attack (Windows 56, 315001).
+        if self.military_influence
+            && label.parent != NONE
+            && edge.occupants.defender(self.profile.formations)
+            && self.nav.conflict(&self.profile, a.plot)
+        {
+            return;
+        }
         let Some(cross) = self.crossing::<SOLO>(a, to, edge) else {
             return;
         };

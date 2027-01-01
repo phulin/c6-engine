@@ -2185,6 +2185,38 @@ fn ranged_influence_cannot_expand_through_a_defender() {
     assert_eq!(q.civilian_danger().levels[51], 0);
 }
 
+// Standard 56, 315001. The horse archer can project from the scout's
+// tile, but only if the preceding tile can stage the attack.
+#[test]
+fn influence_needs_room_to_attack_through_a_defender() {
+    let actor = PlayerId::new(0);
+    let enemy = PlayerId::new(1);
+    for blocked in [false, true] {
+        let mut state = tactical_board();
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
+        for i in 0..108 {
+            if !(51..=55).contains(&i) {
+                w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+            }
+        }
+        spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(53), None);
+        if blocked {
+            spawn_unit(&mut w, enemy, UnitKind::Scout, PlotId::new(54), None);
+        }
+        spawn_unit(
+            &mut w,
+            enemy,
+            UnitKind::BarbarianHorseArcher,
+            PlotId::new(55),
+            None,
+        );
+        crate::visibility::refresh_all(&mut w);
+        let mut q = SpatialQueries::new(w.state(), actor);
+        assert_eq!(q.observed_influence()[52] > 0, !blocked);
+    }
+}
+
 // Standard 43, 117172. The horse archer has one MP left after
 // crossing the marsh. The scout blocks actual movement but not the
 // influence projected onto the rainforest behind it.
