@@ -58,27 +58,9 @@ pub(crate) fn share_research(w: &mut WorldMut<'_>, actor: PlayerId) {
     {
         let mut grants: Vec<_> = added_techs.iter_ones().map(|i| &rules.techs[i]).collect();
         grants.sort_unstable_by_key(|t| t.collection_index);
-        // Each SetTech runs the barbarian random fallback immediately.
-        // Later grants change the candidates and camp placement uses the
-        // same RNG stream. No controller round trip separates the grants.
-        let mut choices = Vec::new();
         for grant in grants {
             w.grant_barbarian_tech(actor, grant.kind);
-            let s = w.state();
-            let p = s.players().get(actor).unwrap();
-            choices.clear();
-            choices.extend(rules.techs.iter().filter(|d| {
-                let node = s.technology_node(d);
-                node.available(p.techs, false)
-                    && (d.era != c6_rules::Era::Future
-                        || (s.research().is_some() && p.technology_revealed(d.kind, node)))
-            }));
-            choices.sort_unstable_by_key(|d| d.collection_index);
-            if !choices.is_empty() {
-                let tech = choices[w.draw_gameplay_index(choices.len())].kind;
-                w.set_tech_queue(actor, &[tech]);
-            }
-            w.react(actor, crate::runtime::Signal::TechnologyAdded(grant.kind));
+            crate::progression::technology_added(w, actor, grant.kind);
             w.change_diplomatic_victory_points(actor, i32::from(grant.victory_points));
         }
         // AcquireTechsAndCivics dispatches SetCivic after the last SetTech.

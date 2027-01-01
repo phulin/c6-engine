@@ -342,6 +342,27 @@ pub(crate) fn grant_random_technologies(w: &mut WorldMut<'_>, actor: PlayerId, n
     }
 }
 
+/// OnTechAdded runs the barbarian fallback for every SetTech, including
+/// technologies completed with pillaged science between shared grants.
+pub(crate) fn technology_added(w: &mut WorldMut<'_>, actor: PlayerId, tech: TechKind) {
+    let s = w.state();
+    let p = s.players().get(actor).unwrap();
+    if p.kind == crate::state::PlayerKind::Barbarian {
+        let mut choices: Vec<_> = w
+            .rules()
+            .techs
+            .iter()
+            .filter(|d| !p.has_tech(d.kind) && can_research_tech(s, actor, d.kind))
+            .collect();
+        choices.sort_unstable_by_key(|d| d.collection_index);
+        if !choices.is_empty() {
+            let next = choices[w.draw_gameplay_index(choices.len())].kind;
+            w.set_tech_queue(actor, &[next]);
+        }
+    }
+    w.react(actor, crate::runtime::Signal::TechnologyAdded(tech));
+}
+
 /// A free technology keeps any unrelated research selection and overflow.
 pub(crate) fn grant_technology(w: &mut WorldMut<'_>, owner: PlayerId, kind: TechKind) {
     if !w.state().players().get(owner).unwrap().has_tech(kind) {
@@ -436,7 +457,7 @@ fn set_science(
     // SetTech dispatches OnTechAdded as soon as ownership changes.
     // Sejong's subsequent culture award can itself complete a civic.
     world.research_visibility(actor);
-    world.react(actor, crate::runtime::Signal::TechnologyAdded(tech));
+    technology_added(world, actor, tech);
     crate::diplomacy::agendas::Comparison::Research.changed(world, actor);
 
     crate::movement::technology_updated(world, actor);
