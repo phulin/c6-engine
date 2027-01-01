@@ -40,6 +40,7 @@ struct Run {
     pending: Option<(u64, Subject)>,
     delayed_moves: BTreeSet<UnitId>,
     departed_moves: BTreeSet<UnitId>,
+    displaced_moves: BTreeSet<UnitId>,
 }
 
 impl Run {
@@ -183,6 +184,7 @@ impl Run {
             self.finish_raids(actor)?;
         }
         self.departed_moves.clear();
+        self.displaced_moves.clear();
         if !self.delayed_moves.is_empty() {
             return Err("uncleared move on a delayed unit".into());
         }
@@ -886,7 +888,31 @@ impl Run {
             }
             let (governor, call) = crate::governors::resolve(&self.sim, &self.cities, kind, a)?;
             match call {
-                Call::Issue(order) => self.issue(actor, Command::Progression(order))?,
+                Call::Issue(order) => {
+                    // Moving Amani can change a patron and expel units. The
+                    // recording includes the resulting automatic queue clears.
+                    let moving: Vec<_> = s
+                        .units()
+                        .iter()
+                        .filter_map(|(id, u)| {
+                            (u.owner == actor
+                                && matches!(
+                                    u.orders.kind(),
+                                    Some(c6_sim::state::UnitOperation::MoveTo { .. })
+                                ))
+                            .then_some(id)
+                        })
+                        .collect();
+                    self.issue(actor, Command::Progression(order))?;
+                    self.displaced_moves
+                        .extend(moving.into_iter().filter(|&id| {
+                            self.sim
+                                .state()
+                                .units()
+                                .get(id)
+                                .is_some_and(|u| !u.has_pending_operation())
+                        }));
+                }
                 Call::Check(field, expected, actual) if actual != expected => {
                     return Err(
                         format!("{governor:?} {field} expected {expected}, got {actual}").into(),
@@ -1151,7 +1177,9 @@ impl Run {
                     .get(&(actor, number(a, "unit")?))
                     .ok_or("unknown cancellation")?;
                 if name == "cancel_move"
-                    && (self.delayed_moves.remove(&unit) || self.departed_moves.remove(&unit))
+                    && (self.delayed_moves.remove(&unit)
+                        || self.departed_moves.remove(&unit)
+                        || self.displaced_moves.remove(&unit))
                 {
                     return Ok(());
                 }
@@ -1455,6 +1483,20 @@ impl Run {
                         self.units.insert((actor, partner), found);
                     }
                 }
+                self.displaced_moves.remove(&id);
+                // Homeland names bands directly. The recording includes the
+                // name draws but omits the localized string.
+                if a["type_key"] == "UNITOPERATION_TOURISM_BOMB"
+                    && self.sim.state().unit_name(id).is_none()
+                {
+                    self.issue(
+                        actor,
+                        Command::Culture(c6_sim::CultureOrder::NameBand {
+                            unit: id,
+                            name: format!("Band {}", a["unit"]),
+                        }),
+                    )?;
+                }
                 let order =
                     orders::unit(&self.sim, &self.units, id, a).ok_or("unsupported unit order")?;
                 // Tactical still visits delayed roster slots, including a
@@ -1684,6 +1726,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
         pending: None,
         delayed_moves: BTreeSet::new(),
         departed_moves: BTreeSet::new(),
+        displaced_moves: BTreeSet::new(),
         schedule: Default::default(),
         spies: HashMap::new(),
         controller: Recorded::new(rows),
