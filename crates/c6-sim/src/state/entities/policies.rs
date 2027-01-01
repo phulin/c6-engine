@@ -68,6 +68,7 @@ pub struct ConstructionRounding {
     /// and districts always gain and lose identical layers.
     pub kilwa_units: i32,
     pub kilwa_infrastructure: i32,
+    pub all_districts: i32,
     pub all_wonders: i32,
     pub wonders: [i32; c6_rules::Era::Future as usize + 1],
     pub districts: Vec<(c6_core::DistrictKind, i32)>,

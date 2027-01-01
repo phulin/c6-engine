@@ -35,7 +35,8 @@ impl Evaluation<'_> {
         {
             use crate::state::{ProductionItem::*, entities::ConstructionRounding};
             let data = &city.construction_rounding;
-            let district = |k| ConstructionRounding::for_district(&data.districts, k);
+            let district =
+                |k| data.all_districts + ConstructionRounding::for_district(&data.districts, k);
             match (channel, self.production) {
                 (Channel::BuildingProductionPercent, Some(Building(k) | RepairBuilding(k))) => {
                     ConstructionRounding::for_district(&data.buildings, rules.building(k).district)
