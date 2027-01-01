@@ -14,7 +14,10 @@ pub(super) fn assigned_plots<'a>(
 }
 
 // XP2 compares working-city IDs without the owner, unlike normal territory checks.
-fn resource_plots<'a>(state: &'a GameState, city: &'a City) -> impl Iterator<Item = PlotId> + 'a {
+pub(crate) fn resource_plots<'a>(
+    state: &'a GameState,
+    city: &'a City,
+) -> impl Iterator<Item = PlotId> + 'a {
     let b = state.board();
     b.geometry().city_plots(city.plot).filter(move |&p| {
         let Some(id) = b.city_owner(p) else {

@@ -12,6 +12,9 @@ impl WorldMut<'_> {
         if old != terrain {
             self.state.board.terrain[i] = terrain;
             self.state.terrain_changed(plot);
+            if old == Terrain::Snow || terrain == Terrain::Snow {
+                self.snow_output(plot);
+            }
         }
         if old.is_passable_land() != terrain.is_passable_land() {
             self.state.board.refresh_fresh_water(plot);
@@ -200,11 +203,10 @@ impl WorldMut<'_> {
         }
         let old = self.board().resource(plot);
         self.state.board.resource[i] = resource;
-        if old.is_some_and(|k| self.rules().resource(k).class == c6_rules::ResourceClass::Luxury)
-            && (resource.is_none()
-                || self.rules().resource(resource).class != c6_rules::ResourceClass::Luxury)
+        if let Some(kind) = old
+            && resource != kind
         {
-            self.nearby_amenity_buildings(plot, c6_core::BuildingKind::GrandBazaar);
+            self.nearby_resource_output(plot, kind);
         }
         if let Some(city) = self.board().city_owner(plot) {
             self.state.refresh_city_trade(city);

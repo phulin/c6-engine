@@ -146,6 +146,14 @@ impl WorldMut<'_> {
                 if !plots.is_empty() {
                     self.state.tile_output(&plots);
                     self.state.local_income(city);
+                } else if crate::modifiers::resource_plots(
+                    self.state,
+                    self.cities().get(city).unwrap(),
+                )
+                .any(|p| revealed(p) && b.improvement(p).is_some())
+                {
+                    // An improved foreign deposit can share the local city ID.
+                    self.state.local_income(city);
                 }
                 if local {
                     self.state.refresh_city_trade(city);
@@ -248,6 +256,9 @@ impl WorldMut<'_> {
     pub fn set_capital(&mut self, player: PlayerId, city: CityId) {
         if let Some(p) = self.state.players.get_mut(player) {
             let old = std::mem::replace(&mut p.facts.capital, city);
+            if p.leader == Some(Leader::LadySixSky) && old != city {
+                self.state.player_output(player);
+            }
             self.state.envoy_thresholds(player);
             for id in [old, city] {
                 if id.is_some() {

@@ -348,6 +348,19 @@ impl WorldMut<'_> {
         }
     }
 
+    // Geneva checks peace with every living major. Major wars also
+    // start the Australian and Scottish production windows.
+    fn war_output(&mut self, a: PlayerId, b: PlayerId) {
+        if [a, b].into_iter().all(|id| {
+            self.players()
+                .get(id)
+                .is_some_and(|p| p.kind == crate::state::PlayerKind::Major)
+        }) {
+            self.state.player_output(a);
+            self.state.player_output(b);
+        }
+    }
+
     pub fn end_war(&mut self, a: PlayerId, b: PlayerId, treaty: bool) {
         let turns = if treaty {
             self.state.game_speed().half(10) as u32
@@ -358,6 +371,7 @@ impl WorldMut<'_> {
             .diplomacy
             .set_war(a, b, None, self.state.turn, turns);
         self.state.derived.trade_war_changed(a, b);
+        self.war_output(a, b);
         self.war_sight(a, b, false);
         // IndividualMakePeaceWith lifts the caller's block at the recipient.
         // The direct war reset on defeat never runs this step.
@@ -440,6 +454,7 @@ impl WorldMut<'_> {
             .diplomacy
             .set_war(a, b, Some(cause), self.state.turn, 0);
         self.state.derived.trade_war_changed(a, b);
+        self.war_output(a, b);
         self.state.waypoints.clear();
         self.runtime
             .changes

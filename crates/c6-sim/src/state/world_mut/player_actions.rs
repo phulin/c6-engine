@@ -739,6 +739,7 @@ impl WorldMut<'_> {
     pub fn set_human_difficulty(&mut self, id: PlayerId, value: Option<Difficulty>) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.set_human_difficulty(value);
+            self.state.player_output(id);
             self.state.refresh_unit_tables(id);
             self.state.touch_player(id);
         }
@@ -746,6 +747,7 @@ impl WorldMut<'_> {
     pub fn set_computer_difficulty(&mut self, id: PlayerId, value: Option<Difficulty>) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.set_computer_difficulty(value);
+            self.state.player_output(id);
             self.state.refresh_unit_tables(id);
             self.state.touch_player(id);
         }
@@ -1181,9 +1183,11 @@ impl WorldMut<'_> {
     }
     pub fn set_captured_turn(&mut self, id: PlayerId, turn: Option<u32>) {
         self.update_player_if_present(id, |p| p.city_captured_turn = turn);
+        self.state.player_output(id);
     }
     pub fn set_liberated_turn(&mut self, id: PlayerId, turn: Option<u32>) {
         self.update_player_if_present(id, |p| p.city_liberated_turn = turn);
+        self.state.player_output(id);
     }
 
     pub fn retain_specialty_requirement(

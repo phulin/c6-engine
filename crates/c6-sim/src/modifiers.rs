@@ -15,7 +15,13 @@ pub(crate) use tables::{Effects, UnitEffects};
 mod evaluation;
 pub use evaluation::Evaluation;
 
-pub(crate) use resources::{LocalResources, improved_types, resource_faith, specialties};
+pub(crate) use resources::{
+    LocalResources, improved_types, resource_faith, resource_plots, specialties,
+};
+
+pub(crate) fn recent(now: u32, event: Option<u32>, duration: u32) -> bool {
+    event.is_some_and(|t| t > 0 && now.saturating_sub(t) <= duration)
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct CombatEvalFacts<'r> {

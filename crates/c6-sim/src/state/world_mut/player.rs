@@ -98,9 +98,18 @@ impl WorldMut<'_> {
         }
     }
     pub(super) fn roster_influence(&mut self, id: PlayerId) {
-        let minor = self.state.players.get(id).unwrap().kind == crate::state::PlayerKind::CityState;
+        let kind = self.state.players.get(id).unwrap().kind;
+        let minor = kind == crate::state::PlayerKind::CityState;
         for i in 0..self.state.players.slot_count() {
             let other = PlayerId::from_index(i);
+            if kind == crate::state::PlayerKind::Major
+                && self.state.diplomacy.at_war(id, other)
+                && self
+                    .state
+                    .has_city_state_bonus(other, c6_rules::CityState::Geneva)
+            {
+                self.state.player_output(other);
+            }
             let (sender, host) = if minor { (other, id) } else { (id, other) };
             if self
                 .state

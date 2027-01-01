@@ -1332,4 +1332,47 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
     w.set_city_park_amenities(city, 0);
     assert_eq!(economy::city_net_amenities(w.state(), city), base);
     check(w.state());
+
+    for loyalty in [75, 50, 25, 26, 51, 76, 100] {
+        w.set_city_loyalty(city, loyalty);
+        check(w.state());
+    }
+    w.set_city_project_yields_q8(city, [1, 255, 256, 257]);
+    check(w.state());
+    w.apply_city_production_salvage(city);
+    check(w.state());
+
+    w.set_leader(actor, Some(c6_rules::Leader::JohnCurtin));
+    w.set_turn(20);
+    let production = |s: &GameState| economy::opening_yields(s, city).production_q8;
+    let ordinary = production(w.state());
+    w.set_liberated_turn(actor, Some(20));
+    assert!(production(w.state()) > ordinary);
+    w.set_turn(30);
+    assert!(production(w.state()) > ordinary);
+    w.set_turn(31);
+    assert_eq!(production(w.state()), ordinary);
+    check(w.state());
+
+    use crate::state::{ProductionItem, ProductionOrder};
+    w.set_active_policies(actor, vec![c6_core::PolicyKind::FlowerPower]);
+    let unit = ProductionItem::Unit(UnitKind::Warrior);
+    let preview = economy::production_yield(w.state(), city, unit);
+    assert!(preview < economy::city_yields(w.state(), city).production);
+    w.insert_city_order(
+        city,
+        0,
+        ProductionOrder {
+            item: unit,
+            cost: 100,
+            progress: 0,
+            fraction: 0,
+        },
+    );
+    assert_eq!(economy::city_yields(w.state(), city).production, preview);
+    let project = ProductionItem::Project(c6_core::ProjectKind::CampusResearchGrants);
+    assert_eq!(economy::production_yield(w.state(), city, project), preview);
+    check(w.state());
+    w.clear_city_queue(city);
+    check(w.state());
 }

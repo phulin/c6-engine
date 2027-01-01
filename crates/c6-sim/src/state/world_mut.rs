@@ -134,16 +134,68 @@ impl<'a> WorldMut<'a> {
         }
     }
 
+    // CountLocalResourceTypes compares owner-local city IDs. The city's
+    // own plots are handled by the ordinary territory update.
+    fn nearby_resource_output(&mut self, plot: PlotId, kind: c6_core::ResourceKind) {
+        use c6_rules::{CityState, ResourceClass};
+        let class = self.rules().resource(kind).class;
+        let local = self.board().city_owner(plot);
+        for id in self
+            .state
+            .centers_near(plot, crate::economy::CITY_WORK_RADIUS as u16)
+        {
+            let c = self.cities().get(id).unwrap();
+            if Some(id) == local || self.board().owner(plot) == Some(c.owner) {
+                continue;
+            }
+            if (class == ResourceClass::Luxury
+                && c.has_operating_building(c6_core::BuildingKind::GrandBazaar))
+                || self
+                    .state
+                    .has_city_state_bonus(c.owner, CityState::Johannesburg)
+            {
+                self.state.local_income(id);
+            } else if self.players().get(c.owner).unwrap().leader
+                == Some(c6_rules::Leader::MenelikII)
+                || (class == ResourceClass::Strategic
+                    && self.state.has_city_state_bonus(c.owner, CityState::Taruga))
+            {
+                self.state.refresh_output(id);
+            }
+        }
+    }
+
+    // Attachment assigns the local ID used by neighboring cities.
+    fn attached_resources(&mut self, territory: Vec<PlotId>) {
+        for p in territory {
+            if self.board().improvement(p).is_some()
+                && let Some(kind) = self.board().resource(p)
+            {
+                self.nearby_resource_output(p, kind);
+            }
+        }
+    }
+
+    fn snow_output(&mut self, plot: PlotId) {
+        if let Some(station) = self
+            .state
+            .operating_wonder_city(WonderKind::AmundsenScottResearchStation)
+            && let Some(owner) = self.cities().get(station).map(|c| c.owner)
+        {
+            for id in self.state.centers_near(plot, 3) {
+                if self.cities().get(id).unwrap().owner == owner {
+                    self.state.refresh_output(id);
+                }
+            }
+        }
+    }
+
     fn extraction_changed(&mut self, plot: PlotId) {
         if self.board().feature(plot) == c6_rules::Feature::GeothermalFissure {
             self.nearby_amenity_buildings(plot, c6_core::BuildingKind::ThermalBath);
         }
-        if self
-            .board()
-            .resource(plot)
-            .is_some_and(|k| self.rules().resource(k).class == c6_rules::ResourceClass::Luxury)
-        {
-            self.nearby_amenity_buildings(plot, c6_core::BuildingKind::GrandBazaar);
+        if let Some(kind) = self.board().resource(plot) {
+            self.nearby_resource_output(plot, kind);
         }
         self.runtime.changes.supply.0 |= self.state.refresh_deposit(plot).0;
         // A Mahavihara can grant a technology even on a tile without a deposit.
@@ -186,6 +238,9 @@ impl<'a> WorldMut<'a> {
         before: [PlayerId; 2],
         after: [PlayerId; 2],
     ) {
+        if after[0] != before[0] && self.board().terrain(plot) == c6_rules::Terrain::Snow {
+            self.snow_output(plot);
+        }
         if !self.runtime.is_live() {
             return;
         }
@@ -240,8 +295,27 @@ impl<'a> WorldMut<'a> {
             for plot in expired {
                 self.land_use_changed(plot, true);
             }
+            // Warlord's Throne, Citadel of Civilization and Bannockburn
+            // expire even if nothing in the affected cities changed.
+            let old = std::mem::replace(&mut self.state.turn, turn);
+            let changed = |event, duration| {
+                crate::modifiers::recent(old, event, duration)
+                    != crate::modifiers::recent(turn, event, duration)
+            };
+            for i in 0..self.state.players.slot_count() {
+                let id = PlayerId::from_index(i);
+                if let Some(p) = self.state.players.get(id)
+                    && (changed(p.city_captured_turn, 5)
+                        || (p.leader == Some(c6_rules::Leader::JohnCurtin)
+                            && (changed(p.war_received_turn, 10)
+                                || changed(p.city_liberated_turn, 10)))
+                        || (p.leader == Some(c6_rules::Leader::RobertTheBruce)
+                            && changed(p.liberation_war_turn, 10)))
+                {
+                    self.state.player_output(id);
+                }
+            }
         }
-        self.state.turn = turn;
     }
 
     pub fn set_active_player(&mut self, player: PlayerId) {
@@ -398,7 +472,7 @@ impl<'a> WorldMut<'a> {
         self.state.board.set_center_domains(plot);
         self.state.link_city(id);
         debug_assert_eq!(id, inserted);
-        for p in territory {
+        for &p in &territory {
             self.preserve_religious_site(p);
             let before = self.state.board.sight_owners(p);
             self.state.board.annex(p, owner);
@@ -426,6 +500,7 @@ impl<'a> WorldMut<'a> {
                 }
             }
         }
+        self.attached_resources(territory);
         // Founding a city does not change the terrain of the other cities.
         self.state.envoy_thresholds(owner);
         self.state.regional_reach(owner);
@@ -733,16 +808,7 @@ impl<'a> WorldMut<'a> {
             }
         }
         self.city_membership_changed(new_owner);
-        // Attachment assigned the new owner-local serial and slot.
-        for p in territory {
-            if self.board().improvement(p).is_some()
-                && self.board().resource(p).is_some_and(|k| {
-                    self.rules().resource(k).class == c6_rules::ResourceClass::Luxury
-                })
-            {
-                self.nearby_amenity_buildings(p, c6_core::BuildingKind::GrandBazaar);
-            }
-        }
+        self.attached_resources(territory);
         self.state.refresh_crossings(plot);
     }
 

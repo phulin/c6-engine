@@ -31,9 +31,7 @@ impl Evaluation<'_> {
         // A remembered quote supplies a partner without a live destination plot.
         let partner = || plot.map_or(self.foreign_player.map(|p| p.id), |p| b.owner(p));
         let foreign = || partner().filter(|&p| p != owner);
-        let recent = |turn: Option<u32>, duration| {
-            turn.is_some_and(|t| t > 0 && state.turn().saturating_sub(t) <= duration)
-        };
+        let recent = |turn, duration| crate::modifiers::recent(state.turn(), turn, duration);
         let operating = |c| completed_districts(state, c).filter(|d| !d.pillaged);
         let is_kind =
             |actual, kind| actual == kind || rules.district(actual).replaces == Some(kind);
