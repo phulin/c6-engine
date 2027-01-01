@@ -317,7 +317,9 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                             // on the first unknown coast, whatever its depth.
                             edge.to = TileNav::unexplored(c6_rules::Domain::Sea);
                         } else {
-                            water_stop = true;
+                            // A ship does not embark. Unknown ocean uses
+                            // the sea refill (Windows 53, 574320).
+                            water_stop = q.profile.lead.domain == c6_rules::Domain::Land;
                         }
                     }
                     (false, false) => {
