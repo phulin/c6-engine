@@ -201,12 +201,14 @@ impl Floods {
     // enqueued it, changing that cost cannot affect the frontier. A rejected
     // hazard is already recorded independently of its entry cost.
     pub(crate) fn price_changed(&mut self, p: PlotId) {
-        self.0.get_mut().unwrap().retain(|f| {
-            f.labels[p.index()].cost == u32::MAX
-                && !f
-                    .detours
-                    .as_ref()
-                    .is_some_and(|d| d.visited.contains(p.index()))
+        self.0.get_mut().unwrap().retain_mut(|f| {
+            if f.detours
+                .as_ref()
+                .is_some_and(|d| d.visited.contains(p.index()))
+            {
+                Arc::make_mut(f).detours = None;
+            }
+            f.labels[p.index()].cost == u32::MAX || Arc::make_mut(f).rewind(p)
         });
     }
 
@@ -239,11 +241,24 @@ pub(super) struct Flood {
     labels: Vec<Label>,
     open: Vec<(u32, PlotId)>,
     closed: BitSet,
+    // First enqueue order, including labels subsequently decreased.
+    entered: Vec<PlotId>,
+    frontiers: Vec<Frontier>,
     /// Rejected plots that a destination on either axis would allow.
     hazards: Vec<(PlotId, u32)>,
     /// Districts left without refueling, except on the way to their city.
     stations: Vec<(CityId, u32)>,
     detours: Option<Box<Detours>>,
+}
+
+// Only open labels can still change. Closed labels are immutable, and
+// the order of equal scores in the open list is part of XP2's answer.
+#[derive(Clone)]
+struct Frontier {
+    entered: usize,
+    hazards: usize,
+    stations: usize,
+    open: Vec<(PlotId, Label)>,
 }
 
 // A destination-specific search can visit plots outside the shared flood.
@@ -277,9 +292,38 @@ impl Flood {
         } else {
             self.closed = BitSet::new(count);
         }
+        self.entered.clear();
+        self.frontiers.clear();
         self.hazards.clear();
         self.stations.clear();
         self.detours = None;
+    }
+
+    // Resume before the first insertion whose price changed. An earlier
+    // queue may already contain plots closed later, so restore those labels
+    // (including pre-decrease costs) as well as removing newer discoveries.
+    fn rewind(&mut self, plot: PlotId) -> bool {
+        let Some(index) = self.entered.iter().position(|&p| p == plot) else {
+            return false;
+        };
+        let keep = self.frontiers.partition_point(|f| f.entered <= index);
+        self.frontiers.truncate(keep);
+        let Some(frontier) = self.frontiers.last() else {
+            return false;
+        };
+        for p in self.entered.drain(frontier.entered..) {
+            self.labels[p.index()] = UNSEEN;
+            self.closed.remove(p.index());
+        }
+        self.open.clear();
+        for &(p, label) in &frontier.open {
+            self.labels[p.index()] = label;
+            self.closed.remove(p.index());
+            self.open.push((label.cost, p));
+        }
+        self.hazards.truncate(frontier.hazards);
+        self.stations.truncate(frontier.stations);
+        true
     }
 
     /// Whether the plots expanded so far differ from a search for this city.
@@ -330,6 +374,19 @@ impl Flood {
             self.open.pop();
             self.closed.insert(p.index());
             self.expand(map, p, goal, None);
+            // Space snapshots by discoveries so short searches pay no copy cost.
+            if self.entered.len() >= (self.frontiers.len() + 1) * 128 && !self.open.is_empty() {
+                self.frontiers.push(Frontier {
+                    entered: self.entered.len(),
+                    hazards: self.hazards.len(),
+                    stations: self.stations.len(),
+                    open: self
+                        .open
+                        .iter()
+                        .map(|&(_, q)| (q, self.labels[q.index()]))
+                        .collect(),
+                });
+            }
         }
         true
     }
@@ -452,6 +509,9 @@ impl Flood {
                 if to.x != target.x && to.y != target.y {
                     continue;
                 }
+            }
+            if destination.is_none() && old == u32::MAX {
+                self.entered.push(n);
             }
             self.labels[n.index()] = Label {
                 cost,

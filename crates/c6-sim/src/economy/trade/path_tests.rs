@@ -146,6 +146,16 @@ fn resumed_searches_match_independent_ones_in_any_order() {
 #[test]
 fn road_edits_preserve_the_same_paths_as_fresh_searches() {
     let actor = PlayerId::new(0);
+    let mut reused_prefix = false;
+    let entered = |s: &GameState| {
+        s.derived()
+            .floods
+            .0
+            .lock()
+            .unwrap()
+            .first()
+            .map_or(0, |f| f.entered.len())
+    };
     for seed in 0..6 {
         let (mut s, cities) = world(seed);
         let origin = cities[0];
@@ -153,10 +163,13 @@ fn road_edits_preserve_the_same_paths_as_fresh_searches() {
         let mut runtime = crate::SimRuntime::setup();
         for k in 0..32 {
             let p = PlotId::new(noise(seed, k) % SIZE);
+            let before = entered(&s);
             s.world_mut(&mut runtime).set_route(
                 p,
                 [RouteTier::Ancient, RouteTier::Railroad, RouteTier::None][k as usize % 3],
             );
+            let after = entered(&s);
+            reused_prefix |= after > 0 && after < before;
             let mut search = Search::new(&s, actor);
             for &dest in &cities[1..] {
                 let goal = s.cities().get(dest).unwrap().plot;
@@ -173,4 +186,5 @@ fn road_edits_preserve_the_same_paths_as_fresh_searches() {
             }
         }
     }
+    assert!(reused_prefix);
 }
