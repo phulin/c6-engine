@@ -2,6 +2,7 @@
 //! Continuing immediately and ending the activation voluntarily share
 //! a priority but have different known costs.
 use super::*;
+use crate::movement::navigation::PlotFlags;
 impl Projection<'_> {
     fn stacked(&self, mask: u16, p: PlotId) -> bool {
         let mut occupants = crate::movement::profile::Occupants::default();
@@ -43,6 +44,9 @@ struct Links {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Queue {
     nodes: Vec<Node>,
+    // Consecutive children often have the same price. Pops and
+    // decreases can move groups, so validate the index on every hit.
+    last_group: usize,
     links: Vec<Links>,
     // Distinct totals, most expensive first. Military influence reuses
     // this vector separately as a flat open list of its own labels.
@@ -101,7 +105,16 @@ impl Queue {
         let total = node.total;
         self.nodes.push(node);
         self.links.push(Links { prev: id, next: id });
-        let i = self.open.partition_point(|&(t, _)| t > total);
+        let i = if self
+            .open
+            .get(self.last_group)
+            .is_some_and(|&(t, _)| t == total)
+        {
+            self.last_group
+        } else {
+            self.open.partition_point(|&(t, _)| t > total)
+        };
+        self.last_group = i;
         let fresh = i == self.open.len() || self.open[i].0 != total;
         if fresh {
             self.open.insert(i, (total, id));
@@ -133,6 +146,7 @@ impl Queue {
         id
     }
 
+    #[inline(always)]
     fn unlink(&mut self, i: usize, id: u32) {
         let Links { prev, next } = self.links[id as usize];
         if next == id {
@@ -181,8 +195,21 @@ const PRICE_SCALE: u32 = 1000;
 
 pub(super) fn edge_score(q: &Query<'_>, mode: &Projection<'_>, at: Arrival, cost: Mp) -> u32 {
     let p = at.plot;
-    let known = mode.revealed.contains(p.index());
-    let tile = q.nav.tile(p);
+    let flags = q.nav.flags(p);
+    score_step(q, mode, at, cost, flags, q.nav.masked_tile(p, flags))
+}
+
+#[inline]
+fn score_step(
+    q: &Query<'_>,
+    mode: &Projection<'_>,
+    at: Arrival,
+    cost: Mp,
+    flags: PlotFlags,
+    tile: TileNav,
+) -> u32 {
+    let p = at.plot;
+    let known = flags.revealed();
     let mut extras = u32::from(!known && !mode.policy.exploring());
     if at.remaining.is_zero() {
         extras += 4;
@@ -191,7 +218,7 @@ pub(super) fn edge_score(q: &Query<'_>, mode: &Projection<'_>, at: Arrival, cost
                 extras += 300;
             }
             // PathCost checks ownership, even inside allied territory.
-            if q.nav.owner(p) != Some(mode.u.owner) {
+            if !flags.owned() {
                 extras += 3;
             }
             // GetFriendlyUnitsOfTypeCount ignores sight. A peaceful warrior
@@ -207,12 +234,7 @@ pub(super) fn edge_score(q: &Query<'_>, mode: &Projection<'_>, at: Arrival, cost
         }
     }
     if mode.policy.exploring() {
-        let unseen = q
-            .geom
-            .neighbors_raw(p)
-            .into_iter()
-            .filter(|n| n.is_some() && !mode.revealed.contains(n.index()))
-            .count() as u32;
+        let unseen = q.nav.unseen_neighbors(p);
         extras += 10 * (7 - unseen - u32::from(!known));
     }
     if known && tile.water() && mode.prefer_land {
@@ -322,10 +344,28 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
     origin: Arrival,
     mode: &Projection<'_>,
 ) -> bool {
+    if q.planning() {
+        walk_mode::<SOLO, PROBE, true>(q, s, origin, mode)
+    } else {
+        walk_mode::<SOLO, PROBE, false>(q, s, origin, mode)
+    }
+}
+
+// A planner records even dominated approaches. Specializing once per
+// search lets point orders skip the visit and defender checks entirely.
+fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
+    q: &Query<'_>,
+    s: &mut PathScratch,
+    origin: Arrival,
+    mode: &Projection<'_>,
+) -> bool {
     s.reset(q.geom.plot_count(), None, Mp::ZERO);
     let queue = &mut s.ordered;
     queue.clear();
-    let planning = q.planning();
+    let planning = PLANNING;
+    let slowed = q
+        .nav
+        .control_zones(&q.profile, q.profile.lead.started_embarked);
     s.visits.clear();
     if planning {
         s.visits.push(Visit {
@@ -398,30 +438,30 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
             if node.at.remaining.is_zero() && q.bound == Some(node.at.turn + 1) {
                 continue;
             }
-            if node.parent != NONE && q.nav.edge(p, p, 0).occupants.defender(q.profile.formations) {
+            if node.parent != NONE && q.nav.occupants(p).defender(q.profile.formations) {
                 continue;
             }
         }
         // Flags 0x115 and 0x9001 reject expansion *from* an unrevealed
         // position. The position itself still participates in the list.
-        if mode.policy.known_only() && !mode.revealed.contains(p.index()) {
+        let source = q.nav.flags(p);
+        let revealed = source.revealed();
+        if mode.policy.known_only() && !revealed {
             continue;
         }
         let controlled = planning
             && node.parent != NONE
             && q.nav.in_control_zone(&q.profile, p, origin.embarked);
-        let from = q.nav.tile(p);
+        let from = q.nav.masked_tile(p, source);
         if node.parent != NONE && from.no_transit()
             // PathValid flag 0x2 tests the actual owner of the parent,
             // including territory beyond the revealed frontier.
-            || mode.policy.avoid_hostile && mode.state.board().owner(p)
-                .is_some_and(|id| mode.state.is_at_war(mode.u.owner, id))
-            || mode.policy.exploration == Exploration::AvoidHostile && q.nav.hostile(p)
+            || mode.policy.avoid_hostile && source.hostile()
+            || mode.policy.exploration == Exploration::AvoidHostile && source.explored() && source.hostile()
         {
             continue;
         }
         let neighbors = q.geom.neighbors_raw(p);
-        let revealed = mode.revealed.contains(p.index());
         // An edge can use at best the road under the departing unit. A
         // frontier step can charge just the exit cost, and a fresh unit
         // can spend less than the price. Refills are whole moves (a zero
@@ -443,7 +483,7 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
             .costs
             .filter(|_| {
                 SOLO && revealed
-                    && q.nav.explored(p)
+                    && source.explored()
                     && node.at.embarked == q.profile.lead.embarked_at(from)
             })
             .map(|rows| &rows[p.index()]);
@@ -455,6 +495,21 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
             || node.at.remaining.q8() < 2
             || node.parent == NONE
             || mode.policy.exploring();
+        // In deep fog the path holds the first step's domain. Ordinary
+        // neighbors are flat in that domain, including the personal price.
+        // An exit charge replaces the path price, so leave it to ordered_step.
+        let flat_fog = SOLO
+            && !PROBE
+            && !planning
+            && !revealed
+            && mode.policy.knowledge != Knowledge::Observed
+            && node.at.exit_cost.is_zero()
+            && (node.at.turn != 0 || q.avoid.is_none())
+            && match q.profile.lead.domain {
+                c6_rules::Domain::Land => !node.at.embarked || q.profile.lead.can_embark,
+                c6_rules::Domain::Sea => !node.at.embarked,
+                c6_rules::Domain::Air => false,
+            };
         let base = node.known + BASE;
         let cheapest = base + floor.q8() * PRICE_SCALE;
         // PathNodeExtraChildrenCount enumerates the live portal
@@ -475,33 +530,34 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
             if to.is_none() || to == origin.plot {
                 continue;
             }
-            let slot = &mut s.heads[to.index() * 2];
-            let known = mode.revealed.contains(to.index());
-            // Still check blocked goals and record every legal approach for planning.
+            // MoveTo keeps one label per plot. Keep its best score in
+            // the unused domain slot so rejection needn't load the node.
+            // Leave that slot's generation untouched for other searches.
+            let [slot, (_, best)] = &mut s.heads.as_chunks_mut::<2>().0[to.index()];
+            let seen = slot.0 == s.generation;
+            let dominated = !PROBE && seen && *best <= cheapest;
+            let bounded = !PROBE && seen && !planning && q.goal != Some(to);
+            if bounded && dominated {
+                continue;
+            }
+            let flags = q.nav.flags(to);
+            let known = flags.revealed();
+            let masked = q.nav.masked_tile(to, flags);
             let mut limit = Mp::MAX;
-            let mut dominated = false;
-            if !PROBE && slot.0 == s.generation {
-                let prior = queue.nodes[slot.1 as usize].known;
-                dominated = prior <= cheapest;
-                if !planning && q.goal != Some(to) {
-                    if dominated {
+            if bounded {
+                let mut budget = *best - base - 1;
+                if known && mode.prefer_land && masked.water() {
+                    if budget < WATER_PENALTY * 256 {
                         continue;
                     }
-                    // Only a strict improvement can replace this arrival.
-                    let mut budget = prior - base - 1;
-                    if known && mode.prefer_land && q.nav.tile(to).water() {
-                        if budget < WATER_PENALTY * 256 {
-                            continue;
-                        }
-                        budget -= WATER_PENALTY * 256;
-                    }
-                    limit = Mp::from_q8(budget / PRICE_SCALE);
-                    if limit < floor {
-                        continue;
-                    }
+                    budget -= WATER_PENALTY * 256;
+                }
+                limit = Mp::from_q8(budget / PRICE_SCALE);
+                if limit < floor {
+                    continue;
                 }
             }
-            let cached = if SOLO && !PROBE && !planning && dir < 6 && known && q.nav.explored(to) {
+            let cached = if SOLO && !PROBE && !planning && dir < 6 && known && flags.explored() {
                 terrain.map(|row| row[dir])
             } else {
                 None
@@ -528,112 +584,52 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
             let tile = if mode.policy.exploration == Exploration::CampPatrol && !known {
                 q.nav.beyond(to)
             } else {
-                q.nav.tile(to)
+                masked
             };
             if q.blocked_by_fire(tile, to) {
                 continue;
             }
-            let mut edge = q.nav.edge_tiles(p, from, tile, to, dir, check_shore);
             // Placement checks embarked defenders even through fog on a
             // revealed water tile. Keep their other effects out of sight.
-            if known
-                && !mode.visible.contains(to.index())
+            let hidden_defender = known
+                && !flags.visible()
                 && tile.water()
                 && mode.u.embarked
-                && embarked_defender(mode.state, mode.u, to)
-            {
-                edge.occupants.embarked_layers |= mode.state.rules().unit(mode.u.kind).layer_mask();
-            }
+                && embarked_defender(mode.state, mode.u, to);
             // PathValid blocks at a hostile city or defender only in sight.
             // One in fog can be an intermediate step (Standard 55583 and
             // 69854), but not for a ranged unit, which IsValidLocation
             // rejects anywhere explored (Standard 44, 131934 and 45, 204042),
             // even at an encampment (43, 215626) or as part of an escort.
-            if !planning
-                && edge.guarded == Some(true)
-                && q.projection
-                    .is_some_and(|v| !v.visible.contains(to.index()))
-            {
+            let mut guarded = flags.guarded();
+            if !planning && guarded == Some(true) && !flags.visible() && q.projection.is_some() {
                 if q.profile.moving_members().any(|m| m.ranged_dominant) {
                     continue;
                 }
                 if q.goal != Some(to) {
-                    edge.guarded = None;
+                    guarded = None;
                 }
             }
             let defended = planning
-                && (edge.guarded == Some(true) || edge.occupants.defender(q.profile.formations));
+                && (guarded == Some(true) || q.nav.occupants(to).defender(q.profile.formations));
             if controlled && !defended {
                 continue;
             }
             let mut departure = node.at;
             let mut water_stop = false;
-            if mode.policy.knowledge != Knowledge::Observed {
-                // CalculateMovementPoints prices the real board if either
-                // end is explored. Deeper steps retain the domain of the
-                // first one (Standard 17434, 30016 and 32891).
-                match (revealed, known) {
-                    (false, true) => {
-                        // Price a return to explored terrain from the actual
-                        // shore. The first unknown step may have been land
-                        // even when the last one was water (Windows 53, 490015).
-                        edge.from = q.nav.beyond(p);
-                        if q.profile.lead.domain == c6_rules::Domain::Land {
-                            departure.embarked = edge.from.water() && !edge.from.land();
-                            if departure.embarked
-                                && !tile.water()
-                                && !q.profile.can_land_from_frontier(tile, dir)
-                            {
-                                continue;
-                            }
-                        }
-                    }
-                    (true, false) if !q.profile.naval_lead() => {
-                        // PathValid checks crossings only into revealed
-                        // terrain, including landings (Windows 56, 871989).
-                        edge.from = edge.from.without_cliffs();
-                        let live = q.nav.beyond(to);
-                        if !live.water() {
-                            // Standard 44, 287455. A road into unexplored
-                            // rainforest.
-                            edge.to = live.across_frontier(q.profile.lead.domain);
-                        } else if q.profile.lead.can_embark {
-                            // Standard 45, 236361. A builder pays embarkation
-                            // on the first unknown coast, whatever its depth.
-                            // PathValid only checks CanEmbarkTo for a
-                            // revealed child (Windows 56, 519863).
-                            edge.to = TileNav::unexplored(c6_rules::Domain::Sea);
-                        } else {
-                            // A ship does not embark. Unknown ocean uses
-                            // the sea refill (Windows 53, 574320).
-                            water_stop = q.profile.lead.domain == c6_rules::Domain::Land;
-                        }
-                    }
-                    (false, false) => {
-                        water_stop = node.water_stop;
-                        let domain = if departure.embarked {
-                            c6_rules::Domain::Sea
-                        } else {
-                            q.profile.lead.domain
-                        };
-                        edge.from = TileNav::unexplored(domain);
-                        edge.to = edge.from;
-                    }
-                    _ => {}
-                }
-            }
             // The cached price already includes terrain and river rules.
             // Keep occupancy, control, domain changes and fog on ordered_step.
             let (mut at, mut cost) = if let Some(raw) = cached
-                && edge.guarded.is_none()
-                && edge.occupants == Default::default()
+                && guarded.is_none()
+                && flags.empty()
+                && !hidden_defender
                 && from.water() == tile.water()
                 && departure.embarked == q.profile.lead.embarked_at(tile)
-                && !q
-                    .nav
-                    .in_control_zone(&q.profile, to, q.profile.lead.started_embarked)
+                && !slowed(to)
             {
-                if q.profile.lead.denied(edge)
+                if q.profile
+                    .lead
+                    .denied_by(flags.closed(), q.nav.map.site(to).owner)
                     || departure.turn == 0
                         && q.avoid.is_some_and(|risk| {
                             risk.levels[to.index()] != 0 && (!risk.water_only || tile.water())
@@ -666,11 +662,95 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                     continue;
                 };
                 arrival
-            } else {
+            } else if flat_fog
+                && !known
+                && dir < 6
+                && !flags.explored()
+                && flags.empty()
+                && !slowed(to)
+            {
+                // Keep the wait scan as for a full evaluation. An unseen
+                // water stop still consumes the balance after the step.
                 retry_wait = true;
+                water_stop = node.water_stop;
+                let water = departure.embarked || q.profile.lead.domain == c6_rules::Domain::Sea;
                 let Some(step) =
-                    q.ordered_step::<SOLO>(mode, departure, node.parent == NONE, to, edge, limit)
+                    cached_arrival(q, departure, to, water, node.parent == NONE, Mp::ONE, limit)
                 else {
+                    continue;
+                };
+                step
+            } else {
+                let mut edge = q.nav.edge_tiles(p, from, tile, to, dir, check_shore);
+                edge.guarded = guarded;
+                if hidden_defender {
+                    edge.occupants.embarked_layers |=
+                        mode.state.rules().unit(mode.u.kind).layer_mask();
+                }
+                if mode.policy.knowledge != Knowledge::Observed {
+                    // CalculateMovementPoints prices the real board if either
+                    // end is explored. Deeper steps retain the domain of the
+                    // first one (Standard 17434, 30016 and 32891).
+                    match (revealed, known) {
+                        (false, true) => {
+                            // Price a return to explored terrain from the actual
+                            // shore. The first unknown step may have been land
+                            // even when the last one was water (Windows 53, 490015).
+                            edge.from = q.nav.beyond(p);
+                            if q.profile.lead.domain == c6_rules::Domain::Land {
+                                departure.embarked = edge.from.water() && !edge.from.land();
+                                if departure.embarked
+                                    && !tile.water()
+                                    && !q.profile.can_land_from_frontier(tile, dir)
+                                {
+                                    continue;
+                                }
+                            }
+                        }
+                        (true, false) if !q.profile.naval_lead() => {
+                            // PathValid checks crossings only into revealed
+                            // terrain, including landings (Windows 56, 871989).
+                            edge.from = edge.from.without_cliffs();
+                            let live = q.nav.beyond(to);
+                            if !live.water() {
+                                // Standard 44, 287455. A road into unexplored
+                                // rainforest.
+                                edge.to = live.across_frontier(q.profile.lead.domain);
+                            } else if q.profile.lead.can_embark {
+                                // Standard 45, 236361. A builder pays embarkation
+                                // on the first unknown coast, whatever its depth.
+                                // PathValid only checks CanEmbarkTo for a
+                                // revealed child (Windows 56, 519863).
+                                edge.to = TileNav::unexplored(c6_rules::Domain::Sea);
+                            } else {
+                                // A ship does not embark. Unknown ocean uses
+                                // the sea refill (Windows 53, 574320).
+                                water_stop = q.profile.lead.domain == c6_rules::Domain::Land;
+                            }
+                        }
+                        (false, false) => {
+                            water_stop = node.water_stop;
+                            let domain = if departure.embarked {
+                                c6_rules::Domain::Sea
+                            } else {
+                                q.profile.lead.domain
+                            };
+                            edge.from = TileNav::unexplored(domain);
+                            edge.to = edge.from;
+                        }
+                        _ => {}
+                    }
+                }
+                retry_wait = true;
+                let Some(step) = q.ordered_step::<SOLO>(
+                    mode,
+                    departure,
+                    node.parent == NONE,
+                    to,
+                    edge,
+                    limit,
+                    slowed(to),
+                ) else {
                     continue;
                 };
                 step
@@ -706,7 +786,7 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
             let score = if PROBE {
                 q.goal.map_or(0, |g| q.geom.distance(to, g))
             } else {
-                add(node.known, edge_score(q, mode, at, cost))
+                add(node.known, score_step(q, mode, at, cost, flags, masked))
             };
             let child = Node {
                 at,
@@ -717,7 +797,7 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                 skip_wait: false,
             };
             if slot.0 == s.generation {
-                if score >= queue.nodes[slot.1 as usize].known {
+                if score >= *best {
                     continue;
                 }
                 queue.improve(slot.1, child);
@@ -728,6 +808,7 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                     && Some(to) != q.goal;
                 *slot = (s.generation, queue.push(child, wait));
             }
+            *best = score;
             // Every future approach starts at or above the next total.
             // Once even a minimum-price final edge would tie or lose,
             // this path is settled. A conflicting stack could still end
