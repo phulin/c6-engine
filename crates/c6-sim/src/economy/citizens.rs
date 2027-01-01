@@ -288,14 +288,8 @@ pub fn reassign_citizens(w: &mut WorldMut<'_>, id: CityId) {
 
 pub(crate) fn founding_assignment(w: &mut WorldMut<'_>, id: CityId) {
     // Placement::Set assigns citizens before AllCities receives OnCityBuilt.
-    // Huey's two city plot modifiers attach after this first choice (55, T382).
-    let s = w.state();
-    let before_huey = s
-        .operating_wonder_city(c6_core::WonderKind::HueyTeocalli)
-        .is_some_and(|city| {
-            s.cities().get(city).unwrap().owner == s.cities().get(id).unwrap().owner
-        });
-    assign(w, id, None, before_huey);
+    // Do not reuse this choice once the city's plot effects attach.
+    assign(w, id, None, true);
 }
 
 pub(crate) fn population_changed(w: &mut WorldMut<'_>, id: CityId, previous: u16) {
@@ -331,7 +325,7 @@ fn food_needed(s: &GameState, c: &City, locked: &[PlotId]) -> i32 {
 }
 
 /// None reallocates all workers. Some(n) fills up to n additional jobs.
-fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>, before_huey: bool) {
+fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>, founding: bool) {
     // TryAssignAllWorkers updates the neighbors of every working plot.
     if let Some(city) = w.state().cities().get(id) {
         w.update_appeal(city.plot, 4);
@@ -343,7 +337,7 @@ fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>, before_hu
     };
     let pop = c.population as usize;
     let focus = c.citizen_focus;
-    let full = !keep && !before_huey;
+    let full = !keep && !founding;
     if full
         && let Some(last) = &s.derived().assignments[id.index()]
         && last.population == c.population
@@ -387,11 +381,20 @@ fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>, before_hu
         let open = job.capacity.saturating_sub(existing).saturating_sub(forced);
         if open > 0 {
             let mut yields = job.yields;
-            if before_huey
-                && s.board().feature(plot) == c6_rules::Feature::Lake
-                && !s.board().has_structure(plot)
-            {
-                yields -= Yields::whole(1, 1, 0, 0, 0, 0);
+            if founding && !s.board().has_structure(plot) {
+                use c6_rules::{BeliefKind, Channel, ModifierSource, TargetKind};
+                let mut ctx = crate::modifiers::Evaluation::for_player(s, c.owner);
+                ctx.plot = Some(plot);
+                let pending = ctx
+                    .matching(TargetKind::Plot, Channel::YieldFlat)
+                    .filter(|m| {
+                        matches!(
+                            m.source,
+                            ModifierSource::Belief(_, BeliefKind::Pantheon)
+                                | ModifierSource::Wonder(c6_core::WonderKind::HueyTeocalli)
+                        )
+                    });
+                yields -= ctx.sum_entries(pending, None);
             }
             let score = Score::new(yields, focus);
             slots.extend(std::iter::repeat_n((plot, score), open as usize));
