@@ -29,8 +29,10 @@ struct Node {
     known: u32,
     total: u32,
     water_stop: bool,
-    // Set on a full arrival once all its edges rule out a better wait.
-    skip_wait: bool,
+    // A full arrival records which directions might benefit from waiting.
+    // The seventh bit covers all portal exits. Start conservatively on
+    // first insertion and after a decrease.
+    retry: u8,
 }
 
 // Each total has one circular list, starting at the cheap (pop) end.
@@ -382,7 +384,7 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
             total: 0,
             known: 0,
             water_stop: false,
-            skip_wait: false,
+            retry: u8::MAX,
         },
         false,
     );
@@ -392,14 +394,19 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
         // A voluntary stop has no children in a one-turn scout flood.
         // It still participates in the open-list ordering of equal costs.
         // PlotsOnly publishes each position once, at the full node.
+        let mut directions = u8::MAX;
         if node.known != node.total {
             // Waits immediately follow their original full node in storage.
             // A decrease replaces just the full node, invalidating its hint.
             let full = &queue.nodes[id as usize - 1];
-            if planning && mode.policy.exploring()
-                || SOLO && full.skip_wait && full.total == node.total
-            {
+            if planning && mode.policy.exploring() {
                 continue;
+            }
+            if SOLO && full.total == node.total {
+                directions = full.retry;
+                if directions == 0 {
+                    continue;
+                }
             }
         }
         let p = node.at.plot;
@@ -489,12 +496,17 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
             .map(|rows| &rows[p.index()]);
         // Even a tiny unused balance is charged on a wait. Below two
         // Q8 units the ordinary stop penalty alone can outweigh it.
-        let mut retry_wait = !SOLO
+        let mut retry = if !SOLO
             || PROBE
             || planning
             || node.at.remaining.q8() < 2
             || node.parent == NONE
-            || mode.policy.exploring();
+            || mode.policy.exploring()
+        {
+            u8::MAX
+        } else {
+            0
+        };
         // In deep fog the path holds the first step's domain. Ordinary
         // neighbors are flat in that domain, including the personal price.
         // An exit charge replaces the path price, so leave it to ordered_step.
@@ -527,6 +539,9 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                 }
                 (6, to)
             };
+            if SOLO && directions & (1 << dir) == 0 {
+                continue;
+            }
             if to.is_none() || to == origin.plot {
                 continue;
             }
@@ -643,12 +658,12 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                 // A wait can gain by capping an expensive step at the
                 // refill or avoiding a stack penalty. Ordinary stops add
                 // at most 7 * 256, covered by the unused balance above.
-                if !retry_wait
+                if retry != u8::MAX
                     && charge >= available
                     && (mode.state.has_any_unit(to)
                         || charge > available + q.profile.path_base(tile.water()))
                 {
-                    retry_wait = true;
+                    retry |= 1 << dir;
                 }
                 let Some(arrival) = cached_arrival(
                     q,
@@ -671,7 +686,7 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
             {
                 // Keep the wait scan as for a full evaluation. An unseen
                 // water stop still consumes the balance after the step.
-                retry_wait = true;
+                retry |= 1 << dir;
                 water_stop = node.water_stop;
                 let water = departure.embarked || q.profile.lead.domain == c6_rules::Domain::Sea;
                 let Some(step) =
@@ -741,7 +756,7 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                         _ => {}
                     }
                 }
-                retry_wait = true;
+                retry |= 1 << dir;
                 let Some(step) = q.ordered_step::<SOLO>(
                     mode,
                     departure,
@@ -794,7 +809,7 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                 known: score,
                 total: score,
                 water_stop,
-                skip_wait: false,
+                retry: u8::MAX,
             };
             if slot.0 == s.generation {
                 if score >= *best {
@@ -825,8 +840,8 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                 goal_id = slot.1;
             }
         }
-        if !retry_wait {
-            queue.nodes[id as usize].skip_wait = true;
+        if SOLO && retry != u8::MAX {
+            queue.nodes[id as usize].retry = retry;
         }
     }
     planning

@@ -32,7 +32,7 @@ fn grouped_totals_match_flat_queue_through_waits_and_decreases() {
                 known: score,
                 total: score,
                 water_stop: false,
-                skip_wait: false,
+                retry: u8::MAX,
             };
             let wait = !remaining.is_zero();
             let id = queue.push(node, wait);
