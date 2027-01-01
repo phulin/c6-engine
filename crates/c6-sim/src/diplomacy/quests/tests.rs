@@ -553,3 +553,36 @@ fn revealing_the_capital_wonder_during_contact_precedes_the_first_contact_envoy(
         assert!(w.state().quest(A, M).is_none());
     }
 }
+
+// Windows 52, 460458 and 55, 602632. The donor remembers the first
+// minor's territory and currently sees the second minor's unit.
+#[test]
+fn shared_maps_introduce_fogged_borders_and_visible_units_in_plot_order() {
+    let mut s = setup(3);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
+    let other = w.add_player(
+        String::new(),
+        PlayerKind::CityState,
+        c6_core::GovernmentKind::Chiefdom,
+    );
+    w.set_met(A, B);
+    w.set_met(B, M);
+    w.set_met(B, other);
+    w.set_plot_discovered(B, CAPITAL, true);
+    spawn_unit(&mut w, B, UnitKind::Scout, PlotId::new(215), None);
+    spawn_unit(&mut w, other, UnitKind::Warrior, PlotId::new(216), None);
+    let mut runtime = crate::SimRuntime::rebuild(&s);
+    let mut w = s.world_mut(&mut runtime);
+    w.change_shared_sight(B, A, true);
+    crate::visibility::grant_map(&mut w, B, A);
+    let clients: Vec<_> = w
+        .state()
+        .quests()
+        .active()
+        .iter()
+        .filter(|q| q.actor == A)
+        .map(|q| q.minor)
+        .collect();
+    assert_eq!(clients, [M, other]);
+}

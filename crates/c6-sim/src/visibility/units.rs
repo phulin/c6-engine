@@ -282,7 +282,21 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
         } else {
             0
         };
+        // AddOutgoingVisibility visits the combined map in plot order.
+        // A remembered border can introduce a minor before a visible unit
+        // farther down the map, determining which quest each receives.
+        let mut surveyed = 0;
         for (step, &(plot, detected)) in new.plots.iter().enumerate() {
+            if ch.shared.is_some() {
+                for i in surveyed..plot.index() {
+                    if world.players().get(donor).unwrap().discovered.contains(i) {
+                        for (pid, discoveries) in &mut observers {
+                            super::survey::learn(world, *pid, i, discoveries, false, true);
+                        }
+                    }
+                }
+                surveyed = plot.index() + 1;
+            }
             if let Some(member) = ch.member {
                 // A contact can move this same unit and replace its sight.
                 let Some(placed) = slot(world, member, src.owner)
