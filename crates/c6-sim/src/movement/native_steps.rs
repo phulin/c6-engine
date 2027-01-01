@@ -275,6 +275,27 @@ fn scout_and_horseman_lose_excess_movement_before_paying_for_embarkation() {
     ); // 3080197
 }
 
+// Windows 54, 1193462. Logistics expires on landing outside the border.
+#[test]
+fn landing_cap_checks_logistics_at_the_destination() {
+    let actor = PlayerId::new(0);
+    let [home, sea, land] = [49, 51, 52].map(PlotId::new);
+    let mut state = tactical_board();
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    w.set_terrain(sea, Terrain::Coast, false);
+    let settler = spawn_unit(&mut w, actor, UnitKind::Settler, home, None);
+    let city = crate::lifecycle::apply_found_city(&mut w, actor, settler, home, String::new());
+    w.claim_plot_for_city(city, sea);
+    w.add_active_policy(actor, c6_core::PolicyKind::Logistics);
+    w.grant_tech(actor, TechKind::Shipbuilding);
+    let id = spawn_unit(&mut w, actor, UnitKind::LineInfantry, sea, None);
+    w.set_unit_embarked(id, true);
+    w.set_unit_movement(id, Mp::from_whole(8));
+    placement::relocate(&mut w, id, land);
+    assert_eq!(w.unit(id).movement, Mp::from_whole(2));
+}
+
 // Standard 50, 12492. During placement the warrior has landed but
 // still has four maximum moves (12500). After payment it has one of two.
 #[test]

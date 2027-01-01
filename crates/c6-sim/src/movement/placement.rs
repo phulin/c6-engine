@@ -57,13 +57,13 @@ pub(crate) fn defenses(
 }
 
 /// Placement clamps each member before MoveTo debits the formation.
-/// The new base applies before the origin's modifiers are removed.
+/// The new base applies before the origin's vegetation bonus is removed.
 /// A Vietnamese merchant leaving owned jungle keeps its +2 for this
 /// clamp even though its sea allowance then falls to two (54, 620514).
 pub(super) fn change_domain(w: &mut WorldMut<'_>, id: UnitId, from: PlotId, embarked: bool) {
     let u = w.state().units().get(id).unwrap();
     if u.embarked != embarked {
-        let cap = super::allowance(w.state(), u, from, embarked);
+        let cap = super::profile::Allowance::placement(w.state(), u, from, embarked);
         w.set_unit_embarked(id, embarked);
         w.set_unit_movement(id, w.unit(id).movement.min(cap));
     }

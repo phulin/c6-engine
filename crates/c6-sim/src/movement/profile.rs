@@ -691,6 +691,39 @@ pub(super) struct Allowance {
 
 impl Allowance {
     pub fn new(s: &GameState, u: &Unit) -> Self {
+        Self::with_bonuses(s, u, modifiers::movement_bonuses(s, u))
+    }
+
+    pub fn placement(s: &GameState, u: &Unit, from: PlotId, embarked: bool) -> Mp {
+        // SetLocation precedes SetEmbarked. Territory and clear terrain
+        // already use the arrival plot, but vegetation abilities still
+        // describe the origin until the placement finishes.
+        let mut ctx = modifiers::Evaluation::for_projected_unit(s, u, u.plot);
+        let owner = s.board().owner(u.plot);
+        ctx.movement = Some(MovementSite::new(
+            super::borders::territory_of(s, u.owner, owner),
+            owner.is_some_and(|id| s.is_at_war(u.owner, id)),
+            false,
+            false,
+        ));
+        ctx.ground = Some((
+            s.board().feature(from).vegetation(),
+            s.board().owner(from) == Some(u.owner),
+        ));
+        let bonus = ctx.sum_i32(
+            c6_rules::TargetKind::Unit,
+            c6_rules::Channel::MovementAllowance,
+        );
+        Self::with_bonuses(s, u, [bonus; MovementSite::COUNT]).live(
+            s,
+            u,
+            u.plot,
+            embarked,
+            super::NavView::Actual,
+        )
+    }
+
+    fn with_bonuses(s: &GameState, u: &Unit, bonus: [i32; MovementSite::COUNT]) -> Self {
         let r = s.rules();
         let def = r.unit(u.kind);
         let base = Mp::from_whole(def.base_movement as u32);
@@ -701,7 +734,7 @@ impl Allowance {
         };
         Self {
             base: [base, water],
-            bonus: modifiers::movement_bonuses(s, u),
+            bonus,
             embarked_bonus: modifiers::unit_bonus(s, u, c6_rules::Channel::EmbarkedMovement),
             longship: u.kind == c6_core::UnitKind::NorwegianLongship,
             clear: modifiers::unit_bonus(s, u, c6_rules::Channel::ClearTerrainStartMovement),

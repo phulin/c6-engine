@@ -136,9 +136,8 @@ pub(super) fn combat_ground(ctx: &Evaluation, c: CombatEvalFacts) -> (bool, c6_r
 /// COLLECTION_UNIT_COMBAT supplies the proposed battle plot for both
 /// sides. COLLECTION_OWNER reads the unit's own plot for movement.
 pub(super) fn unit_ground(state: &GameState, ctx: &Evaluation) -> Option<(bool, bool)> {
-    ctx.movement
-        .map(MovementSite::ground)
-        .or(ctx.ground)
+    ctx.ground
+        .or_else(|| ctx.movement.map(MovementSite::ground))
         .or_else(|| {
             let p = ctx.combat.map(|c| c.defender_plot).or(ctx.plot)?;
             if let Some(viewer) = ctx
