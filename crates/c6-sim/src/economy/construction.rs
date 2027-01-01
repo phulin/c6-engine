@@ -585,11 +585,15 @@ pub(super) fn finish_funded(
 
     match item {
         ProductionItem::RepairDistrict(id) => {
-            let plot = world.state().districts().get(id)?.plot;
+            let district = *world.state().districts().get(id)?;
+            let plot = district.plot;
             if world.state().fallout(plot) > 0 {
                 world.set_fallout(plot, 0);
             }
             world.repair_district(id);
+            if district.pillaged {
+                district_envoy(world, owner, district.kind, plot);
+            }
             world.remove_city_zoning_site(city_id, id);
             super::site_supply_changed(world, plot);
         }
@@ -674,6 +678,27 @@ pub(super) fn finish_funded(
     None
 }
 
+// Restoring the quarter reapplies its one-time adjacent-center modifier.
+fn district_envoy(
+    world: &mut WorldMut<'_>,
+    owner: PlayerId,
+    kind: c6_core::DistrictKind,
+    plot: PlotId,
+) {
+    if world.rules().district(kind).role == c6_rules::DistrictRole::DiplomaticQuarter
+        && world
+            .state()
+            .board()
+            .geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+            .any(|adjacent| world.state().city_at_plot(adjacent).is_some())
+    {
+        world.increase_envoys(owner, 1);
+    }
+}
+
 /// Shared PostCreateDistrict effects for production and free connections.
 /// The calling build queue owns any zoning progress, while the plot owner
 /// receives the district, route, historic moment and construction effects.
@@ -731,18 +756,7 @@ pub(super) fn finish_district(
     if rules.district(kind).role == c6_rules::DistrictRole::Government {
         world.grant_plaza_title(owner, None);
     }
-    if rules.district(kind).role == c6_rules::DistrictRole::DiplomaticQuarter
-        && world
-            .state()
-            .board()
-            .geometry()
-            .neighbors_raw(plot)
-            .into_iter()
-            .filter_map(PlotId::into_option)
-            .any(|adjacent| world.state().city_at_plot(adjacent).is_some())
-    {
-        world.increase_envoys(owner, 1);
-    }
+    district_envoy(world, owner, kind, plot);
     // Instance::SetComplete dispatches OnDistrictConstructed synchronously.
     // Its boosts and rewards resolve before City::Manager installs the road.
     crate::progression::ages::settlement::district(world, owner, kind, plot);
