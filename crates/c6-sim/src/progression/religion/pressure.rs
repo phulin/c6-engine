@@ -67,13 +67,11 @@ pub(super) fn route_pressure(
     source: CityId,
     mut visit: impl FnMut(CityId, bool, i32),
 ) {
-    for (_, route) in s.trade_routes().iter() {
+    for route in s.routes_at(source) {
         let (target, outgoing) = if route.origin == source {
             (route.destination, true)
-        } else if route.destination == source {
-            (route.origin, false)
         } else {
-            continue;
+            (route.origin, false)
         };
         visit(
             target,

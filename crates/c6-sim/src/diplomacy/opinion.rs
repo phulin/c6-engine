@@ -107,8 +107,7 @@ pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
         w.sample_treaty_opinions(other, owner);
         let s = w.state();
         let d = s.diplomacy();
-        let trading = super::alliances::has_route(s, owner, other)
-            || super::alliances::has_route(s, other, owner);
+        let trading = crate::economy::trade::connected(s, owner, other);
         let samples = [
             (Trade, i32::from(trading) * Trade.def().amount),
             (

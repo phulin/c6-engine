@@ -7,15 +7,6 @@ use crate::{modifiers::Evaluation, progression};
 use c6_core::PlayerId;
 use c6_rules::{Alliance, Channel, TargetKind};
 
-pub(super) fn has_route(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
-    s.trade_routes().iter().any(|(_, route)| {
-        route.owner == a
-            && s.cities()
-                .get(route.destination)
-                .is_some_and(|c| c.owner == b)
-    })
-}
-
 pub fn points_per_turn(s: &GameState, a: PlayerId, b: PlayerId) -> i32 {
     let bonus = |channel| {
         [a, b]
@@ -23,7 +14,7 @@ pub fn points_per_turn(s: &GameState, a: PlayerId, b: PlayerId) -> i32 {
             .map(|id| Evaluation::for_player(s, id).sum_i32(TargetKind::Player, channel))
             .sum::<i32>()
     };
-    let routes = i32::from(has_route(s, a, b)) + i32::from(has_route(s, b, a));
+    let routes = i32::from(s.sends_trade_to(a, b)) + i32::from(s.sends_trade_to(b, a));
     let mut points = 4 + bonus(Channel::AlliancePoints);
     for id in [a, b] {
         if let Some(p) = s.players().get(id)

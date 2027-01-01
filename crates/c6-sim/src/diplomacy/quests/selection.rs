@@ -34,12 +34,7 @@ pub(super) fn candidates(s: &GameState, p: &Player, minor: PlayerId) -> [Vec<Que
     {
         choices[0].push(Quest::ConvertCapital(religion));
     }
-    if !s.trade_routes().iter().any(|(_, route)| {
-        route.owner == p.id
-            && s.cities()
-                .get(route.destination)
-                .is_some_and(|c| c.owner == minor)
-    }) {
+    if !s.sends_trade_to(p.id, minor) {
         choices[1].push(Quest::SendTradeRoute);
     }
     if any_camp(s, minor) {

@@ -272,7 +272,7 @@ impl Evaluation<'_> {
                 ModifierOp::PerMajorTradingPartner(y) => {
                     if let Some(city) = eval.city.map(|c| c.id) {
                         let mut partners = c6_core::BitMask64::default();
-                        for (_, route) in state.trade_routes().iter() {
+                        for route in state.routes_at(city) {
                             if route.origin == city
                                 && let Some(dest) = state.cities().get(route.destination)
                                 && dest.owner != eval.owner()

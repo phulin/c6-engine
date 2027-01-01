@@ -177,7 +177,7 @@ pub(crate) fn refresh_itineraries(world: &mut WorldMut<'_>, actor: PlayerId) {
     let mut active = BitSet::new(s.cities().slot_count());
     for origin in origins {
         active.clear();
-        for (_, r) in s.trade_routes().iter() {
+        for r in s.routes_at(origin) {
             if r.origin == origin {
                 active.insert(r.destination.index());
             }

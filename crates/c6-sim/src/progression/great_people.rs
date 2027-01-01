@@ -210,16 +210,7 @@ fn recurring_points(s: &GameState, actor: PlayerId) -> Option<[i32; Class::COUNT
         }
         // A level-two cultural alliance pays once per district point
         // source, regardless of how many routes lead to that ally.
-        let allied = ally.is_some_and(|partner| {
-            s.derived().trade.at(cid).iter().any(|&id| {
-                s.trade_routes().get(id).is_some_and(|r| {
-                    r.origin == cid
-                        && s.cities()
-                            .get(r.destination)
-                            .is_some_and(|dest| dest.owner == partner)
-                })
-            })
-        });
+        let allied = ally.is_some_and(|partner| s.city_sends_trade_to(cid, partner));
         for &did in &c.districts {
             if let Some(d) = s.districts().get(did)
                 && d.completed

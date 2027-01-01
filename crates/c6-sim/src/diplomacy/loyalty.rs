@@ -341,9 +341,8 @@ fn local(state: &GameState, city: &City, opening: economy::OpeningYields) -> i32
     };
     let routes = if p.leader == Some(c6_rules::Leader::Wilhelmina) {
         2 * state
-            .trade_routes()
-            .iter()
-            .filter(|(_, r)| {
+            .routes_at(city.id)
+            .filter(|r| {
                 r.origin == city.id
                     && state
                         .cities()

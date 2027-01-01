@@ -1291,15 +1291,7 @@ impl GameState {
             return;
         };
         for origin in p.cities.clone() {
-            if self.derived().trade.at(origin).iter().any(|&id| {
-                self.trade_routes().get(id).is_some_and(|r| {
-                    r.origin == origin
-                        && self
-                            .cities()
-                            .get(r.destination)
-                            .is_some_and(|c| c.owner == partner)
-                })
-            }) {
+            if self.city_sends_trade_to(origin, partner) {
                 self.refresh_route_total(origin);
             }
         }
@@ -1309,7 +1301,7 @@ impl GameState {
         if self.derived().trade.at(city).is_empty() {
             return;
         }
-        let income = self.derived().trade.calculate(self, city);
+        let income = economy::trade::city_income(self, city);
         if self.derived().trade.total(city) != income {
             self.derived_mut().trade.record(city, income);
             self.refresh_output(city);
@@ -1335,11 +1327,7 @@ impl GameState {
     }
     pub(super) fn refresh_city_trade(&mut self, city: CityId) {
         let partners: Vec<_> = self
-            .derived()
-            .trade
-            .at(city)
-            .iter()
-            .filter_map(|&id| self.trade_routes().get(id))
+            .routes_at(city)
             .map(|r| {
                 if city == r.origin {
                     r.destination

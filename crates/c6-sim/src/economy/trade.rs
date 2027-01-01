@@ -53,7 +53,7 @@ pub fn route_resources(
     origin: CityId,
     class: c6_rules::ResourceClass,
 ) -> impl Iterator<Item = i32> + '_ {
-    state.trade_routes().iter().filter_map(move |(_, route)| {
+    state.routes_at(origin).filter_map(move |route| {
         if route.owner != actor || route.origin != origin {
             return None;
         }
@@ -86,13 +86,44 @@ pub fn observed_site(s: &GameState, actor: PlayerId, city: &crate::state::City) 
         .min()
 }
 
-/// Count of active trade routes currently operated by `actor`.
+impl GameState {
+    pub(crate) fn routes_at(&self, city: CityId) -> impl Iterator<Item = &TradeRoute> {
+        self.derived()
+            .trade
+            .at(city)
+            .iter()
+            .filter_map(|&id| self.trade_routes().get(id))
+    }
+
+    pub(crate) fn outgoing_routes(&self, actor: PlayerId) -> impl Iterator<Item = &TradeRoute> {
+        self.derived()
+            .trade
+            .sent(actor)
+            .iter()
+            .filter_map(|&id| self.trade_routes().get(id))
+    }
+
+    pub(crate) fn city_sends_trade_to(&self, city: CityId, partner: PlayerId) -> bool {
+        self.routes_at(city).any(|r| {
+            r.origin == city
+                && self
+                    .cities()
+                    .get(r.destination)
+                    .is_some_and(|c| c.owner == partner)
+        })
+    }
+
+    pub(crate) fn sends_trade_to(&self, actor: PlayerId, other: PlayerId) -> bool {
+        self.outgoing_routes(actor).any(|r| {
+            self.cities()
+                .get(r.destination)
+                .is_some_and(|c| c.owner == other)
+        })
+    }
+}
+
 pub fn active_route_count(state: &GameState, actor: PlayerId) -> usize {
-    state
-        .trade_routes()
-        .iter()
-        .filter(|(_, r)| r.owner == actor)
-        .count()
+    state.derived().trade.sent(actor).len()
 }
 
 /// Effective trade route capacity: player base (`Foreign Trade` grants +1) + Markets + Lighthouses.
@@ -141,8 +172,8 @@ pub fn trade_capacity(state: &GameState, actor: PlayerId) -> usize {
     cap
 }
 
-pub(crate) use income::TradeIncome;
 pub use income::{RouteYieldsQ8, city_trade_route_yields, route_yields};
+pub(crate) use income::{TradeIncome, city_income};
 
 fn active_post(state: &GameState, city: &crate::state::City, actor: PlayerId) -> bool {
     city.trading_posts.contains(actor.index()) && !state.is_at_war(actor, city.owner)
@@ -150,19 +181,7 @@ fn active_post(state: &GameState, city: &crate::state::City, actor: PlayerId) ->
 
 /// Tourism uses the existence of a connection in either direction.
 pub(crate) fn connected(state: &GameState, a: PlayerId, b: PlayerId) -> bool {
-    state.trade_routes().iter().any(|(_, r)| {
-        let other = if r.owner == a {
-            b
-        } else if r.owner == b {
-            a
-        } else {
-            return false;
-        };
-        state
-            .cities()
-            .get(r.destination)
-            .is_some_and(|city| city.owner == other)
-    })
+    state.sends_trade_to(a, b) || state.sends_trade_to(b, a)
 }
 
 pub fn is_active_trader(state: &GameState, unit: UnitId) -> bool {

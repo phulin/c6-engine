@@ -380,21 +380,41 @@ pub fn city_trade_route_yields(state: &GameState, city_id: CityId) -> Yields {
 #[derive(Default, Clone)]
 pub(crate) struct TradeIncome {
     crossings: BTreeMap<PlotId, Vec<TradeRouteId>>,
-    endpoints: BTreeMap<CityId, Vec<TradeRouteId>>,
-    totals: BTreeMap<CityId, RouteYieldsQ8>,
+    endpoints: Vec<Endpoint>,
+    senders: Vec<Vec<TradeRouteId>>,
+}
+
+#[derive(Default, Clone)]
+struct Endpoint {
+    routes: Vec<TradeRouteId>,
+    income: RouteYieldsQ8,
 }
 
 impl TradeIncome {
     pub(crate) fn total(&self, city: CityId) -> RouteYieldsQ8 {
-        self.totals.get(&city).copied().unwrap_or_default()
+        self.endpoints
+            .get(city.index())
+            .map(|e| e.income)
+            .unwrap_or_default()
     }
 
     pub(crate) fn register(&mut self, id: TradeRouteId, route: &crate::state::TradeRoute) {
+        let i = route.owner.index();
+        if i >= self.senders.len() {
+            self.senders.resize_with(i + 1, Vec::new);
+        }
+        // Resuming an older route must keep its original dispatch order.
+        let ids = &mut self.senders[i];
+        ids.insert(ids.partition_point(|&other| other < id), id);
         for &p in &route.path {
             self.crossings.entry(p).or_default().push(id);
         }
         for city in [route.origin, route.destination] {
-            let ids = self.endpoints.entry(city).or_default();
+            if city.index() >= self.endpoints.len() {
+                self.endpoints
+                    .resize_with(city.index() + 1, Endpoint::default);
+            }
+            let ids = &mut self.endpoints[city.index()].routes;
             if !ids.contains(&id) {
                 ids.push(id);
             }
@@ -402,6 +422,7 @@ impl TradeIncome {
     }
 
     pub(crate) fn remove(&mut self, id: TradeRouteId, route: &crate::state::TradeRoute) {
+        self.senders[route.owner.index()].retain(|&i| i != id);
         for &p in &route.path {
             if let Some(ids) = self.crossings.get_mut(&p) {
                 ids.retain(|&i| i != id);
@@ -411,14 +432,16 @@ impl TradeIncome {
             }
         }
         for city in [route.origin, route.destination] {
-            if let Some(ids) = self.endpoints.get_mut(&city) {
-                ids.retain(|&i| i != id);
-                if ids.is_empty() {
-                    self.endpoints.remove(&city);
-                    self.totals.remove(&city);
-                }
+            let endpoint = &mut self.endpoints[city.index()];
+            endpoint.routes.retain(|&i| i != id);
+            if endpoint.routes.is_empty() {
+                endpoint.income = RouteYieldsQ8::default();
             }
         }
+    }
+
+    pub(super) fn sent(&self, owner: PlayerId) -> &[TradeRouteId] {
+        self.senders.get(owner.index()).map_or(&[], Vec::as_slice)
     }
 
     pub(crate) fn crossing(&self, plot: PlotId) -> &[TradeRouteId] {
@@ -426,34 +449,18 @@ impl TradeIncome {
     }
 
     pub(crate) fn at(&self, city: CityId) -> &[TradeRouteId] {
-        self.endpoints.get(&city).map_or(&[], Vec::as_slice)
+        self.endpoints.get(city.index()).map_or(&[], |e| &e.routes)
     }
 
-    pub(crate) fn calculate(&self, state: &GameState, city: CityId) -> RouteYieldsQ8 {
-        city_income(
-            state,
-            city,
-            self.at(city)
-                .iter()
-                .filter_map(|&id| state.trade_routes().get(id)),
-        )
-    }
     pub(crate) fn record(&mut self, city: CityId, value: RouteYieldsQ8) {
-        self.totals.insert(city, value);
+        self.endpoints[city.index()].income = value;
     }
 }
 
 /// Keep the full endpoint values until after the city modifiers.
-fn city_income<'a>(
-    state: &GameState,
-    city_id: CityId,
-    routes: impl Iterator<Item = &'a crate::state::TradeRoute>,
-) -> RouteYieldsQ8 {
+pub(crate) fn city_income(state: &GameState, city_id: CityId) -> RouteYieldsQ8 {
     let mut total = RouteYieldsQ8::default();
-    for r in routes {
-        if r.origin != city_id && r.destination != city_id {
-            continue;
-        }
+    for r in state.routes_at(city_id) {
         let (Some(orig), Some(dest)) = (
             state.cities().get(r.origin),
             state.cities().get(r.destination),

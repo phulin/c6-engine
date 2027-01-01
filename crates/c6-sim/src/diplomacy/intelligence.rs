@@ -44,12 +44,7 @@ pub fn sources(s: &GameState, observer: PlayerId, target: PlayerId) -> Visibilit
     if relation.alliance || relation.expired_alliance_visibility {
         active.insert(Source::Alliance);
     }
-    if s.trade_routes().iter().any(|(_, route)| {
-        route.owner == observer
-            && s.cities()
-                .get(route.destination)
-                .is_some_and(|c| c.owner == target)
-    }) {
+    if s.sends_trade_to(observer, target) {
         active.insert(Source::Trader);
     }
     if let Some(spy) = listener(s, observer, target) {

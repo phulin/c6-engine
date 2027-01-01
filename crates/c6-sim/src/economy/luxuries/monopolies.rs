@@ -168,20 +168,11 @@ pub(crate) fn bonus(s: &GameState, p: &Player) -> Bonus {
             }
         }
         // Once per outgoing partner, regardless of number of monopolies.
-        if outgoing(s, p.id, id) {
+        if s.sends_trade_to(p.id, id) {
             result.gold += 5;
         }
     }
     result
-}
-
-fn outgoing(s: &GameState, actor: PlayerId, other: PlayerId) -> bool {
-    s.trade_routes().iter().any(|(_, route)| {
-        route.owner == actor
-            && s.cities()
-                .get(route.destination)
-                .is_some_and(|c| c.owner == other)
-    })
 }
 
 fn corporation(

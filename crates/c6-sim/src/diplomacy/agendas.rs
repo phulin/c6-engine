@@ -445,9 +445,9 @@ pub(crate) fn population_changed(w: &mut WorldMut<'_>) {
 
 fn billionaire(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
     let s = w.state();
-    let outgoing = || s.trade_routes().iter().filter(|(_, r)| r.owner == other);
+    let outgoing = || s.outgoing_routes(other);
     let incoming = outgoing()
-        .filter(|(_, r)| {
+        .filter(|r| {
             s.cities()
                 .get(r.destination)
                 .is_some_and(|c| c.owner == owner)
@@ -459,7 +459,7 @@ fn billionaire(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
         && !s.players().get(other).unwrap().units.iter().any(|&id| {
             s.units().get(id).is_some_and(|u| {
                 u.kind == c6_core::UnitKind::Trader && u.last_trade_partner == owner
-            }) && !outgoing().any(|(_, r)| r.trader_unit == id)
+            }) && !outgoing().any(|r| r.trader_unit == id)
         })
     {
         -12
