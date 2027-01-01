@@ -195,6 +195,23 @@ pub fn load(header: &Value, frame: &Value) -> Result<Simulator, String> {
             w.place_village(p);
         }
     }
+    use c6_sim::state::climate::Lowland;
+    let registry = |field: &str| {
+        serde_json::from_value::<Vec<(u32, u8)>>(frame[field].clone())
+            .map_err(|e| format!("missing or invalid {field} in opening: {e}"))
+    };
+    for (plot, phase) in registry("melting_ice")? {
+        w.add_melting_ice(PlotId::new(plot), phase);
+    }
+    for (plot, level) in registry("lowlands")? {
+        let height = match level {
+            1 => Lowland::OneMeter,
+            2 => Lowland::TwoMeters,
+            3 => Lowland::ThreeMeters,
+            _ => return Err(format!("invalid lowland height {level}")),
+        };
+        w.set_lowland(PlotId::new(plot), height);
+    }
     // Plot iteration differs from the order of XP2's activity and
     // eruption rolls. Restore the feature manager's opening registry.
     let volcanoes: Vec<(u32, bool, i32)> = serde_json::from_value(frame["volcanoes"].clone())

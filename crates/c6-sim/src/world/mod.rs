@@ -468,7 +468,9 @@ pub(crate) fn populate_map(
     crate::progression::research::initialize(world);
     world.initialize_first_impressions(starts.len());
     world.recompute_fresh_water();
-    coast::mark_lowlands(world);
+    if world.state().board().lowland_order().is_empty() {
+        coast::mark_lowlands(world);
+    }
     populate(world, setup, &roster, starts);
     configure_seats(world, setup)
 }

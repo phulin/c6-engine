@@ -6,6 +6,7 @@ import json
 import re
 import sqlite3
 import struct
+import zlib
 from collections import Counter
 from timeline import request_details, records, transitions
 from pathlib import Path
@@ -168,6 +169,41 @@ def territories(data, names, limits, catalogs, seats):
     if named:
         raise ValueError("unmapped named territory")
     return result
+
+
+def climate_map(data, plots):
+    # The Feature v7 component ends with the vector of Ice v2 records.
+    # Each entry contains a plot and a hashed sea-level event (or -1).
+    def type_hash(name):
+        return zlib.crc32(name.encode()) ^ 0xffffffff
+
+    features = component(data, b"Feature")
+    frozen = {i for i, tile in enumerate(plots) if tile[1] == "ICE"}
+    start = len(features) - 12 * len(frozen)
+    if (features[:4] != struct.pack("<I", 7) or start < 8
+            or struct.unpack_from("<I", features, start - 4)[0] != len(frozen)):
+        raise ValueError("invalid opening ice count")
+    events = {type_hash(f"RANDOM_EVENT_SEA_LEVEL_RISE{i}"): i for i in range(1, 8)}
+    ice = []
+    for version, plot, event in struct.iter_unpack("<III", features[start:]):
+        if version != 2 or plot not in frozen:
+            raise ValueError("invalid opening ice registry")
+        frozen.remove(plot)
+        if event != 0xffffffff:
+            ice.append((plot, events[event]))
+
+    terrain = component(data, b"Terrain")
+    version, count = struct.unpack_from("<II", terrain)
+    if version != 6 or count > len(plots):
+        raise ValueError("invalid lowland registry")
+    zones = {type_hash(f"COASTAL_LOWLAND_{i}M"): i for i in range(1, 4)}
+    lowlands = []
+    for i in range(count):
+        version, zone, plot = struct.unpack_from("<III", terrain, 8 + 33 * i)
+        if version != 9 or plot >= len(plots):
+            raise ValueError("invalid opening lowland")
+        lowlands.append((plot, zones[zone]))
+    return {"melting_ice": ice, "lowlands": lowlands}
 
 
 def volcanoes(data, plots):
@@ -501,6 +537,7 @@ def prepare(run, limit=None, deals_from=None):
                 if frame["turn"] == 1:
                     frame["plots"] = opening(data, names)
                     frame["volcanoes"] = volcanoes(data, frame["plots"])
+                    frame.update(climate_map(data, frame["plots"]))
                     frame["rivers"] = rivers(data)
                     frame["territories"] = territories(
                         data,
