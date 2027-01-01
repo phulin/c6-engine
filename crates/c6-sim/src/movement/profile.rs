@@ -578,7 +578,13 @@ impl Member {
         match self.domain {
             Domain::Air => return Err(MoveError::Impassable),
             Domain::Sea if !to.sea() => return Err(MoveError::Impassable),
-            Domain::Land if water && (!self.can_embark || (transition && edge.offshore)) => {
+            // CanEmbarkTo checks physical water even when the submerged
+            // destination still places a land unit ashore (52, 1618443).
+            Domain::Land
+                if to.water()
+                    && !to.bridge()
+                    && (!self.can_embark || (transition && edge.offshore)) =>
+            {
                 return Err(MoveError::CannotEmbark);
             }
             _ => {}
