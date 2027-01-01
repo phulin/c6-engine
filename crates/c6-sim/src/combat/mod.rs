@@ -143,6 +143,25 @@ pub fn field_target(
     district::target(state, actor, plot).or_else(|| best_target(state, actor, plot, false, true))
 }
 
+pub(crate) fn enemy_at(s: &GameState, mover: &Unit, plot: PlotId) -> bool {
+    if plot.index() >= s.board().plot_count() {
+        return false;
+    }
+    let layer = s.rules().unit(mover.kind).layer_mask();
+    district::target(s, mover.owner, plot).is_some()
+        || s.units_at(plot).any(|id| {
+            s.units().get(id).is_some_and(|u| {
+                let def = s.rules().unit(u.kind);
+                u.hp > 0
+                    && def.layer_mask() == layer
+                    && def.is_combat()
+                    && s.is_at_war(mover.owner, u.owner)
+                    && (def.domain != Domain::Air
+                        || s.flight(id).is_some_and(|f| f.patrol.is_some()))
+            })
+        })
+}
+
 fn best_target(
     state: &crate::state::GameState,
     actor: PlayerId,

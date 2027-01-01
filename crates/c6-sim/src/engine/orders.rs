@@ -519,20 +519,11 @@ impl crate::WorldMut<'_> {
                 return Transition::Complete;
             }
         }
-        // IsEnemyAt also ends a non-attacking MoveTo when the next
-        // cached step reveals a defended city (Windows 54, 1660184).
-        // Ranged targeting excludes capturable civilians.
-        if (attacking
-            || !route.resumed
-                && self.state().rules().unit(cursor.kind).is_combat()
-                && self.state().rules().unit(cursor.kind).on_primary_layer())
-            && crate::combat::resolve_target_on_plot(
-                self.state(),
-                actor,
-                AttackMode::Ranged,
-                next.plot,
-            )
-            .is_some()
+        // MoveTo::Update calls IsEnemyAt even for civilians. It checks
+        // the live district and the mover's own location layer before
+        // taking the next cached step (54, 1660184 and 55, 1548115).
+        if (attacking || !route.resumed)
+            && crate::combat::enemy_at(self.state(), &cursor, next.plot)
         {
             return Transition::Complete;
         }
