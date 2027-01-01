@@ -87,6 +87,7 @@ impl Queue {
 }
 
 const BASE: u32 = 2 * 256;
+const WATER_PENALTY: u32 = 1000;
 const PRICE_SCALE: u32 = 1000;
 
 pub(super) fn edge_score(q: &Query<'_>, mode: &Projection<'_>, at: Arrival, cost: Mp) -> u32 {
@@ -126,7 +127,7 @@ pub(super) fn edge_score(q: &Query<'_>, mode: &Projection<'_>, at: Arrival, cost
         extras += 10 * (7 - unseen - u32::from(!known));
     }
     if known && tile.water() && mode.prefer_land {
-        extras += 1000;
+        extras += WATER_PENALTY;
     }
     cost.q8()
         .saturating_mul(PRICE_SCALE)
@@ -255,6 +256,7 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                 }
             }
         }
+        let terrain = q.costs.filter(|_| SOLO && revealed && q.nav.explored(p));
         let base = node.known + BASE;
         let cheapest = base + floor.q8() * PRICE_SCALE;
         // PathNodeExtraChildrenCount enumerates the live portal
@@ -276,6 +278,7 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                 continue;
             }
             let slot = &mut s.heads[to.index() * 2];
+            let known = mode.revealed.contains(to.index());
             // Still check blocked goals and record every legal approach for planning.
             let mut limit = Mp::MAX;
             let mut dominated = false;
@@ -287,11 +290,33 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                         continue;
                     }
                     // Only a strict improvement can replace this arrival.
-                    // The remaining penalties in edge_score are nonnegative.
-                    limit = Mp::from_q8((prior - base - 1) / PRICE_SCALE);
+                    let mut budget = prior - base - 1;
+                    if known && mode.prefer_land && q.nav.tile(to).water() {
+                        if budget < WATER_PENALTY * 256 {
+                            continue;
+                        }
+                        budget -= WATER_PENALTY * 256;
+                    }
+                    limit = Mp::from_q8(budget / PRICE_SCALE);
+                    if limit < floor {
+                        continue;
+                    }
+                    // Occupancy cannot discount known terrain. A fresh
+                    // move may pay just the balance, or one MP on refill.
+                    if limit < Mp::ONE
+                        && (node.at.remaining.is_zero() || limit < node.at.remaining)
+                        && known
+                        && dir < 6
+                        && let Some(costs) = terrain
+                        && q.nav.explored(to)
+                    {
+                        let price = costs[p.index()][dir];
+                        if price != u16::MAX && u32::from(price) > limit.q8() {
+                            continue;
+                        }
+                    }
                 }
             }
-            let known = mode.revealed.contains(to.index());
             // AddReachablePosition checks placement even at the frontier.
             // Preserve the observed occupancy and control masks.
             let tile = if mode.policy.exploration == Exploration::CampPatrol && !known {
