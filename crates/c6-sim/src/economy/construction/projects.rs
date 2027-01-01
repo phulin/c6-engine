@@ -87,9 +87,7 @@ pub(super) fn finish(
             .iter()
             .filter(|r| {
                 r.class == c6_rules::ResourceClass::Luxury
-                    && s.congress()
-                        .outcome(crate::state::congress::Target::Luxury(r.kind))
-                        != Some(false)
+                    && crate::economy::luxuries::resolution(s, owner, r.kind) != Some(false)
             })
             .map(|r| {
                 let c = copies[r.kind.index()];

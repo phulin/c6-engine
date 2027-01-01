@@ -235,6 +235,29 @@ fn luxury_copies_wrap_to_the_same_city_and_bans_do_not_remove_the_resource() {
 }
 
 #[test]
+fn luxury_resolutions_leave_city_state_amenities_alone() {
+    let (sim, minor) = scenario(
+        &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
+        |w| {
+            found(w, A, 2);
+            found(w, B, 13);
+            let minor = found(w, C, 7);
+            w.set_resource(plot(2), ResourceKind::Silk);
+            w.set_resource(plot(7), ResourceKind::Silk);
+            w.add_free_luxury(C, ResourceKind::Silk, 1);
+            w.set_met(A, B);
+            w.set_world_era(Era::Modern);
+            minor
+        },
+    );
+    for supported in [false, true] {
+        let mut s = enact(&sim, &[(Luxury(ResourceKind::Silk), supported)]);
+        economy::reconcile_luxury_amenities(&mut s.world_mut());
+        assert_eq!(s.state().cities().get(minor).unwrap().luxury_amenities, 1);
+    }
+}
+
+#[test]
 fn unit_price_ballots_exclude_civilians_and_do_not_leak_across_currencies() {
     let (sim, city) = pair(|_, home, _| home);
     let price = |s: &Simulator, k| {

@@ -287,10 +287,7 @@ pub(crate) fn allocate_with_bonus(
         .filter_map(|b| {
             // ChangeBannedResource / ChangeNoCapResource update counters
             // only. A subsequent AllocateLuxuries reads the current term.
-            let resolution = world
-                .state()
-                .congress()
-                .outcome(crate::state::congress::Target::Luxury(b.kind));
+            let resolution = super::luxuries::resolution(world.state(), pid, b.kind);
             if (b.owned <= 0 && b.imported <= 0) || resolution == Some(false) {
                 return None;
             }

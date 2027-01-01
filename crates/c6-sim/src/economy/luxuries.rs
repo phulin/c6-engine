@@ -8,6 +8,15 @@ use c6_core::{PlayerId, PlotId, ResourceKind};
 use c6_rules::ResourceClass;
 pub(super) use ranking::rank;
 
+/// Both World Congress luxury effects target COLLECTION_MAJOR_PLAYERS.
+pub(super) fn resolution(s: &GameState, owner: PlayerId, kind: ResourceKind) -> Option<bool> {
+    if s.players().get(owner)?.kind != PlayerKind::Major {
+        return None;
+    }
+    s.congress()
+        .outcome(crate::state::congress::Target::Luxury(kind))
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Supply {
     pub domestic: i32,
