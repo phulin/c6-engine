@@ -548,7 +548,9 @@ impl WorldMut<'_> {
         let speed = self.state.game_speed();
         if let Some(t) = self.state.tribes.get_mut(id.index()) {
             let returning = t.raid_return_due(turn, speed) && !t.final_pillage(turn, speed);
-            if let Some(e) = &mut t.expedition {
+            if let Some(e) = &mut t.expedition
+                && e.members.contains(&unit)
+            {
                 e.members.retain(|&u| u != unit);
                 e.recruits.retain(|&u| u != unit);
                 if e.members.is_empty()

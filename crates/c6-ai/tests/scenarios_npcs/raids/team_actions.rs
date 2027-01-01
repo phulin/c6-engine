@@ -31,6 +31,22 @@ fn mission(w: &mut WorldMut<'_>, assault: bool, members: &[UnitId]) -> TribeId {
 }
 
 #[test]
+fn an_unassigned_guard_taking_a_captive_does_not_end_an_empty_assault() {
+    let (sim, tribe) = scenario(PLAYERS, |w| {
+        let guard = spawn(w, C, UnitKind::Crossbowman, 11);
+        let captive = spawn(w, C, UnitKind::Builder, 11);
+        let tribe = mission(w, true, &[]);
+        w.set_tribe_expedition_progress(tribe, ExpeditionProgress::Recruited);
+        w.set_unit_tribe(guard, Some(tribe));
+        w.record_barbarian_capture(captive, guard);
+        tribe
+    });
+    let t = &sim.state().tribes()[tribe.index()];
+    assert!(t.expedition.as_ref().unwrap().members.is_empty());
+    assert!(t.last_recruit.is_none());
+}
+
+#[test]
 fn raiders_enter_and_occupy_exposed_noncombat_layers() {
     use c6_sim::combat::occupation::Action;
     for (kind, action) in [
