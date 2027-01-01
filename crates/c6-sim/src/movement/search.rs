@@ -871,19 +871,26 @@ pub(super) fn run<const SINGLE: bool>(
     else {
         return false;
     };
-    // PathDestValid checks live districts before both ordinary and
-    // projected moves. Intermediate steps still use the observer's map.
+    let Some((nav, regions)) = nav.open(state, u.owner, view) else {
+        return false;
+    };
+    // PathDestValid checks the actual destination even on a replan
+    // to this turn's stop. Intermediate steps still use the observer's map.
     if let Some(goal) = goal
         && policy.is_some_and(|p| {
             p.knowledge != Knowledge::Observed && p.attack == AttackPermission::None
         })
-        && state.board().district(goal).is_some()
         && state
             .players()
             .get(u.owner)
             .is_some_and(|p| p.human_difficulty.is_none())
     {
-        let district = super::zoc::Site::live(state, goal)
+        if nav.beyond(goal).blocked() {
+            return false;
+        }
+        let district = nav
+            .map
+            .site(goal)
             .guarded(u.owner, |host| state.is_at_war(u.owner, host));
         if profile
             .moving_members()
@@ -895,9 +902,6 @@ pub(super) fn run<const SINGLE: bool>(
     if capture_reach || military_influence {
         profile.zoc = false;
     }
-    let Some((nav, regions)) = nav.open(state, u.owner, view) else {
-        return false;
-    };
     if let Some(g) = goal
         && landing.is_none()
         && g != start
