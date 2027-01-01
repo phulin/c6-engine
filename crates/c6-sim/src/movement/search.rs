@@ -900,6 +900,18 @@ pub(super) fn run<const SINGLE: bool>(
         if nav.beyond(goal).blocked() {
             return false;
         }
+        // A rival on the religious layer invalidates even a fogged
+        // first-turn stop. Retry the original destination so the path
+        // can continue through that tile until contact (53, 1302157).
+        if profile.lead.stack == c6_rules::UnitDef::RELIGIOUS
+            && state.units_at(goal).any(|id| {
+                state.units().get(id).is_some_and(|v| {
+                    v.owner != u.owner && state.rules().unit(v.kind).religious_strength > 0
+                })
+            })
+        {
+            return false;
+        }
         let district = nav
             .map
             .site(goal)
