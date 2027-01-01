@@ -93,13 +93,12 @@ pub struct ArmyReport {
     pub age: u8,
 }
 
-/// Stock partisan roles have a single upkeep constraint. Both artillery
-/// types consume oil, while the other eligible units have no upkeep resource.
+/// Frozen UnitProduction rankings. GetBestUnitWith checks the live
+/// surplus when a rebellion starts, after the last military assessment.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct PartisanEquipment {
-    pub anti_cavalry: Option<c6_core::UnitKind>,
-    pub ranged: Option<c6_core::UnitKind>,
-    pub ranged_without_oil: Option<c6_core::UnitKind>,
+    pub anti_cavalry: [Option<c6_core::UnitKind>; 4],
+    pub ranged: [Option<c6_core::UnitKind>; 4],
 }
 
 /// Intelligence belongs to the player and the target city, even if the

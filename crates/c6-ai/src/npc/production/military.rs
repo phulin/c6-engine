@@ -359,10 +359,9 @@ impl Military {
             }
         }
         let divisor = d
-            .prereq_resource
-            .filter(|_| d.resource_upkeep > 0)
+            .ai_maintenance()
             .and_then(|resource| v.net_military_supply(resource))
-            .map_or(1, |net| (i32::from(d.resource_upkeep) - net).max(1));
+            .map_or(1, |net| (1 - net).max(1));
         let inverse = |n: i64, total: i64| {
             let raw = if self.opponents.is_empty() {
                 256
@@ -407,20 +406,18 @@ impl Military {
             };
             let d = v.rules().unit(k);
             if !eligible(k)
-                || d.promotion_class != UnitClass::AirBomber
-                    && d.resource_upkeep > 0
-                    && d.prereq_resource.is_some_and(|resource| {
-                        // Only a fresh GetBestUnitWith bid must leave a
-                        // surplus after both military and plant demand.
-                        let plants = v
-                            .player()
-                            .power_fuel
-                            .iter()
-                            .find(|(r, _)| *r == resource)
-                            .map_or(0, |&(_, amount)| amount);
-                        v.net_military_supply(resource)
-                            .is_some_and(|net| net <= plants)
-                    })
+                || d.ai_maintenance().is_some_and(|resource| {
+                    // Only a fresh GetBestUnitWith bid must leave a
+                    // surplus after both military and plant demand.
+                    let plants = v
+                        .player()
+                        .power_fuel
+                        .iter()
+                        .find(|(r, _)| *r == resource)
+                        .map_or(0, |&(_, amount)| amount);
+                    v.net_military_supply(resource)
+                        .is_some_and(|net| net <= plants)
+                })
             {
                 continue;
             }

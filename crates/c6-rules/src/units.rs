@@ -6,6 +6,27 @@ use crate::{
 use c6_core::UnitKind;
 
 impl UnitDef {
+    /// UnitProduction indexes the compact Units_XP2 list with a Units
+    /// index. These are the maintenance rows of that list in XP2 order,
+    /// independent of the unit's actual strategic resource requirements.
+    pub fn ai_maintenance(&self) -> Option<c6_core::ResourceKind> {
+        use c6_core::ResourceKind::*;
+        // The Teddy persona pack moves the Rough Rider after the base
+        // units. AT Crew consequently reads row 74 (Minas Geraes).
+        let index = match self.collection_index {
+            65 => return None,
+            66..=76 => self.collection_index - 1,
+            i => i,
+        };
+        Some(match index {
+            45 | 46 | 74 => Coal,
+            47..=52 | 56..=58 | 61 => Oil,
+            53..=55 | 59 | 60 | 75 => Aluminum,
+            62 => Uranium,
+            _ => return None,
+        })
+    }
+
     /// OPPONENT_IS_CAVALRY_UNIT_REQUIREMENTS uses promotion classes for
     /// mounted melee and a tag for ranged cavalry, including other civs' units.
     pub fn cavalry_opponent(&self) -> bool {

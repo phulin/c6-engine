@@ -91,7 +91,7 @@ pub(super) fn spawn(world: &mut WorldMut<'_>, station: Station, center: PlotId) 
         u8::from(city.owner != city.original_owner) + u8::from(city.loyalty_q8() < 50 * 256);
     let equipment = host.espionage.partisans;
     let forces = [
-        (equipment.anti_cavalry, 2 + extra),
+        (equipment.anti_cavalry_for(host), 2 + extra),
         (equipment.ranged_for(host), extra),
     ];
     let mut plots = sites(s, barbs, center).into_iter();

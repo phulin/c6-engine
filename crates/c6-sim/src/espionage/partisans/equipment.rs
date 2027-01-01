@@ -67,6 +67,12 @@ fn score(state: &GameState, p: &Player, unit: &UnitDef) -> Score {
         result.enemy = result.enemy * 5 / 4;
         result.all = result.all * 5 / 4;
     }
+    if let Some(resource) = unit.ai_maintenance() {
+        let rate = p.resource_rate(resource);
+        let divisor = i64::from((1 + rate.units - rate.extracted).max(1));
+        result.all /= divisor;
+        result.enemy /= divisor;
+    }
     result
 }
 
@@ -85,12 +91,16 @@ fn eligible(rules: &CompiledRules, p: &Player, u: &UnitDef) -> bool {
 }
 
 impl PartisanEquipment {
+    pub(super) fn anti_cavalry_for(self, p: &Player) -> Option<UnitKind> {
+        let oil = usize::from(p.resource_rate(ResourceKind::Oil).net() > 0);
+        let coal = usize::from(p.resource_rate(ResourceKind::Coal).net() > 0);
+        self.anti_cavalry[oil | coal << 1]
+    }
+
     pub(super) fn ranged_for(self, p: &Player) -> Option<UnitKind> {
-        if p.resource_rate(ResourceKind::Oil).net() > 0 {
-            self.ranged
-        } else {
-            self.ranged_without_oil
-        }
+        let oil = usize::from(p.resource_rate(ResourceKind::Oil).net() > 0);
+        let aluminum = usize::from(p.resource_rate(ResourceKind::Aluminum).net() > 0);
+        self.ranged[oil | aluminum << 1]
     }
 }
 
@@ -110,12 +120,17 @@ pub(crate) fn partisan_equipment(state: &GameState, p: &Player) -> PartisanEquip
             u.collection_index,
         )
     });
-    let choose = |tag, oil| {
+    let choose = |tag, supply: usize| {
         let mut best = None;
         let mut minimum = (-1, -1);
         for &(u, s) in &ranked {
             if u.rebel_role == Some(tag)
-                && (oil || u.resource_upkeep == 0)
+                && match u.ai_maintenance() {
+                    Some(ResourceKind::Oil) => supply & 1 != 0,
+                    Some(ResourceKind::Coal | ResourceKind::Aluminum) => supply & 2 != 0,
+                    Some(_) => false,
+                    None => true,
+                }
                 && s.enemy > minimum.0
                 && s.all > minimum.1
             {
@@ -126,14 +141,13 @@ pub(crate) fn partisan_equipment(state: &GameState, p: &Player) -> PartisanEquip
         best
     };
     PartisanEquipment {
-        anti_cavalry: choose(RecruitTag::AntiCavalry, true),
-        ranged: choose(RecruitTag::Ranged, true),
-        ranged_without_oil: choose(RecruitTag::Ranged, false),
+        anti_cavalry: std::array::from_fn(|i| choose(RecruitTag::AntiCavalry, i)),
+        ranged: std::array::from_fn(|i| choose(RecruitTag::Ranged, i)),
     }
 }
 
 #[test]
-fn partisan_artillery_requires_sampled_surplus_and_available_stock() {
+fn partisans_check_actual_stock_but_use_the_ai_table_for_maintenance() {
     use crate::state::{Board, PlayerKind};
     use crate::{economy, lifecycle, world};
     use c6_core::{PlotId, UnitId};
@@ -159,6 +173,15 @@ fn partisan_artillery_requires_sampled_surplus_and_available_stock() {
     w.set_resource(well, ResourceKind::Oil);
     w.set_improvement(well, r.resource(ResourceKind::Oil).improvement);
     let gun = r.units.iter().find(|u| u.key == "artillery").unwrap();
+    assert_eq!(gun.ai_maintenance(), None);
+    assert_eq!(
+        r.unit(UnitKind::AtCrew).ai_maintenance(),
+        Some(ResourceKind::Coal)
+    );
+    assert_eq!(
+        r.unit(UnitKind::FieldCannon).ai_maintenance(),
+        Some(ResourceKind::Oil)
+    );
     let tank = r.units.iter().find(|u| u.key == "tank").unwrap().kind;
     w.grant_tech(a, gun.prereq_tech.unwrap());
     w.grant_tech(a, r.resource(ResourceKind::Oil).reveal_tech.unwrap());
@@ -192,7 +215,7 @@ fn partisan_artillery_requires_sampled_surplus_and_available_stock() {
     stockpile::collect(&mut w, a);
     economy::power::military_upkeep(&mut w, a);
     assert_eq!(rate(w.state()).net(), 0);
-    assert_ne!(chosen(w.state()), Some(gun.kind));
+    assert_eq!(chosen(w.state()), Some(gun.kind));
     w.set_improvement_pillaged(well, true);
     stockpile::collect(&mut w, a);
     economy::power::military_upkeep(&mut w, a);
@@ -205,7 +228,7 @@ fn partisan_artillery_requires_sampled_surplus_and_available_stock() {
             .strategic_amount(ResourceKind::Oil),
         0
     );
-    // Receiving stock after upkeep cannot undo a negative sampled rate.
+    // Artillery has real oil upkeep but no corresponding AI upkeep row.
     w.set_strategic_stock(a, ResourceKind::Oil, 10);
-    assert_ne!(chosen(w.state()), Some(gun.kind));
+    assert_eq!(chosen(w.state()), Some(gun.kind));
 }
