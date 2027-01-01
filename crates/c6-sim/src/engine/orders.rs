@@ -81,9 +81,10 @@ impl crate::WorldMut<'_> {
                     })),
                 ..
             } = unit.orders
-                && observer.visible.contains(to.index())
             {
-                if observer.human_difficulty.is_none()
+                let visible = observer.visible.contains(to.index());
+                if visible
+                    && observer.human_difficulty.is_none()
                     && self.state().board().feature(to).danger() != 0
                     && movement::search::off_target_axes(
                         self.state().board().geometry(),
@@ -99,11 +100,19 @@ impl crate::WorldMut<'_> {
                         self.state().units().get(id).is_some_and(|other| {
                             self.state().is_at_war(unit.owner, other.owner)
                                 && self.state().rules().unit(other.kind).on_primary_layer()
-                                && crate::visibility::sees_unit(self.state(), observer, other)
+                                && ((!visible && mode != MoveMode::Attack)
+                                    || crate::visibility::sees_unit(self.state(), observer, other))
                         })
                     })
                 {
-                    return Transition::Replan;
+                    // Placement checks hostile civilians even at a tunnel
+                    // exit the mover cannot see. Pathfinding still cannot
+                    // route around that hidden occupant.
+                    return if visible {
+                        Transition::Replan
+                    } else {
+                        Transition::Interrupted
+                    };
                 }
             }
             if !waypoint.tunnel && cursor.select(self.state(), to).is_err() {
