@@ -204,6 +204,10 @@ impl TileNav {
     pub fn city(self) -> bool {
         self.bits & CITY != 0
     }
+    pub(super) fn shallow_water(self) -> bool {
+        self.bits & (WATER | OCEAN) == WATER
+    }
+
     /// A move into shallow water satisfies the shore test by itself.
     /// Ocean entry needs some other shallow neighbor of the source.
     pub(super) fn offshore(
@@ -216,7 +220,7 @@ impl TileNav {
             && !g
                 .neighbors_raw(origin)
                 .into_iter()
-                .any(|n| n.is_some() && tile(n).bits & (WATER | OCEAN) == WATER)
+                .any(|n| n.is_some() && tile(n).shallow_water())
     }
 
     pub(super) fn water(self) -> bool {
@@ -1115,6 +1119,21 @@ impl UnitMoveProfile {
                 || to.cliffs & (1 << ((dir + 3) % 6)) == 0
                 || self.exemptions.has(Exemptions::CLIFFS))
     }
+
+    /// Terrain and borders for the connectivity precheck. Both ends
+    /// represent the same plot, so no crossing exemption can apply.
+    #[inline]
+    pub fn can_enter_tile(&self, mut edge: Edge) -> bool {
+        edge.guarded = None;
+        edge.occupants = Occupants::default();
+        let embarked = !edge.to.land();
+        if self.escort[0].is_none() {
+            self.lead.entry(edge, embarked, true).is_ok()
+        } else {
+            self.can_enter(edge, embarked)
+        }
+    }
+
     pub fn can_enter(&self, edge: Edge, embarked: bool) -> bool {
         let edge = self.group_edge(edge);
         self.moving_members().enumerate().all(|(i, m)| {

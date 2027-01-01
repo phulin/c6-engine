@@ -434,6 +434,28 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
         .nav
         .control_zones(&q.profile, q.profile.lead.started_embarked);
     s.visits.clear();
+    if SOLO
+        && !planning
+        && mode.ring.is_none()
+        && let Some(goal) = q.goal
+        && goal != origin.plot
+    {
+        // A blocked final placement can never succeed without either
+        // stacking exemption. A visible defender needs an attacker.
+        if !mode.policy.ignore_future
+            && !mode.policy.ignore_stacking
+            && q.nav.conflict(&q.profile, goal)
+        {
+            return false;
+        }
+        if !q.profile.lead.projects_attack
+            && mode.visible.contains(goal.index())
+            && (q.nav.flags(goal).guarded() == Some(true)
+                || q.nav.occupants(goal).defender(q.profile.formations))
+        {
+            return false;
+        }
+    }
     if planning {
         s.visits.push(Visit {
             at: origin,
@@ -453,6 +475,7 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
         },
         false,
     );
+    let goal = q.goal.unwrap_or(PlotId::NONE);
     let mut finish_at = u32::MAX;
     let mut goal_id = NONE;
     while let Some((id, node)) = queue.pop() {
@@ -478,7 +501,7 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
         let settled = node.total >= finish_at;
         if settled
             || node.at.can_stop
-                && (Some(p) == q.goal
+                && (p == goal
                     || mode.ring.is_some_and(|(center, range)| {
                         mode.revealed.contains(p.index())
                             && q.geom.distance(p, center) == range
@@ -592,21 +615,43 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
         // PathNodeExtraChildrenCount enumerates the live portal
         // links even beyond the frontier (Windows 56, 1430863).
         let exits = q.nav.map.exits(p);
-        for index in 0..6 + exits.len() {
-            let (dir, to) = if index < 6 {
-                (index, neighbors[index])
-            } else {
-                let to = exits[index - 6];
+        // Check the six score bounds together before looking up any
+        // terrain or visibility. A goal can still fail a placement check.
+        // Keep the per-edge check below for portals and repeated neighbors
+        // on small wrapped maps.
+        if SOLO && !PROBE && !planning {
+            let heads = s.heads.as_chunks::<2>().0;
+            let keep = |to: PlotId| {
+                heads
+                    .get(to.index())
+                    .is_some_and(|&[(stamp, _), (_, best)]| {
+                        (stamp != s.generation) | (best > cheapest) | (to == goal)
+                    })
+            };
+            let mut candidates = 1 << 6;
+            for (dir, to) in neighbors.into_iter().enumerate() {
+                candidates |= u8::from(keep(to)) << dir;
+            }
+            directions &= candidates;
+        }
+        // Lowest bit first preserves the direction order. Leave bit 6
+        // set until all portal exits have been considered.
+        let mut directions = directions & if exits.is_empty() { 0x3f } else { 0x7f };
+        let mut portals = exits.iter();
+        while directions != 0 {
+            let dir = directions.trailing_zeros() as usize;
+            let to = if dir == 6 {
+                let Some(&to) = portals.next() else { break };
                 if mode.policy.knowledge == Knowledge::Observed
                     && (!revealed || !mode.revealed.contains(to.index()))
                 {
                     continue;
                 }
-                (6, to)
+                to
+            } else {
+                directions &= directions - 1;
+                neighbors[dir]
             };
-            if SOLO && directions & (1 << dir) == 0 {
-                continue;
-            }
             if to.is_none() || to == origin.plot {
                 continue;
             }
@@ -616,7 +661,7 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
             let [slot, (_, best)] = &mut s.heads.as_chunks_mut::<2>().0[to.index()];
             let seen = slot.0 == s.generation;
             let dominated = !PROBE && seen && *best <= cheapest;
-            let bounded = !PROBE && seen && !planning && q.goal != Some(to);
+            let bounded = !PROBE && seen && !planning && goal != to;
             if bounded && dominated {
                 continue;
             }
@@ -686,7 +731,7 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                 if q.profile.moving_members().any(|m| m.ranged_dominant) {
                     continue;
                 }
-                if q.goal != Some(to) {
+                if goal != to {
                     guarded = None;
                 }
             }
@@ -892,7 +937,7 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                     continue;
                 }
             }
-            if Some(to) == q.goal && !at.can_stop {
+            if to == goal && !at.can_stop {
                 // Standard 206994. A settler blocks a builder's
                 // arrival this turn. The search ends here instead
                 // of detouring to use the future-stack exemption.
@@ -923,7 +968,7 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                 let wait = !PROBE
                     && (!planning || mode.policy.exploring())
                     && !at.remaining.is_zero()
-                    && Some(to) != q.goal;
+                    && to != goal;
                 *slot = (s.generation, queue.push(child, wait));
             }
             *best = score;
@@ -935,7 +980,7 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                 && !PROBE
                 && !planning
                 && mode.ring.is_none()
-                && Some(to) == q.goal
+                && to == goal
                 && known
                 && !q.nav.conflict(&q.profile, to)
             {

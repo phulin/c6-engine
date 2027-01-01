@@ -238,7 +238,6 @@ impl Components {
         &mut self,
         geom: &HexGeometry,
         nav: &Nav<'_>,
-        stack: &mut Vec<PlotId>,
         portals: bool,
         pass: impl Fn(TileNav) -> bool,
     ) {
@@ -250,30 +249,69 @@ impl Components {
         self.topology = nav.map.topology();
         self.unexplored = nav.explored.map(|_| nav.unexplored);
         self.explored.clone_from(nav.exits);
-        let labels = &mut self.labels;
-        let n = nav.map.plot_count();
-        labels.clear();
-        labels.resize(n, 0);
-        for i in 0..n {
-            let start = PlotId::from_index(i);
-            if labels[i] != 0 || !pass(nav.tile(start)) {
-                continue;
-            }
-            let label = i as u32 + 1;
-            labels[i] = label;
-            stack.push(start);
-            while let Some(p) = stack.pop() {
-                for n in geom.neighbors_raw(p) {
-                    if n.is_some() && labels[n.index()] == 0 && pass(nav.tile(n)) {
-                        labels[n.index()] = label;
-                        stack.push(n);
-                    }
-                }
-            }
-        }
+        self.label(geom, |p| pass(nav.tile(p)));
         self.span.clear();
         if portals && nav.max_span != 0 {
             self.merge(nav);
+        }
+    }
+
+    // Scan south to north. A nonzero label is the one-based index of
+    // the first plot in its component. Keep temporary parents in the
+    // labels themselves and join the two ends of a wrapped row last.
+    fn label(&mut self, geom: &HexGeometry, pass: impl Fn(PlotId) -> bool) {
+        fn root(labels: &[u32], mut id: u32) -> u32 {
+            while labels[id as usize - 1] != id {
+                id = labels[id as usize - 1];
+            }
+            id
+        }
+
+        fn join(labels: &mut [u32], a: u32, b: u32) -> u32 {
+            if a == 0 || b == 0 || a == b {
+                return a.max(b);
+            }
+            let a = root(labels, a);
+            let b = root(labels, b);
+            labels[a.max(b) as usize - 1] = a.min(b);
+            a.min(b)
+        }
+
+        let labels = &mut self.labels;
+        labels.clear();
+        labels.reserve(geom.plot_count());
+        let width = geom.width() as usize;
+        for row in (0..geom.plot_count()).step_by(width) {
+            let mut west = 0;
+            for i in row..row + width {
+                let p = PlotId::from_index(i);
+                if !pass(p) {
+                    west = 0;
+                } else {
+                    if row != 0 {
+                        let [_, _, se, sw, _, _] = geom.neighbors_raw(p);
+                        for next in [se, sw] {
+                            let south = labels.get(next.index()).copied().unwrap_or(0);
+                            west = join(labels, west, south);
+                        }
+                    }
+                    if west == 0 {
+                        west = i as u32 + 1;
+                    }
+                }
+                labels.push(west);
+            }
+            if geom.wrap_x() {
+                let first = labels[row];
+                join(labels, first, west);
+            }
+        }
+        // Every parent precedes its children, so one pass suffices.
+        for i in 0..labels.len() {
+            let id = labels[i];
+            if id != 0 {
+                labels[i] = labels[id as usize - 1];
+            }
         }
     }
 
@@ -312,7 +350,6 @@ impl Components {
 pub(super) struct Regions {
     land: Components,
     sea: Components,
-    pending: Vec<PlotId>,
 }
 
 impl Regions {
@@ -323,13 +360,11 @@ impl Regions {
     }
 
     fn land(&mut self, g: &HexGeometry, nav: &Nav<'_>) -> &[u32] {
-        self.land
-            .prepare(g, nav, &mut self.pending, true, TileNav::land);
+        self.land.prepare(g, nav, true, TileNav::land);
         &self.land.labels
     }
     fn sea(&mut self, g: &HexGeometry, nav: &Nav<'_>) -> &[u32] {
-        self.sea
-            .prepare(g, nav, &mut self.pending, false, TileNav::sea);
+        self.sea.prepare(g, nav, false, TileNav::sea);
         &self.sea.labels
     }
 
@@ -1191,6 +1226,45 @@ mod tests {
     use crate::world::spawn_unit;
     use c6_core::{GovernmentKind, RouteTier, UnitKind};
     use c6_rules::{Feature, Terrain};
+
+    #[test]
+    fn region_labels_match_a_flood_fill_including_the_wrap_seam() {
+        let mut regions = Components::default();
+        for width in 1..=4 {
+            for wrap in [false, true] {
+                let g = HexGeometry::new(width, 3, wrap);
+                let n = g.plot_count();
+                for mask in 0..1u32 << n {
+                    let pass = |p: PlotId| mask & (1 << p.index()) != 0;
+                    regions.label(&g, pass);
+
+                    let mut expected = vec![0; n];
+                    let mut stack = Vec::new();
+                    for i in 0..n {
+                        let start = PlotId::from_index(i);
+                        if expected[i] != 0 || !pass(start) {
+                            continue;
+                        }
+                        let label = i as u32 + 1;
+                        expected[i] = label;
+                        stack.push(start);
+                        while let Some(p) = stack.pop() {
+                            for q in g.neighbors_raw(p) {
+                                if q.is_some() && expected[q.index()] == 0 && pass(q) {
+                                    expected[q.index()] = label;
+                                    stack.push(q);
+                                }
+                            }
+                        }
+                    }
+                    assert_eq!(
+                        regions.labels, expected,
+                        "width={width} wrap={wrap} mask={mask}"
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn incremental_layers_match_rebuilds_after_edits() {

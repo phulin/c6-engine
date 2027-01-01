@@ -751,7 +751,7 @@ mod setup;
 #[derive(Default, Clone, Debug)]
 struct Connectivity {
     seen: Vec<u8>,
-    pending: [std::collections::VecDeque<PlotId>; 2],
+    pending: [Vec<PlotId>; 2],
 }
 impl Connectivity {
     fn may_reach(&mut self, q: &Query<'_>, from: PlotId, goal: PlotId) -> bool {
@@ -761,15 +761,14 @@ impl Connectivity {
             if !mode.revealed.contains(p.index()) {
                 return true;
             }
-            let mut edge = q.nav.edge(p, p, 0);
+            let tile = q.nav.tile(p);
+            let edge = q.nav.edge_tiles(p, tile, tile, p, 0, false);
             if mode.visible.contains(p.index()) && !mode.policy.ignore_future {
                 if edge.guarded == Some(true) || edge.occupants.defender(q.profile.formations) {
                     return false;
                 }
             }
-            edge.guarded = None;
-            edge.occupants = Default::default();
-            q.profile.can_enter(edge, q.nav.embarked(p))
+            q.profile.can_enter_tile(edge)
         };
         // A landing can change the active formation halfway through the path.
         if from == goal || q.landing.is_some() {
@@ -778,18 +777,23 @@ impl Connectivity {
         if !mode.can_attack() && !open(goal) {
             return false;
         }
+        // The two frontiers would meet on the first expansion.
+        if q.geom.is_adjacent(from, goal) {
+            return true;
+        }
         self.seen.clear();
         self.seen.resize(q.geom.plot_count(), 0);
         for (side, start) in [from, goal].into_iter().enumerate() {
             self.pending[side].clear();
-            self.pending[side].push_back(start);
+            self.pending[side].push(start);
             self.seen[start.index()] = side as u8 + 1;
         }
         // Reject small isolated pockets cheaply. Leave larger components
         // to the ordered walk, which has to price the route anyway.
         for pop in 0..64 {
             let side = pop & 1;
-            let Some(p) = self.pending[side].pop_front() else {
+            // Alternate sides, advancing one position per pair of pops.
+            let Some(&p) = self.pending[side].get(pop / 2) else {
                 return false;
             };
             for n in q
@@ -807,7 +811,7 @@ impl Connectivity {
                         continue;
                     }
                     *mark = side as u8 + 1;
-                    self.pending[side].push_back(n);
+                    self.pending[side].push(n);
                 } else if *mark == 2 - side as u8 {
                     return true;
                 }
