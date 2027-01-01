@@ -495,11 +495,12 @@ impl crate::WorldMut<'_> {
         if locked
             && !(attacking
                 && !cursor.movement.is_zero()
-                && self
+                && (self
                     .state()
                     .board()
                     .geometry()
-                    .is_adjacent(cursor.plot, destination))
+                    .is_adjacent(cursor.plot, destination)
+                    || movement::infrastructure::connected(self.state(), cursor.plot, destination)))
         {
             // An escort with no moves delays departure, but the settler
             // still has to find a safe route. Standard 71555 queues a
