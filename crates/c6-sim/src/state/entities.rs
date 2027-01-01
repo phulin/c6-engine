@@ -898,6 +898,8 @@ pub struct City {
     pub foreign_routes_passing_through: u32,
     /// Ordered Q8 pressures. ReligionId::NONE is the unaffiliated population.
     pub faiths: Vec<crate::state::CityFaith>,
+    /// Updated with pressure and population before conversion effects run.
+    pub majority: Option<ReligionId>,
     pub next_religion: crate::state::NextReligion,
     pub inherited_religion: crate::state::InheritedReligion,
 }
@@ -994,6 +996,7 @@ impl City {
             trading_posts: Default::default(),
             foreign_routes_passing_through: 0,
             faiths: Vec::new(),
+            majority: None,
             next_religion: Default::default(),
             inherited_religion: Default::default(),
         }

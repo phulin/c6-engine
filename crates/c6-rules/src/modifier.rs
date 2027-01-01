@@ -65,7 +65,7 @@ macro_rules! channels {
                 match op {
                     Add(_) => self.unit() == ChannelUnit::Flat,
                     AddPercent(_) => self.unit() == ChannelUnit::Percent,
-                    AddYields(_) | GreatWorks | PerWonder(_) | PerAdjacentFeature(..)
+                    AddYields(_) | PerWonder(_) | PerAdjacentFeature(..)
                     | PerAdjacentTerrain(..) | PerAdjacentTerrainPair(..) | PerSuzerainty(_)
                     | PerEnvoy(_) | PerPopulation(_) | PerTerritoryTerrain(..)
                     | PoweredBuildingBonus(_) => self.unit() == ChannelUnit::Yields,
@@ -497,7 +497,6 @@ pub enum ModifierOp {
     BankruptcyAmenities,
     ParkAmenities,
     ImprovementAmenities(WonderKind, u32, [c6_core::ImprovementKind; 3]),
-    GreatWorks,
     AddYields(Yields),
     PerReligion(ReligionMetric, Yields),
     PerWonder(Yields),

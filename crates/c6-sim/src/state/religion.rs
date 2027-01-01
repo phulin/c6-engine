@@ -185,6 +185,7 @@ impl City {
             self.faiths
                 .push(CityFaith::new(ReligionId::NONE, PER_CITIZEN));
         }
+        self.update_majority();
     }
 
     /// Secular pressure survives both proselytization and religious founding.
@@ -199,6 +200,7 @@ impl City {
             *n = (i64::from(*n) * keep / 100) as i32;
             keep > 0
         });
+        self.update_majority();
     }
 
     pub fn pressure_needed_q8(&self, religion: ReligionId) -> i32 {
@@ -235,7 +237,7 @@ impl City {
 
     pub(in crate::state) fn population_pressure(&mut self, previous: u16) {
         if self.population > previous {
-            let faith = self.majority_at(previous).unwrap_or(ReligionId::NONE);
+            let faith = self.majority.unwrap_or(ReligionId::NONE);
             self.add_pressure_q8(faith, PER_CITIZEN * i32::from(self.population - previous));
         } else if self.population < previous {
             self.ensure_pressure();
@@ -272,10 +274,15 @@ impl City {
     }
 
     pub fn majority_religion(&self) -> Option<ReligionId> {
-        self.majority_at(self.population)
+        self.majority
     }
 
-    fn majority_at(&self, population: u16) -> Option<ReligionId> {
+    pub(in crate::state) fn update_majority(&mut self) {
+        self.majority = self.calculate_majority();
+    }
+
+    fn calculate_majority(&self) -> Option<ReligionId> {
+        let population = self.population;
         if population == 0 {
             return None;
         }

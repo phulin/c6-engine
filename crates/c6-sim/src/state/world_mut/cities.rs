@@ -249,6 +249,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             let before = city.majority_religion();
             city.faiths = faiths;
+            city.update_majority();
             self.pressure_changed(id, before);
         }
     }
@@ -515,7 +516,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.medici_bank = value;
         }
-        self.state.local_income(id);
+        self.state.works_changed(id);
     }
 
     pub fn set_city_military_loyalty(&mut self, id: CityId, value: i16) {
@@ -908,13 +909,13 @@ impl WorldMut<'_> {
         if let Some(c) = self.state.cities.get_mut(id) {
             c.works.clear();
         }
-        self.state.local_income(id);
+        self.state.works_changed(id);
     }
     pub fn add_city_venue(&mut self, id: CityId, venue: crate::state::works::Venue) {
         if let Some(c) = self.state.cities.get_mut(id) {
             c.venues.push(venue);
         }
-        self.state.local_income(id);
+        self.state.works_changed(id);
     }
     pub fn clear_city_workers(&mut self, id: CityId) {
         if let Some(c) = self.state.cities.get_mut(id) {
@@ -1028,6 +1029,7 @@ impl WorldMut<'_> {
                 c.add_pressure_q8(religion, c.pressure_needed_q8(religion).saturating_mul(2));
             }
             let faiths = std::mem::take(&mut c.faiths);
+            c.majority = None;
             c.luxury_amenities = 0;
             c.park_amenities = 0;
             c.weariness_amenities = 0;
@@ -1499,7 +1501,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             city.works.push(work);
         }
-        self.state.local_income(id);
+        self.state.works_changed(id);
     }
 
     pub fn set_city_inherited_urban_defenses(&mut self, id: CityId, amount: i16) {

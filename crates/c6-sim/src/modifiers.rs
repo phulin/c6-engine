@@ -259,6 +259,27 @@ impl Evaluation<'_> {
         self.sum_entries(self.matching(target, channel), channel, None)
     }
 
+    // Keep power grants separate so dispatch only changes the powered
+    // contribution. Buildings and their policy multipliers round separately.
+    pub(crate) fn city_flat_yields(&self) -> (Yields, Yields) {
+        let channel = Channel::YieldFlat;
+        let t = self
+            .table(TargetKind::City)
+            .expect("city modifiers installed");
+        let fixed = t
+            .yields
+            .iter()
+            .find(|row| row.0 == channel)
+            .map_or(Yields::ZERO, |row| row.1);
+        let rows = || t.rows(channel);
+        let powered = |m: &&CompiledModifier| m.def.predicate == Predicate::CityPowered;
+        let ordinary = rows().filter(|m| !powered(m) && self.requirements(m));
+        (
+            fixed + self.sum_entries(ordinary, channel, None),
+            self.sum_entries(rows().filter(powered), channel, None),
+        )
+    }
+
     pub(crate) fn sum_entries<'r>(
         &self,
         entries: impl Iterator<Item = &'r CompiledModifier>,
@@ -543,11 +564,6 @@ impl Evaluation<'_> {
                                 _ => {}
                             }
                         }
-                    }
-                }
-                ModifierOp::GreatWorks => {
-                    if let Some(city) = eval.city {
-                        total += crate::progression::works::owner_output(state, city).0;
                     }
                 }
                 ModifierOp::PerWonder(y) => {

@@ -618,9 +618,22 @@ pub(crate) struct CityParts {
     pub(crate) project_amenities: i32,
     pub(crate) retainer: bool,
     fixed: Yields,
+    pub(crate) works: Yields,
+    pub(crate) powered: bool,
+    pub(crate) powered_amenities: i32,
+    power_bonus: Yields,
     pub(crate) worked: Yields,
     pub(crate) plant_copy: i32,
     pub(crate) project_power: bool,
+}
+impl CityParts {
+    fn local(&self) -> Yields {
+        let mut y = self.fixed + self.works + self.regional;
+        if self.powered {
+            y += self.power_bonus;
+        }
+        y
+    }
 }
 fn parts<'a>(s: &'a GameState, c: &crate::state::City) -> &'a CityParts {
     s.derived().parts[c.id.index()]
@@ -662,6 +675,9 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
         }
     }
 
+    let ctx = Evaluation::for_city(state, city_id);
+    let (flat, mut power_bonus) = ctx.city_flat_yields();
+    y += flat;
     let mut plant_copy = 0;
     let mut specialties = 0;
     // The population policy adjusts buildings independently of district
@@ -688,7 +704,7 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
                 {
                     let b = &rules.buildings[bi];
                     if rules.district(b.district).role == role {
-                        y += buildings::policy_bonus(state, &ctx, b, boost);
+                        y += buildings::policy_bonus(state, &ctx, b, boost, &mut power_bonus);
                     }
                 }
             }
@@ -738,14 +754,16 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
         y += ctx.sum_yields(TargetKind::City, Channel::DistrictYieldFlat);
     }
 
-    // Unified declarative flat city yield modifiers (e.g. Urban Planning +1P, God King, Autocracy).
-    let ctx = Evaluation::for_city(state, city_id);
-    y += ctx.sum_yields(TargetKind::City, Channel::YieldFlat);
     if specialties > 0 {
         y.faith += 100 * specialties * ctx.sum_i32(TargetKind::City, Channel::FaithPerDistrict);
     }
 
+    let powered = super::power::fully_powered(state, city);
+    let powered_amenities = amenities.powered;
     let (mut amenities, retainer) = amenities::local_amenities(state, city, amenities);
+    if powered {
+        amenities.non_luxury += powered_amenities;
+    }
     let project_amenities = city
         .district_activity(rules)
         .map_or(0, |a| i32::from(a.amenities));
@@ -759,6 +777,10 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
         project_amenities,
         retainer,
         fixed: y,
+        works: crate::progression::works::owner_output(state, city).0,
+        powered,
+        powered_amenities,
+        power_bonus,
         worked: worked(state, city, &city.worked_plots),
         plant_copy,
         project_power: city.powered_by_project(rules),
@@ -770,7 +792,7 @@ pub(super) fn food_surplus(s: &GameState, c: &crate::state::City, workers: &[Plo
     let ctx = Evaluation::for_city(s, c.id);
     let (envoys, kilwa, _) =
         s.derived().envoys[c.owner.index()].yields(s, c, c.active_order().map(|o| o.item));
-    let food = part.fixed.food + part.regional.food + worked(s, c, workers).food + envoys.food;
+    let food = part.local().food + worked(s, c, workers).food + envoys.food;
     let extra = ctx.sum_yields(TargetKind::City, Channel::LocalYieldPercent);
     rate(
         ticks(food) + i64::from(s.derived().trade.total(c.id).food),
@@ -787,7 +809,7 @@ pub(crate) fn calculate_output(
     let city_id = city.id;
     let ctx = Evaluation::for_city(state, city_id);
     let routes = state.derived().trade.total(city.id);
-    let mut y = parts.fixed + parts.regional + parts.worked;
+    let mut y = parts.local() + parts.worked;
     let ethiopia = state
         .players()
         .get(city.owner)

@@ -82,7 +82,7 @@ impl WorldMut<'_> {
         let old = self.state.great_people.holy_science.replace(district);
         for site in old.into_iter().chain([district]) {
             if let Some(d) = self.state.districts.get(site) {
-                self.state.power_changed(d.city);
+                self.state.local_income(d.city);
             }
         }
     }
@@ -96,7 +96,7 @@ impl WorldMut<'_> {
             g.extra_air_slot = None;
         }
         if let Some(d) = self.state.districts.get(id) {
-            self.state.power_changed(d.city);
+            self.state.local_income(d.city);
         }
     }
 }

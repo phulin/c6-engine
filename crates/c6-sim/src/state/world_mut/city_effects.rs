@@ -132,7 +132,7 @@ impl WorldMut<'_> {
             c.venues.retain(|&v| v != venue);
             c.venues.push(venue);
         };
-        self.state.local_income(id);
+        self.state.works_changed(id);
     }
     pub(crate) fn increase_orbital_speed(&mut self, id: CityId) {
         let c = self.state.cities.get_mut(id).unwrap();
@@ -144,7 +144,7 @@ impl WorldMut<'_> {
         let c = self.state.cities.get_mut(id).unwrap();
         c.terrestrial_lasers = c.terrestrial_lasers.saturating_add(1);
         c.refresh_power_demand(rules);
-        self.state.touch_city(id);
+        self.state.power_changed(id);
     }
     pub(crate) fn accumulate_city_pressure(&mut self, id: CityId, actor: PlayerId, pressure: i64) {
         let c = self.state.cities.get_mut(id).unwrap();

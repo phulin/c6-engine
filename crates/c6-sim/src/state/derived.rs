@@ -97,6 +97,9 @@ impl GameState {
     }
 
     pub(super) fn build_indexes(&mut self) {
+        for (_, city) in self.cities.iter_mut() {
+            city.update_majority();
+        }
         let count = self.board().plot_count();
         let mut tiles = vec![economy::TileDerived::default(); count];
         for (i, tile) in tiles.iter_mut().enumerate() {
@@ -370,19 +373,20 @@ impl GameState {
         let Some(parts) = &self.derived().parts[id.index()] else {
             return;
         };
-        // Industrial Zone Logistics can power a factory immediately.
-        if parts.project_power != c.powered_by_project(self.rules()) {
-            self.power_changed(id);
-            return;
-        }
+        let project_power = c.powered_by_project(self.rules());
+        let power_changed = parts.project_power != project_power;
         let amount = c
             .district_activity(self.rules())
             .map_or(0, |a| i32::from(a.amenities));
         let diff = amount - parts.project_amenities;
-        if diff != 0 {
+        if diff != 0 || power_changed {
             let p = Arc::make_mut(self.derived_mut().parts[id.index()].as_mut().unwrap());
+            p.project_power = project_power;
             p.project_amenities = amount;
             p.amenities.non_luxury += diff;
+        }
+        if power_changed {
+            self.power_changed(id);
         }
         self.refresh_output(id);
         self.touch_city(id);
@@ -439,9 +443,43 @@ impl GameState {
         }
     }
 
+    pub(super) fn works_changed(&mut self, id: CityId) {
+        let Some(city) = self.cities().get(id) else {
+            return;
+        };
+        // Theming and duplicate artists affect other slots. Products
+        // can change the city's yield percentages even at equal flat yields.
+        let works = crate::progression::works::owner_output(self, city).0;
+        if let Some(parts) = &mut self.derived_mut().parts[id.index()] {
+            Arc::make_mut(parts).works = works;
+            self.refresh_output(id);
+        }
+        self.touch_city(id);
+    }
+
     pub(super) fn power_changed(&mut self, id: CityId) {
-        self.local_income(id);
-        self.regional_power(id);
+        self.touch_city(id);
+        let Some(city) = self.cities().get(id) else {
+            return;
+        };
+        let powered = economy::power::fully_powered(self, city);
+        let Some(parts) = &mut self.derived_mut().parts[id.index()] else {
+            return;
+        };
+        if parts.powered == powered {
+            return;
+        }
+        let p = Arc::make_mut(parts);
+        p.powered = powered;
+        p.amenities.non_luxury += if powered {
+            p.powered_amenities
+        } else {
+            -p.powered_amenities
+        };
+        self.refresh_output(id);
+        for dest in self.derived().recipients[id.index()].clone() {
+            self.refresh_regional(dest);
+        }
     }
 
     pub(super) fn regional_power(&mut self, id: CityId) {

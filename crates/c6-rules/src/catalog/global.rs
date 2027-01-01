@@ -63,12 +63,6 @@ pub(super) fn install(r: &mut Ruleset) {
     });
     r.global_modifiers.push(ModifierDef {
         target: TargetKind::City,
-        channel: Channel::YieldFlat,
-        predicate: Predicate::Always,
-        op: ModifierOp::GreatWorks,
-    });
-    r.global_modifiers.push(ModifierDef {
-        target: TargetKind::City,
         channel: Channel::Amenities,
         predicate: Predicate::Always,
         op: ModifierOp::ParkAmenities,

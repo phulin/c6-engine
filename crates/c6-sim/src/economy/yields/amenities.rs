@@ -88,9 +88,6 @@ pub(super) fn local_amenities(
             .count() as i32;
     }
     non_luxury += local.base;
-    if local.powered != 0 && crate::economy::power::fully_powered(state, city) {
-        non_luxury += local.powered;
-    }
     if local.second.is_some_and(|civic| {
         state
             .players()

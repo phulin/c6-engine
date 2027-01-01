@@ -128,15 +128,16 @@ pub(super) fn intrinsic(s: &GameState, city: &crate::state::City, b: &BuildingDe
 
 // ApplyYieldModifiers includes power and regular building changes before
 // percentages. The normal city modifier pass already credits these once.
-fn base(s: &GameState, ctx: &Evaluation, b: &BuildingDef, powered: Option<bool>) -> Yields {
+fn base(s: &GameState, ctx: &Evaluation, b: &BuildingDef, powered: bool) -> Yields {
     let mut base = ctx.city().map_or(b.yields, |city| intrinsic(s, city, b));
     for m in &b.modifiers {
         if m.channel == YieldFlat
             && m.target == City
             && let ModifierOp::AddYields(v) = m.op
-            && match (m.predicate == Predicate::CityPowered, powered) {
-                (true, Some(value)) => value,
-                _ => ctx.matches(&m.predicate),
+            && if m.predicate == Predicate::CityPowered {
+                powered
+            } else {
+                ctx.matches(&m.predicate)
             }
         {
             base += v;
@@ -150,9 +151,17 @@ pub(super) fn policy_bonus(
     ctx: &Evaluation,
     b: &BuildingDef,
     percent: i32,
+    power: &mut Yields,
 ) -> Yields {
     let r = s.rules();
-    multiply(r, b, base(s, ctx, b, None), percent)
+    let ordinary = multiply(r, b, base(s, ctx, b, false), percent);
+    if b.modifiers
+        .iter()
+        .any(|m| m.predicate == Predicate::CityPowered)
+    {
+        *power += multiply(r, b, base(s, ctx, b, true), percent) - ordinary;
+    }
+    ordinary
 }
 
 fn multiply(r: &CompiledRules, b: &BuildingDef, y: Yields, percent: i32) -> Yields {
@@ -216,7 +225,7 @@ fn project_building(
     let mut y = if b.regional.is_some() {
         crate::economy::regional::output(s, c, b, district, true, powered)
     } else {
-        base(s, &ctx, b, Some(powered))
+        base(s, &ctx, b, powered)
     };
     // Some city grants depend on operating this building.
     // The city pass already credits YieldFlat once. Include the prospective

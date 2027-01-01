@@ -464,6 +464,8 @@ impl<'a> WorldMut<'a> {
         };
         if city.faiths.is_empty() {
             city.population_pressure(0);
+        } else {
+            city.update_majority();
         }
         let owner = city.owner;
         let plot = city.plot;
