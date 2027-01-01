@@ -24,7 +24,7 @@ mod spies;
 enum Subject {
     Unit(UnitId, Option<(i64, bool)>),
     DelayedMove(Value),
-    RecalledTrader(UnitId),
+    NestedUnit(UnitId),
     ReturnedLevy(String),
     Spy(spies::Call),
 }
@@ -70,7 +70,12 @@ impl Run {
     fn sample(&mut self, b: &Value, kind: &str) -> Result<UnitId> {
         let actor = seat(number(b, "owner")?);
         let local = number(b, "id")?;
-        let row: Sample = serde_json::from_value(b.clone())?;
+        let id = self.bind_unit(actor, local, b, kind)?;
+        self.check(id, &serde_json::from_value(b.clone())?)?;
+        Ok(id)
+    }
+
+    fn bind_unit(&mut self, actor: PlayerId, local: u32, b: &Value, kind: &str) -> Result<UnitId> {
         let s = self.sim.state();
         let id = match self.units.get(&(actor, local)) {
             Some(&id) => id,
@@ -123,7 +128,6 @@ impl Run {
                 id
             }
         };
-        self.check(id, &row)?;
         Ok(id)
     }
 
@@ -167,7 +171,7 @@ impl Run {
             // result is read. Later rolls are checked at their own rows.
             && (u64::from(cursor.call_count()) < expected
                 || u64::from(cursor.call_count()) > expected
-                    && !matches!(self.pending, Some((_, Subject::RecalledTrader(_) | Subject::ReturnedLevy(_)))))
+                    && !matches!(self.pending, Some((_, Subject::NestedUnit(_) | Subject::ReturnedLevy(_)))))
         {
             return Err(format!("expected {expected} draws, got {}", cursor.call_count()).into());
         }
@@ -1075,15 +1079,21 @@ impl Run {
             if a["unit_key"] == "UNIT_SPY" {
                 return self.spy_call(actor, a);
             }
-            let id = *self
-                .units
-                .get(&(actor, number(a, "unit")?))
-                .ok_or("unbound automatic unit")?;
+            // Newly recruited partisans first appear here. The enclosing
+            // operation already spent their moves, so check the result row.
+            let id = self.bind_unit(
+                actor,
+                number(a, "unit")?,
+                &a["before"],
+                a["unit_key"]
+                    .as_str()
+                    .ok_or("missing automatic unit kind")?,
+            )?;
             if self
                 .pending
                 .replace((
                     a["event_index"].as_u64().ok_or("missing effect")?,
-                    Subject::Unit(id, None),
+                    Subject::NestedUnit(id),
                 ))
                 .is_some()
             {
@@ -1107,7 +1117,7 @@ impl Run {
             }
             self.pending = Some((
                 a["event_index"].as_u64().ok_or("missing recall")?,
-                Subject::RecalledTrader(id),
+                Subject::NestedUnit(id),
             ));
             return Ok(());
         }
@@ -1120,7 +1130,7 @@ impl Run {
                 return Err("mispaired result".into());
             }
             let (id, request) = match subject {
-                Subject::RecalledTrader(id) => (id, None),
+                Subject::NestedUnit(id) => (id, None),
                 Subject::ReturnedLevy(kind) => return self.sample(&a["after"], &kind).map(|_| ()),
                 Subject::DelayedMove(expected) => {
                     if a["starts"] != json!([]) || a["after"] != expected {
