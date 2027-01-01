@@ -1,4 +1,6 @@
 //! Independent XP2 interval comparisons. See scripts/native/windows/replay.md.
+#[path = "native_replay/archive.rs"]
+mod archive;
 #[path = "native_replay/government.rs"]
 mod government;
 #[path = "native_replay/governors.rs"]
@@ -91,6 +93,17 @@ fn frame(
 
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1).peekable();
+    if args.peek().is_some_and(|a| a == "--compile") {
+        args.next();
+        let dir = std::path::PathBuf::from(args.next().ok_or("--compile RUN [BOUNDARIES]")?);
+        return archive::compile(
+            &dir,
+            &args
+                .next()
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| dir.join("boundaries.jsonl")),
+        );
+    }
     if args.peek().map(String::as_str) == Some("--from-start") {
         args.next();
         return compare::continuous::run(args);

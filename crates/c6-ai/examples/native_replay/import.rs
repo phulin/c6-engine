@@ -59,7 +59,8 @@ impl Account {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, rkyv::Archive, rkyv::Serialize)]
+#[archive(check_bytes)]
 pub(super) struct Sample {
     pub(super) owner: u32,
     pub(super) id: u32,
