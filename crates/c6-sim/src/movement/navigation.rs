@@ -472,8 +472,9 @@ impl Layer {
             if enemy && def.domain == Domain::Air {
                 layer.occupants[i].capturable = true;
             }
-            layer.occupants[i].embarked_defender |=
-                u.owner != actor && u.embarked && def.on_primary_layer();
+            if u.owner != actor && u.embarked {
+                layer.occupants[i].embarked_layers |= def.layer_mask();
+            }
             let religious = def.stack_bit() == c6_rules::UnitDef::RELIGIOUS;
             if u.owner == actor
                 || u.hp <= 0

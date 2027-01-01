@@ -265,7 +265,7 @@ pub(super) struct Occupants {
     neutral: u16,
     hostile: u16,
     pub capturable: bool,
-    pub embarked_defender: bool,
+    pub embarked_layers: u16,
     pub controllers: u8,
 }
 impl Occupants {

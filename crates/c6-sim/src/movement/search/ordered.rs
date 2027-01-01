@@ -279,8 +279,13 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
             let mut edge = q.nav.edge_tiles(p, from, tile, to, dir);
             // Placement checks embarked defenders even through fog on a
             // revealed water tile. Keep their other effects out of sight.
-            if known && !mode.visible.contains(to.index()) && tile.water() && mode.u.embarked {
-                edge.occupants.embarked_defender = embarked_defender(mode.state, mode.u, to);
+            if known
+                && !mode.visible.contains(to.index())
+                && tile.water()
+                && mode.u.embarked
+                && embarked_defender(mode.state, mode.u, to)
+            {
+                edge.occupants.embarked_layers |= mode.state.rules().unit(mode.u.kind).layer_mask();
             }
             // PathValid blocks at a hostile city or defender only in sight.
             // One in fog can be an intermediate step (Standard 55583 and

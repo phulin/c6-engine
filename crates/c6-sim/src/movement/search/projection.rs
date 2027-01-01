@@ -66,12 +66,12 @@ impl Projection<'_> {
     ) -> Option<bool> {
         // IsValidLocation checks foreign defenders even at peace. A
         // formation starting embarked cannot pass an embarked foreign unit on its layer.
-        if edge.occupants.embarked_defender
+        if edge.occupants.embarked_layers != 0
             && edge.from.water()
             && edge.to.water()
             && profile
                 .moving_members()
-                .any(|m| m.started_embarked && m.stack & c6_rules::UnitDef::PRIMARY != 0)
+                .any(|m| m.started_embarked && m.stack & edge.occupants.embarked_layers != 0)
         {
             return None;
         }
@@ -117,7 +117,7 @@ impl Projection<'_> {
             || !profile.moving_members().any(|m| m.projects_attack)
             || profile.moving_members().any(|m| {
                 district && m.ranged_dominant
-                    || m.started_embarked && edge.occupants.embarked_defender
+                    || m.started_embarked && m.stack & edge.occupants.embarked_layers != 0
             })
         {
             return None;
