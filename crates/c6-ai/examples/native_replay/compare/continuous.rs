@@ -834,13 +834,9 @@ impl Run {
         if f["0483191c"] != a["owner"] {
             return Err("unexpected Great Work owner".into());
         }
-        let city = |field| -> Result<CityId> {
-            self.cities
-                .get(&(actor, number(f, field)?))
-                .copied()
-                .ok_or_else(|| "unknown Great Work city".into())
-        };
-        let src = city("262cb79e")?;
+        // A newly independent city can move its inherited works before
+        // its first save boundary (Windows 56, 1860222).
+        let src = self.city(actor, number(f, "262cb79e")?)?;
         let venue = self.venue(number(f, "84dbad68")?)?;
         let identity = *self
             .works
@@ -862,7 +858,7 @@ impl Run {
             _ => return Err("Great Work source disagrees with Windows move".into()),
         };
         let to = Slot {
-            city: city("e5f2cf9b")?,
+            city: self.city(actor, number(f, "e5f2cf9b")?)?,
             venue: self.venue(number(f, "b18e6fa8")?)?,
             index: number(f, "2baddf94")?.try_into()?,
         };
