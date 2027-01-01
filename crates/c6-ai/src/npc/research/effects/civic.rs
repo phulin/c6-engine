@@ -184,20 +184,11 @@ impl Effects<'_> {
                     })
                     .sum()
             }
-            (ResourceExtraction, Add(_)) | (FreeResource, ResourceGrant(..)) => cities()
-                .filter(|o| self.applies(o, &m.predicate))
-                .map(|o| {
+            (ResourceExtraction, Add(_)) | (FreeResource, ResourceGrant(..)) => {
+                self.city_grant(&m.predicate, |o| {
                     let mut counts = [0; 64];
-                    for &p in &o.city.territory {
-                        let Some(tile) = v.remembered_plot(p) else {
-                            continue;
-                        };
-                        if tile.resource.is_some()
-                            && tile.improvement.is_some()
-                            && !tile.improvement_pillaged
-                        {
-                            counts[tile.resource.index()] += 1;
-                        }
+                    for k in v.npc_local_resources(o.city) {
+                        counts[k.index()] += 1;
                     }
                     r.resources
                         .iter()
@@ -215,7 +206,7 @@ impl Effects<'_> {
                         })
                         .sum::<i32>()
                 })
-                .sum(),
+            }
             _ => 0,
         }
     }

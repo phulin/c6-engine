@@ -1,9 +1,6 @@
 //! CultureAi_GreatWorks runs one assignment pass in venue order. Requests
 //! describe moves in the resulting order, including intermediate swaps.
-use c6_rules::{
-    WorkKind,
-    works::{Collection, Object},
-};
+use c6_rules::works::{Collection, Object};
 use c6_sim::{
     progression::works::Order,
     state::works::{Slot, Venue, Work},
@@ -98,8 +95,10 @@ impl Group {
 impl Host {
     fn museum(&self) -> bool {
         matches!(
-            self.collection,
-            Collection::Dedicated(WorkKind::Artifact | WorkKind::Art)
+            self.first.venue,
+            Venue::Building(
+                c6_core::BuildingKind::MuseumArt | c6_core::BuildingKind::MuseumArtifact
+            )
         )
     }
 }

@@ -207,22 +207,16 @@ impl<'a> Effects<'a> {
             (DiplomaticFavor, Add(n)) if m.target == c6_rules::TargetKind::Player => {
                 whole(self.stream(*n * 179, horizon))
             }
-            (CityPower, Add(n)) => self
-                .cities
-                .iter()
-                .take(51)
-                .filter(|c| self.applies(c, &m.predicate))
-                .next_back()
-                .map_or(0, |c| {
-                    let deficit = v.free_city_power(c.city.id).unwrap_or(0)
-                        < i32::from(c.city.required_power(v.rules()));
-                    let rate = if deficit {
-                        q8(c.forecast.yields().production) / 2
-                    } else {
-                        0
-                    };
-                    whole(self.stream(rate.max(n * 128), horizon))
-                }),
+            (CityPower, Add(n)) => self.city_grant(&m.predicate, |c| {
+                let deficit = v.free_city_power(c.city.id).unwrap_or(0)
+                    < i32::from(c.city.required_power(v.rules()));
+                let rate = if deficit {
+                    q8(c.forecast.yields().production) / 2
+                } else {
+                    0
+                };
+                whole(self.stream(rate.max(n * 128), horizon))
+            }),
             (Amenities | Housing | DiplomaticFavor, Add(_))
             | (GreatPersonFlat, GreatPersonPoints(..))
             | (LocalYieldPercent | YieldFlat, AddYields(_)) => self
@@ -279,6 +273,21 @@ impl<'a> Effects<'a> {
                 ))
             })
             .sum()
+    }
+
+    // An attached effect replaces the previous subject's analysis,
+    // including a zero. Direct government effects accumulate instead.
+    fn city_grant(&self, predicate: &Predicate, value: impl Fn(&Output<'_>) -> i32) -> i32 {
+        let mut cities = self
+            .cities
+            .iter()
+            .take(51)
+            .filter(|c| self.applies(c, predicate));
+        if matches!(predicate, Predicate::HasDistrict(_)) {
+            cities.next_back().map_or(0, value)
+        } else {
+            cities.map(value).sum()
+        }
     }
 
     fn applies(&self, c: &Output<'_>, p: &Predicate) -> bool {

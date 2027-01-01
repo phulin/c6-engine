@@ -57,6 +57,21 @@ impl<'a> PlayerView<'a> {
             && c6_sim::world::ocean_coast(self.sim.state().board(), plot)
     }
 
+    /// Operation targets use the current district on a revealed plot,
+    /// including a district completed since the last sighting.
+    pub fn npc_district_contact(&self, plot: PlotId) -> Option<PlayerId> {
+        if self.player.kind == PlayerKind::Major || !self.is_discovered(plot) {
+            return None;
+        }
+        let s = self.sim.state();
+        let d = s.districts().get(s.board().district(plot)?)?;
+        let owner = s.cities().get(d.city)?.owner;
+        let def = s.rules().district(d.kind);
+        let target = def.role == c6_rules::DistrictRole::Center
+            || d.completed && !d.pillaged && (d.max_hp > 0 || def.specialty);
+        (target && self.is_at_war(owner)).then_some(owner)
+    }
+
     pub fn npc_active_district(&self, plot: PlotId) -> bool {
         if self.player.kind == PlayerKind::Major || !self.is_discovered(plot) {
             return false;
@@ -67,6 +82,27 @@ impl<'a> PlayerView<'a> {
             .and_then(|id| s.districts().get(id))
             .is_some_and(|d| d.completed && !d.pillaged)
     }
+    /// Native local resource counts use the working city's owner-local
+    /// ID and the beneficiary's resource visibility, even across borders.
+    pub fn npc_local_resources(
+        &self,
+        city: &c6_sim::state::City,
+    ) -> impl Iterator<Item = c6_core::ResourceKind> + '_ {
+        let s = self.sim.state();
+        let b = s.board();
+        let visibility = s.resource_visibility(city.owner);
+        let (id, center) = (city.id, city.plot);
+        b.geometry().city_plots(center).filter_map(move |p| {
+            let k = b.resource(p)?;
+            (self.distance(center, p) <= c6_sim::economy::CITY_WORK_RADIUS
+                && self.npc_local_city_match(id, p)
+                && b.improvement(p).is_some()
+                && !b.is_improvement_pillaged(p)
+                && visibility.as_ref()?.sees_resource(self.rules().resource(k)))
+            .then_some(k)
+        })
+    }
+
     pub fn npc_local_city_match(&self, city: c6_core::CityId, plot: PlotId) -> bool {
         if self.player.kind == PlayerKind::Major {
             return false;
@@ -917,11 +953,11 @@ impl PlayerView<'_> {
                 if !site.armed {
                     return None;
                 }
-                let duplicate = self.remembered_plot(p).is_some_and(|m| {
-                    m.district_kind.is_some()
-                        && self.rules().district(m.district_kind).specialty
-                        && m.navigation & c6_sim::state::RememberedPlot::DISTRICT_ACTIVE != 0
-                });
+                // An armed specialty district appears in both the combat
+                // and passive target lists. assault_site checked sight and defenses.
+                let duplicate = matches!(site.target, combat::CombatTarget::District(id)
+                    if self.sim.state().districts().get(id)
+                        .is_some_and(|d| d.completed && !d.pillaged && self.rules().district(d.kind).specialty));
                 Some(std::iter::repeat_n(
                     site.strike_strength,
                     1 + usize::from(duplicate),

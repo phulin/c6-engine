@@ -246,7 +246,6 @@ impl CityTargets {
     fn survey(&mut self, sim: &Simulator, v: &PlayerView<'_>) {
         let s = sim.state();
         let b = s.board();
-        let rules = sim.rules();
         for index in v.player().discovered.iter_ones() {
             let plot = PlotId::new(index as u32);
             let district = b.district(plot).and_then(|id| s.districts().get(id));
@@ -318,16 +317,8 @@ impl CityTargets {
                 r.works.clear();
                 r.works.extend(c.works.iter().map(KnownWork::from));
                 r.resources.clear();
-                let visibility = s.resource_visibility(c.owner).unwrap();
-                for p in b.geometry().city_plots(c.plot) {
-                    if v.npc_local_city_match(id, p)
-                        && v.distance(p, c.plot) <= economy::CITY_WORK_RADIUS
-                        && b.improvement(p).is_some()
-                        && !b.is_improvement_pillaged(p)
-                        && let Some(k) = b.resource(p)
-                        && visibility.sees_resource(rules.resource(k))
-                        && !r.resources.contains(&k)
-                    {
+                for k in v.npc_local_resources(c) {
+                    if !r.resources.contains(&k) {
                         r.resources.push(k);
                     }
                 }

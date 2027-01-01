@@ -10,7 +10,7 @@ impl WorldMut<'_> {
         self.state.diplomacy.change_war_score(a, b, delta);
     }
 
-    /// Visible wonders remain known after their plots return to fog.
+    /// Completed wonders on revealed plots remain known.
     pub(crate) fn observe_war_city(
         &mut self,
         observer: PlayerId,

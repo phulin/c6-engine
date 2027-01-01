@@ -120,10 +120,7 @@ impl MinorSeat {
         if released {
             for index in v.player().discovered.iter_ones() {
                 let plot = PlotId::new(index as _);
-                if let Some(m) = v.remembered_plot(plot)
-                    && m.district_kind.is_some()
-                    && let Some(owner) = m.owner()
-                    && v.is_at_war(owner)
+                if let Some(owner) = v.npc_district_contact(plot)
                     && let Some(site) = v.assault_site(plot)
                 {
                     lines.districts.push((site.target, owner));
@@ -285,16 +282,7 @@ fn contacts(
         {
             return true;
         }
-        let Some(m) = v.remembered_plot(p) else {
-            return false;
-        };
-        if m.district_kind.is_none() || !m.owner().is_some_and(|owner| v.is_at_war(owner)) {
-            return false;
-        }
-        let d = v.rules().district(m.district_kind);
-        (d.defensible && m.navigation & c6_sim::state::RememberedPlot::NO_GARRISON == 0
-            || d.specialty && m.navigation & c6_sim::state::RememberedPlot::DISTRICT_ACTIVE != 0)
-            && visit(p, None)
+        v.npc_district_contact(p).is_some() && visit(p, None)
     })
 }
 

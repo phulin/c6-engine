@@ -96,20 +96,19 @@ pub(crate) fn survey(w: &mut WorldMut<'_>, actor: PlayerId) {
             continue;
         };
         let p = s.players().get(actor).unwrap();
+        // Revealed wonder districts refresh the city even in fog.
+        // Only a completed building supplies the wonder bonus.
         let mut wonders = BitMask64::EMPTY;
+        let mut known_site = false;
         for &(_, plot) in &c.wonder_districts {
-            if p.visible.contains(plot.index())
-                && let Some(k) = s
-                    .board()
-                    .wonder(plot)
-                    .or_else(|| s.board().wonder_site(plot).map(|site| site.kind))
-            {
-                wonders.insert(k.index());
+            if p.discovered.contains(plot.index()) {
+                known_site = true;
+                if let Some(k) = s.board().wonder(plot) {
+                    wonders.insert(k.index());
+                }
             }
         }
-        // Targets refreshes revealed districts even in fog, but only
-        // currently visible wonder sites. These inputs stay private.
-        if !wonders.is_empty()
+        if known_site
             || c.districts.iter().any(|&d| {
                 s.districts()
                     .get(d)
