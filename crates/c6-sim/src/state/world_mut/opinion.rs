@@ -224,9 +224,7 @@ impl crate::state::WorldMut<'_> {
     }
 
     pub fn set_opinion(&mut self, a: PlayerId, b: PlayerId, kind: Opinion, score: OpinionScore) {
-        if self.state().diplomacy().opinion(a, b, kind) != score {
-            self.state.diplomacy.set_opinion(a, b, kind, score);
-        }
+        self.state.diplomacy.set_opinion(a, b, kind, score);
     }
 
     /// The warning stores only the latest turn. Keep every incursion
@@ -382,15 +380,13 @@ impl crate::state::WorldMut<'_> {
     }
 
     pub fn advance_opinions(&mut self, owner: PlayerId) {
-        self.state.diplomacy.opinions.retain_mut(|entry| {
+        self.state.diplomacy.opinions[owner.index()].retain_mut(|entry| {
             let score = &mut entry.score;
-            if entry.owner == owner {
-                let def = entry.kind.def();
-                if score.active {
-                    def.accumulate(&mut score.value, &mut score.turns_since_change);
-                } else {
-                    def.recover(&mut score.value, &mut score.turns_since_change);
-                }
+            let def = entry.kind.def();
+            if score.active {
+                def.accumulate(&mut score.value, &mut score.turns_since_change);
+            } else {
+                def.recover(&mut score.value, &mut score.turns_since_change);
             }
             score.value != 0
         });

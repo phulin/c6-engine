@@ -228,7 +228,8 @@ pub struct DiplomacyMatrix {
     pub(in crate::state) first_impressions: Vec<u8>,
     pub(in crate::state) grievance_log: Vec<GrievanceEntry>,
     pub(in crate::state) requirements: Vec<(PlayerId, PlayerId, PairRequirements)>,
-    pub(in crate::state) opinions: Vec<opinion::Entry>,
+    /// Sampled and lingering opinions by observer.
+    pub(in crate::state) opinions: Vec<Vec<opinion::Entry>>,
     pub(in crate::state) incursions: Vec<opinion::Incursion>,
     pub(in crate::state) introductions: Vec<FirstMeeting>,
     /// Indexed by observer, then stable city slot.
@@ -504,7 +505,7 @@ impl DiplomacyMatrix {
             first_impressions: Vec::new(),
             requirements: Vec::new(),
             grievance_log: Vec::new(),
-            opinions: Vec::new(),
+            opinions: vec![Vec::new(); player_count],
             incursions: Vec::new(),
             deals: Vec::new(),
             city_reports: vec![Vec::new(); player_count],
@@ -536,6 +537,7 @@ impl DiplomacyMatrix {
         self.cells = next;
         self.stride = needed;
         self.city_reports.resize_with(needed, Vec::new);
+        self.opinions.resize_with(needed, Vec::new);
         self.war_masks.resize(needed, BitMask64::EMPTY);
         self.war_starts.resize(needed, 0);
         self.met_masks.resize(needed, BitMask64::EMPTY);

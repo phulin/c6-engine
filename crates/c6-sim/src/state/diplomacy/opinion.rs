@@ -14,7 +14,6 @@ pub struct OpinionScore {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::state) struct Entry {
-    pub owner: PlayerId,
     pub other: PlayerId,
     pub kind: Opinion,
     pub score: OpinionScore,
@@ -95,24 +94,23 @@ impl DiplomacyMatrix {
     /// Opinion held by owner concerning other. Instant effects use the
     /// incoming direction of access and representation.
     pub fn opinion(&self, owner: PlayerId, other: PlayerId, kind: Opinion) -> OpinionScore {
-        let r = self.get(owner, other);
-        let incoming = self.get(other, owner);
         let active = match kind {
-            OpenBorders => !r.at_war && self.has_open_borders(other, owner),
+            OpenBorders => !self.at_war(owner, other) && self.has_open_borders(other, owner),
             Delegation => {
-                !r.at_war
-                    && incoming.representation
+                !self.at_war(owner, other)
+                    && self.get(other, owner).representation
                         == Representation::Present(DiplomaticMission::Delegation)
             }
             Embassy => {
-                !r.at_war
-                    && incoming.representation
+                !self.at_war(owner, other)
+                    && self.get(other, owner).representation
                         == Representation::Present(DiplomaticMission::Embassy)
             }
-            Occupation => incoming.occupies_original_city,
-            Conversion => r.history.converted_on.is_some(),
+            Occupation => self.get(other, owner).occupies_original_city,
+            Conversion => self.get(owner, other).history.converted_on.is_some(),
             Peace => false,
             Demand => {
+                let r = self.get(owner, other);
                 return OpinionScore {
                     value: r.history.demands.value,
                     turns_since_change: r.history.demands.turns_since_change,
@@ -122,8 +120,8 @@ impl DiplomacyMatrix {
             _ => {
                 return self
                     .opinions
-                    .iter()
-                    .find(|e| (e.owner, e.other, e.kind) == (owner, other, kind))
+                    .get(owner.index())
+                    .and_then(|row| row.iter().find(|e| (e.other, e.kind) == (other, kind)))
                     .map_or_else(Default::default, |e| e.score);
             }
         };
@@ -159,23 +157,15 @@ impl DiplomacyMatrix {
         kind: Opinion,
         score: OpinionScore,
     ) {
-        if let Some(i) = self
-            .opinions
-            .iter()
-            .position(|e| (e.owner, e.other, e.kind) == (owner, other, kind))
-        {
+        let row = &mut self.opinions[owner.index()];
+        if let Some(i) = row.iter().position(|e| (e.other, e.kind) == (other, kind)) {
             if score.value == 0 {
-                self.opinions.remove(i);
+                row.remove(i);
             } else {
-                self.opinions[i].score = score;
+                row[i].score = score;
             }
         } else if score.value != 0 {
-            self.opinions.push(Entry {
-                owner,
-                other,
-                kind,
-                score,
-            });
+            row.push(Entry { other, kind, score });
         }
     }
 
