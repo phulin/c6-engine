@@ -477,20 +477,18 @@ impl crate::WorldMut<'_> {
 
         self.replan(route, &cursor);
         let steps = &route.steps;
-        if steps.is_empty() {
+        let Some(next) = steps.last() else {
             return Transition::Complete;
-        }
-        if steps.last().is_some_and(|p| p.turn > self.state().turn()) {
+        };
+        if next.turn > self.state().turn() {
             return Transition::Wait;
         }
-        if attacking
-            && steps
-                .last()
-                .is_some_and(|p| p.plot == destination && !p.tunnel && !p.unseen)
-        {
+        // MoveTo::Update tests GetPathFirstNode. After a replan, that
+        // can be an enemy at this turn's stop (Windows 56, 503616).
+        if attacking && !next.tunnel && !next.unseen {
             let mode = self.attack_mode(&cursor);
             if let Ok(plan) =
-                crate::combat::prepare_unit_attack(self.state(), actor, unit, mode, destination)
+                crate::combat::prepare_unit_attack(self.state(), actor, unit, mode, next.plot)
             {
                 crate::combat::apply_unit_attack(self, plan);
                 return Transition::Complete;
@@ -501,7 +499,7 @@ impl crate::WorldMut<'_> {
                 self.state(),
                 actor,
                 AttackMode::Ranged,
-                destination,
+                next.plot,
             )
             .is_some()
             {
