@@ -874,11 +874,18 @@ impl Allowance {
                 aura_origin,
                 view.observer(),
             );
+        // The emergency movement modifier is attached by a plot
+        // requirement. Like auras, it updates after the placement cap.
+        let territory = if aura_origin == plot {
+            owner
+        } else {
+            state.board().owner(aura_origin)
+        };
         self.at(
             site as usize,
             embarked,
             start,
-            state.congress().emergency_movement(u.owner, owner)
+            state.congress().emergency_movement(u.owner, territory)
                 + i32::from(commander)
                 + i32::from(comandante)
                 + i32::from(super::search::supplied(state, u, aura_origin, view)),

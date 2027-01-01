@@ -375,7 +375,7 @@ impl Cursor {
             if u.embarked != embarked {
                 u.plot = step.to;
                 let cap = if u.escort.is_none() {
-                    super::allowance(s, u, u.plot, embarked)
+                    super::profile::Allowance::placement(s, u, step.from, embarked)
                 } else {
                     super::profile::UnitMoveProfile::new(s, u).unwrap().initial(
                         s,
