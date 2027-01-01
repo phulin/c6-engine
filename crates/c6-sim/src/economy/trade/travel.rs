@@ -3,7 +3,7 @@
 use super::path::Search;
 use crate::WorldMut;
 use crate::state::TradeRoute;
-use c6_core::{CityId, PlayerId, PlotId, TradeRouteId};
+use c6_core::{BitSet, CityId, PlayerId, PlotId, TradeRouteId};
 use c6_rules::Era;
 
 fn minimum(speed: c6_rules::GameSpeed, era: Era) -> u32 {
@@ -174,14 +174,18 @@ pub(crate) fn refresh_itineraries(world: &mut WorldMut<'_>, actor: PlayerId) {
     }
     let mut search = Search::new(s, actor);
     let mut replacements = Vec::new();
+    let mut active = BitSet::new(s.cities().slot_count());
     for origin in origins {
+        active.clear();
+        for (_, r) in s.trade_routes().iter() {
+            if r.origin == origin {
+                active.insert(r.destination.index());
+            }
+        }
+        let mut paths = Vec::new();
         for (_, p) in s.players().iter().filter(|(_, p)| p.alive) {
             for dest in p.cities_in_slot_order() {
-                if origin == dest
-                    || s.trade_routes()
-                        .iter()
-                        .any(|(_, r)| r.origin == origin && r.destination == dest)
-                {
+                if origin == dest || active.contains(dest.index()) {
                     continue;
                 }
                 if let Some(c) = s.cities().get(dest) {
@@ -189,13 +193,14 @@ pub(crate) fn refresh_itineraries(world: &mut WorldMut<'_>, actor: PlayerId) {
                         .fresh(origin, dest, c.plot)
                         .ok()
                         .map(|route| route.plots());
-                    replacements.push((origin, dest, path));
+                    paths.push((dest, path));
                 }
             }
         }
+        replacements.push((origin, paths));
     }
-    for (origin, destination, path) in replacements {
-        world.refresh_trade_edge(origin, destination, path);
+    for (origin, paths) in replacements {
+        world.refresh_trade_edges(origin, paths);
     }
 }
 

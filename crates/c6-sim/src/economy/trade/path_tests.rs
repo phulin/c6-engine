@@ -142,3 +142,35 @@ fn resumed_searches_match_independent_ones_in_any_order() {
     }
     assert!(found > 100 && lost > 100 && shared > 100 && special > 100);
 }
+
+#[test]
+fn road_edits_preserve_the_same_paths_as_fresh_searches() {
+    let actor = PlayerId::new(0);
+    for seed in 0..6 {
+        let (mut s, cities) = world(seed);
+        let origin = cities[0];
+        let start = s.cities().get(origin).unwrap().plot;
+        let mut runtime = crate::SimRuntime::setup();
+        for k in 0..32 {
+            let p = PlotId::new(noise(seed, k) % SIZE);
+            s.world_mut(&mut runtime).set_route(
+                p,
+                [RouteTier::Ancient, RouteTier::Railroad, RouteTier::None][k as usize % 3],
+            );
+            let mut search = Search::new(&s, actor);
+            for &dest in &cities[1..] {
+                let goal = s.cities().get(dest).unwrap().plot;
+                if !search.map.revealed(goal) {
+                    continue;
+                }
+                let cached = search.fresh(origin, dest, goal).ok().map(Itinerary::plots);
+                let mut single = Flood::default();
+                single.begin(&search.map, origin, start, false);
+                let fresh = single
+                    .reach(&mut search.map, goal, dest)
+                    .then(|| single.path(goal));
+                assert_eq!(cached, fresh, "seed {seed}, edit {k}, goal {goal:?}");
+            }
+        }
+    }
+}

@@ -118,22 +118,32 @@ impl WorldMut<'_> {
 
     /// UpdatePaths creates the directed edge before attempting a search.
     /// Failure still fixes its removal order, but leaves any old path intact.
-    pub fn refresh_trade_edge(
+    /// Refresh visits each live, inactive destination once in player slot order.
+    pub(crate) fn refresh_trade_edges(
         &mut self,
         origin: CityId,
-        destination: CityId,
-        path: Option<Vec<PlotId>>,
+        paths: Vec<(CityId, Option<Vec<PlotId>>)>,
     ) {
-        if origin == destination
-            || self.state.cities.get(origin).is_none()
-            || self.state.cities.get(destination).is_none()
-        {
-            return;
+        let edges = &mut self.state.trade_edges;
+        let mut current = vec![None; self.state.cities.slot_count()];
+        for (i, edge) in edges.iter().enumerate() {
+            if edge.current(origin, edge.destination) {
+                current[edge.destination.index()] = Some(i);
+            }
         }
-        if let Some(path) = path {
-            self.remember_itinerary(origin, destination, path);
-        } else {
-            self.trade_edge(origin, destination);
+        for (destination, path) in paths {
+            if let Some(i) = current[destination.index()] {
+                if let Some(path) = path {
+                    edges[i].path = path;
+                }
+            } else {
+                edges.push(crate::state::entities::Itinerary {
+                    origin,
+                    destination,
+                    path: path.unwrap_or_default(),
+                    history: None,
+                });
+            }
         }
     }
 

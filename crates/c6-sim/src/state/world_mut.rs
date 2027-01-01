@@ -921,10 +921,11 @@ impl<'a> WorldMut<'a> {
             self.state.refresh_crossings(plot);
         }
         // Trade prices all non-rail roads alike, including pillaged ones.
-        if (old == RouteTier::None) != (tier == RouteTier::None)
-            || (old == RouteTier::Railroad) != (tier == RouteTier::Railroad)
+        if (old == RouteTier::Railroad) != (tier == RouteTier::Railroad)
+            || (!self.board().terrain(plot).is_water()
+                && (old == RouteTier::None) != (tier == RouteTier::None))
         {
-            self.state.trade_tile_changed(plot, None);
+            self.state.trade_price_changed(plot);
         }
         self.land_use_changed(plot, false);
     }

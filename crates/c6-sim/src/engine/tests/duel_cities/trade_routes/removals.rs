@@ -275,7 +275,7 @@ fn spent_trader_checks_actual_home_and_retains_cursor_after_path_refresh() {
             .contains(ROME.index())
     );
     let short = vec![path[0], *path.last().unwrap()];
-    w.refresh_trade_edge(home, port, Some(short.clone()));
+    w.refresh_trade_edges(home, vec![(port, Some(short.clone()))]);
     let sim = checkpoint(w.state());
     let (h, current) = sim.state().trade_history().next().unwrap();
     assert_eq!(current, short);

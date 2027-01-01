@@ -156,7 +156,19 @@ impl WorldMut<'_> {
             preserve(self, Edit::Terrain(plot));
         }
         self.state.refresh_nearby_yields(plot);
-        self.map_changed(plot, true);
+        let b = self.board();
+        if (old == Feature::Ice) != (feature == Feature::Ice)
+            || (b.feature_danger(plot, old) > 0) != (b.feature_danger(plot, feature) > 0)
+        {
+            self.state.trade_tile_changed(plot, None);
+        } else if old.movement_surcharge() != feature.movement_surcharge()
+            && b.landmark(plot).is_none()
+            && !b.terrain(plot).is_water()
+            && b.route_tier(plot) == c6_core::RouteTier::None
+        {
+            self.state.trade_price_changed(plot);
+        }
+        self.land_use_changed(plot, true);
     }
 
     fn refresh_water_source(&mut self, plot: PlotId, supplied: bool) {

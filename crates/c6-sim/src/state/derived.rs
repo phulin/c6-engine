@@ -922,6 +922,14 @@ impl GameState {
         d.touch_plot(p);
         d.economy = d.tick;
     }
+    pub(super) fn trade_price_changed(&mut self, p: PlotId) {
+        // Centers and canal crossings have a fixed cost regardless of roads.
+        if self.city_at_plot(p).is_none() && !crate::movement::infrastructure::dual_domain(self, p)
+        {
+            self.derived_mut().floods.price_changed(p);
+        }
+    }
+
     pub(super) fn trade_tile_changed(&mut self, p: PlotId, viewer: Option<PlayerId>) {
         let d = Arc::make_mut(&mut self.derived.values);
         d.floods.tile(self.board.geometry(), p, viewer);

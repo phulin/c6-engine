@@ -9,6 +9,7 @@ use crate::movement::{
 use crate::state::{GameState, Player, PlayerKind};
 use c6_core::{BitSet, CityId, EntityId, PlayerId, PlotId, RouteTier};
 use c6_rules::Terrain;
+use std::cell::OnceCell;
 use std::sync::{Arc, Mutex};
 
 // IsRouteAllowed checks these before consulting either directed edge.
@@ -61,8 +62,8 @@ pub(super) struct Map<'a> {
     water: bool,
     sea_range: u32,
     /// Each tile is resolved on first use. None within is impassable.
-    tiles: Vec<Option<Option<Tile>>>,
-    portals: Option<Links>,
+    tiles: Vec<OnceCell<Option<Tile>>>,
+    portals: OnceCell<Links>,
 }
 
 impl Map<'_> {
@@ -72,17 +73,14 @@ impl Map<'_> {
         self.player.kind != PlayerKind::Major || self.player.discovered.contains(p.index())
     }
 
-    fn tile(&mut self, p: PlotId) -> Option<Tile> {
-        if let Some(known) = self.tiles[p.index()] {
-            return known;
-        }
-        let tile = if self.revealed(p) {
-            self.resolve(p)
-        } else {
-            None
-        };
-        self.tiles[p.index()] = Some(tile);
-        tile
+    fn tile(&self, p: PlotId) -> Option<Tile> {
+        *self.tiles[p.index()].get_or_init(|| {
+            if self.revealed(p) {
+                self.resolve(p)
+            } else {
+                None
+            }
+        })
     }
 
     fn resolve(&self, p: PlotId) -> Option<Tile> {
@@ -197,6 +195,19 @@ impl Clone for Floods {
 impl Floods {
     pub(crate) fn invalidate(&mut self, actor: PlayerId) {
         self.0.get_mut().unwrap().retain(|f| f.actor != actor);
+    }
+
+    // Roads change only the cost of entering a tile. If no search even
+    // enqueued it, changing that cost cannot affect the frontier. A rejected
+    // hazard is already recorded independently of its entry cost.
+    pub(crate) fn price_changed(&mut self, p: PlotId) {
+        self.0.get_mut().unwrap().retain(|f| {
+            f.labels[p.index()].cost == u32::MAX
+                && !f
+                    .detours
+                    .as_ref()
+                    .is_some_and(|d| d.visited.contains(p.index()))
+        });
     }
 
     pub(crate) fn tile(&mut self, g: &c6_core::HexGeometry, p: PlotId, viewer: Option<PlayerId>) {
@@ -340,6 +351,10 @@ impl Flood {
             })
         });
         detours.visited.union_with(&single.closed);
+        // Unexpanded labels also participate in the queue's tie order.
+        for &(_, p) in &single.open {
+            detours.visited.insert(p.index());
+        }
         detours.paths.push((destination, goal, path.clone()));
         path
     }
@@ -375,9 +390,12 @@ impl Flood {
         {
             self.stations.push((id, prev.cost));
         }
-        // A portal can make a geographically longer approach much
-        // cheaper than the direct path.
-        let portals = map.portals.take().unwrap_or_else(|| map.portal_links());
+        // An exhausted station still matters to depends_on above. Only
+        // a refill or destination-specific departure can extend its range.
+        if prev.remaining == 0 && !refill && (station.is_none() || station != destination) {
+            return;
+        }
+        let portals = map.portals.get_or_init(|| map.portal_links());
         for n in g
             .neighbors_raw(p)
             .into_iter()
@@ -442,7 +460,6 @@ impl Flood {
             };
             enqueue(&mut self.open, n, cost, old);
         }
-        map.portals = Some(portals);
     }
 
     fn path(&self, goal: PlotId) -> Vec<PlotId> {
@@ -519,8 +536,8 @@ impl<'a> Search<'a> {
                 player,
                 water: water_allowed(state, player),
                 sea_range,
-                tiles: vec![None; state.board().plot_count()],
-                portals: None,
+                tiles: vec![OnceCell::new(); state.board().plot_count()],
+                portals: OnceCell::new(),
             },
             restrict_land,
             single: Flood::default(),
