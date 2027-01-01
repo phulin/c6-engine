@@ -17,6 +17,7 @@ struct Route {
     steps: Vec<Waypoint>,
     fallback: Option<PlotId>,
     retry: bool,
+    reached_stop: bool,
     resumed: bool,
 }
 enum Transition {
@@ -396,6 +397,7 @@ impl crate::WorldMut<'_> {
             steps: self.take_waypoints(unit),
             fallback: None,
             retry: false,
+            reached_stop: false,
             resumed,
         };
         let mut end = self.with_route_buffers(|sim, buffers| {
@@ -546,6 +548,8 @@ impl crate::WorldMut<'_> {
             ..
         } = *route;
         let steps = &mut route.steps;
+        let second_check = !route.resumed || order.route.attacking();
+        let reached_stop = std::mem::take(&mut route.reached_stop);
         // UpdatePathCache first retries a newly visible destination.
         // At the old visibility boundary try this turn's stop, then
         // fall back to the original goal if that stop became illegal.
@@ -570,13 +574,8 @@ impl crate::WorldMut<'_> {
             // path, so Movement::MoveTo retries the original goal. A
             // continuing move uses the single node directly (53, 956621).
             steps.clear();
-            if route.resumed && !order.route.attacking() {
-                steps.push(Waypoint {
-                    plot: self.state().formation_plot(cursor),
-                    turn: self.state().turn(),
-                    tunnel: false,
-                    unseen: false,
-                });
+            if !second_check {
+                return self.wait_at_origin(cursor, steps);
             }
         } else if steps
             .last()
@@ -603,8 +602,30 @@ impl crate::WorldMut<'_> {
                 );
             }
             self.route_to(cursor, destination, order, steps);
+            // After consuming an intermediate path, Update's first check
+            // rebuilt the route. Movement now asks for this turn's stop
+            // on that new path (Windows 55, 1753497).
+            if reached_stop
+                && second_check
+                && steps
+                    .last()
+                    .is_some_and(|p| p.unseen && p.turn > self.state().turn())
+            {
+                self.wait_at_origin(cursor, steps);
+            }
         }
     }
+
+    fn wait_at_origin(&self, cursor: &Unit, steps: &mut Vec<Waypoint>) {
+        steps.clear();
+        steps.push(Waypoint {
+            plot: self.state().formation_plot(cursor),
+            turn: self.state().turn(),
+            tunnel: false,
+            unseen: false,
+        });
+    }
+
     /// Finish transit over friendly stacks even after contact interrupts the order.
     fn advance_segment(
         &mut self,
@@ -686,6 +707,7 @@ impl crate::WorldMut<'_> {
                 break;
             }
         }
+        route.reached_stop = steps.is_empty();
         // The naval route may have assumed water in unexplored territory.
         // Replan from the actual landing with the remaining members.
         // A tactical step can reveal a detour around a stack or rough
