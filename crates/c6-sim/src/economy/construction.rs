@@ -715,7 +715,7 @@ pub(super) fn finish_district(
         super::zoning::clear(world, city_id, kind);
     }
     let owner = world.state().cities().get(city_id).unwrap().owner;
-    let id = queue::reserve_district(world, city_id, kind, plot);
+    let id = queue::reserve_district(world, city_id, city_id, kind, plot);
     let original = !world.state().districts().get(id).unwrap().completed;
     world.complete_district(id);
     super::building_policies::refresh(world, city_id);

@@ -12,12 +12,13 @@ pub(super) fn start_district(w: &mut WorldMut<'_>, city: CityId, kind: DistrictK
         super::district_cost::refresh_type(w, owner, kind);
         super::reassign_citizens(w, city);
     } else {
-        reserve_district(w, city, kind, plot);
+        reserve_district(w, city, city, kind, plot);
     }
 }
 
 pub(super) fn reserve_district(
     world: &mut WorldMut<'_>,
+    builder: CityId,
     city: CityId,
     kind: DistrictKind,
     plot: PlotId,
@@ -101,7 +102,9 @@ pub(super) fn reserve_district(
         plot,
     );
     super::district_cost::refresh_type(world, owner, kind);
-    super::reassign_citizens(world, city);
+    // PreCreateDistrict reallocates the queue owner, even when another
+    // city hosts a connecting Canal for the Panama Canal wonder.
+    super::reassign_citizens(world, builder);
     id
 }
 

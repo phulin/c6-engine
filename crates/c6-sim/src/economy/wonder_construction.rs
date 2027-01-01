@@ -58,7 +58,7 @@ pub(super) fn start(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind, plot: 
         connections = sides.map(|side| {
             let n = side?;
             let host = w.state().board().city_owner(n)?;
-            let id = queue::reserve_district(w, host, canal, n);
+            let id = queue::reserve_district(w, city, host, canal, n);
             if host != city {
                 w.set_district_construction_cost(id, price);
             }
