@@ -177,6 +177,9 @@ pub struct Relation {
     pub grievances: i32,
     // An incident can cancel the balance without clearing its direction.
     pub(crate) cancelled_against: bool,
+    // Occupation can grow the pair's balance without a holder. It has
+    // no diplomatic effect until an incident establishes one.
+    pub(crate) unclaimed_grievances: i32,
     #[serde(default)]
     pub weariness: i32,
     /// Detonations by the other player while this seat was already at war with them.
@@ -856,6 +859,9 @@ impl DiplomacyMatrix {
         let rev = self.idx(victim, against);
         let old = self.cells[idx].grievances;
         let other = self.cells[rev].grievances;
+        let unclaimed = std::mem::take(&mut self.cells[idx].unclaimed_grievances)
+            + std::mem::take(&mut self.cells[rev].unclaimed_grievances);
+        let amount = amount.saturating_add(unclaimed);
         let new = old.saturating_add(amount);
         self.cells[idx].grievances = new;
         if amount != 0 {
@@ -874,8 +880,15 @@ impl DiplomacyMatrix {
         delta: i32,
     ) {
         let idx = self.idx(against, victim);
-        self.cells[idx].grievances = self.cells[idx].grievances.saturating_add(delta);
-        self.cells[idx].cancelled_against = false;
+        let rev = self.idx(victim, against);
+        if self.cells[idx].grievances == self.cells[rev].grievances
+            && !self.cells[idx].cancelled_against
+        {
+            self.cells[idx].unclaimed_grievances += delta;
+        } else {
+            self.cells[idx].grievances += delta;
+            self.cells[idx].cancelled_against = false;
+        }
     }
 }
 

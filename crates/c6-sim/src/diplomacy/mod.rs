@@ -243,16 +243,23 @@ pub fn decay_grievances(world: &mut WorldMut<'_>) {
             {
                 continue;
             }
-            let net = ab.grievances - s.diplomacy().get(b, a).grievances;
-            if net == 0 && !ab.cancelled_against && !s.diplomacy().get(b, a).cancelled_against {
-                continue;
-            }
+            let ba = s.diplomacy().get(b, a);
+            let net = ab.grievances - ba.grievances;
+            // With no holder, XP2 still processes occupation in ascending
+            // player order. It checks A's decay exemption but B's occupation
+            // adds to the unclaimed balance (Windows 55, 1711900).
+            let unclaimed = net == 0 && !ab.cancelled_against && !ba.cancelled_against;
+            let balance = if unclaimed {
+                ba.unclaimed_grievances
+            } else {
+                net.abs()
+            };
             let (causer, holder) = if net > 0 || ab.cancelled_against {
                 (a, b)
             } else {
                 (b, a)
             };
-            if crate::modifiers::Evaluation::for_player(s, causer)
+            if crate::modifiers::Evaluation::for_player(s, if unclaimed { a } else { causer })
                 .has_flag(c6_rules::RuleFlag::DisableGrievanceDecay)
             {
                 continue;
@@ -269,12 +276,13 @@ pub fn decay_grievances(world: &mut WorldMut<'_>) {
                         i32::from(s.diplomacy().get(owner, founder).occupies_original_city)
                     })
             };
-            let embassy = s.players().get(causer).unwrap().has_established_promotion(
-                s.players().get(holder).unwrap().capital,
-                c6_rules::GovernorPromotion::CapouAgha,
-            );
+            let embassy = !unclaimed
+                && s.players().get(causer).unwrap().has_established_promotion(
+                    s.players().get(holder).unwrap().capital,
+                    c6_rules::GovernorPromotion::CapouAgha,
+                );
             let decay = i32::from(embassy)
-                + (if net == 0 {
+                + (if balance == 0 {
                     0
                 } else {
                     10 - s.world_era() as i32
@@ -283,15 +291,16 @@ pub fn decay_grievances(world: &mut WorldMut<'_>) {
                 + occupation(holder, causer);
             // Short Life of Glory and With Your Shield or On It multiply
             // the signed change after governor and occupation adjustments.
-            let decay = if matches!(
-                s.players().get(holder).unwrap().leader,
-                Some(c6_rules::Leader::Alexander | c6_rules::Leader::Gorgo)
-            ) {
+            let decay = if !unclaimed
+                && matches!(
+                    s.players().get(holder).unwrap().leader,
+                    Some(c6_rules::Leader::Alexander | c6_rules::Leader::Gorgo)
+                ) {
                 decay * 2
             } else {
                 decay
             };
-            world.decay_grievances(causer, holder, -decay.min(net.abs()));
+            world.decay_grievances(causer, holder, -decay.min(balance));
         }
     }
 }

@@ -200,6 +200,21 @@ fn occupation_reopens_an_incident_cancelled_at_exactly_zero() {
 }
 
 #[test]
+fn occupation_after_decay_only_counts_when_an_incident_establishes_a_holder() {
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let capital = found(w, A, 3);
+        found(w, A, 10);
+        found(w, B, 18);
+        w.set_met(A, B);
+        w.transfer_city(capital, B);
+        c6_sim::diplomacy::decay_grievances(w);
+        assert_eq!(w.state().diplomacy().get(B, A).grievances, 0);
+        w.add_grievances(A, B, 150);
+        assert_eq!(w.state().diplomacy().get(A, B).grievances, 153);
+    });
+}
+
+#[test]
 fn robot_tags_distinguish_the_maya_and_gorgo() {
     scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 4);
