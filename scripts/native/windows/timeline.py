@@ -102,9 +102,10 @@ def transitions(rows):
             if row["name"] == "player_operation":
                 operation = row if row["processed_at"] is not None else None
             elif operation and row["event_index"] < operation["processed_at"]:
-                # The report follows Start, including calls to other managers.
-                # The player operation has already requested all of those effects.
-                row["kind"] = "effect"
+                # Start may grant a foreign Eureka during patronage. The
+                # technology callback still asks that player what to research.
+                if not row.get("scope"):
+                    row["kind"] = "effect"
                 row["parent_action"] = operation["event_index"]
             elif row["name"] == "recruit_person":
                 # Recruitment can trigger a foreign Great Library boost

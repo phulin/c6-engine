@@ -174,6 +174,13 @@ class Timeline(unittest.TestCase):
         self.assertEqual([r["kind"] for r in result], ["action", "effect", "effect", "action"])
         self.assertEqual([r["parent_action"] for r in result[1:3]], [9, 9])
 
+    def test_foreign_research_choice_inside_patronage_is_an_input(self):
+        rows = [
+            dict(kind="action", event_index=9, name="player_operation", processed_at=15, owner=0),
+            dict(kind="action", event_index=12, name="research", scope=613, owner=1),
+        ]
+        self.assertEqual(list(transitions(rows))[-1]["kind"], "action")
+
     def test_player_request_is_distinct_from_execution(self):
         rejected = dict(name="player_operation", hash="5229c613", event_index=11, owner=5, step=7)
         accepted = dict(rejected, hash="f97c278b", event_index=14)
