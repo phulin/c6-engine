@@ -159,6 +159,23 @@ pub(super) fn scan<const ORDERED: bool>(
     height_at: impl Fn(PlotId) -> u8,
     visit: &mut impl FnMut(usize),
 ) {
+    walk::<ORDERED>(board, origin, radius, eye, height_at, |_, p, visible| {
+        if visible {
+            visit(p.index());
+        }
+    });
+}
+
+// The slot is independent of clipped edges and blockers, so a bit always
+// denotes the same relative hex and bit order is the native reveal order.
+pub(super) fn walk<const ORDERED: bool>(
+    board: &Board,
+    origin: PlotId,
+    radius: u32,
+    eye: u8,
+    height_at: impl Fn(PlotId) -> u8,
+    mut visit: impl FnMut(usize, PlotId, bool),
+) {
     let g = board.geometry();
     let range = radius.min(g.width() as u32 + g.height() as u32) as usize;
     let seam = near_seam(g, origin, radius);
@@ -236,9 +253,11 @@ pub(super) fn scan<const ORDERED: bool>(
                 level: obstruction.max(height),
                 half,
             };
-            if obstruction <= eye || height > obstruction {
-                visit(p.index());
-            }
+            visit(
+                7 + idx + step,
+                p,
+                obstruction <= eye || height > obstruction,
+            );
         }
         idx += 6 * r;
         std::mem::swap(&mut prev, &mut curr);

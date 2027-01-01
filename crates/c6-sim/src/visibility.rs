@@ -651,9 +651,9 @@ fn add_sources(
             crate::state::UnitInstance::Unit(id) => Some(id),
             crate::state::UnitInstance::Spy(_) => None,
         };
-        for &(plot, d) in &f.plots {
-            add(plot.index(), d, unit, player.id, f.source.plot, 1);
-        }
+        f.visit(sources, |plot, d| {
+            add(plot.index(), d, unit, player.id, f.source.plot, 1)
+        });
     }
     add_rings(state, player, add);
 }
@@ -794,6 +794,7 @@ pub(crate) fn refresh_changed(world: &mut WorldMut<'_>, player_mask: BitMask64, 
 /// Recreate only derived counts when loading a snapshot. No discoveries or RNG.
 pub(crate) fn hydrate(s: &GameState, rt: &mut SimRuntime) {
     let n = s.board().plot_count();
+    rt.unit_sight.init_origins(s);
     rt.unit_sight.rebuild(s, BitMask64(u64::MAX));
     for (id, p) in s.players().iter().filter(|(_, p)| p.alive) {
         let row = &mut rt.sight_paths[id.index()];
@@ -893,7 +894,10 @@ pub(crate) fn verify_sight(
             runtime
                 .unit_sight
                 .for_player(player)
-                .eq(rebuilt.for_player(player)),
+                .map(|(id, f)| (id, f.source, f.expand(&runtime.unit_sight)))
+                .eq(rebuilt
+                    .for_player(player)
+                    .map(|(id, f)| (id, f.source, f.expand(&rebuilt)))),
             "placement sight drifted for {pid:?}"
         );
         assert_eq!(player.detection, detection, "detection drifted for {pid:?}");

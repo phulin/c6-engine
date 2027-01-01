@@ -1,7 +1,7 @@
 //! Execution bookkeeping and reusable search storage.
 use crate::movement::{Arrival, navigation::Navigation, search::PathScratch};
 use crate::state::GameState;
-use c6_core::{BitMask64, BitSet, PlayerId, PlotId, UnitId};
+use c6_core::{BitMask64, BitSet, PlayerId, UnitId};
 
 /// Search storage is grown lazily, outside snapshots and the single-step hot path.
 #[derive(Clone, Debug, Default)]
@@ -10,8 +10,6 @@ pub struct SearchScratch {
     pub(crate) opening: Vec<(c6_core::CityId, crate::economy::OpeningYields)>,
     pub(crate) introductions: crate::visibility::contacts::Batch,
     pub(crate) spotted: Vec<UnitId>,
-    pub(crate) sight_plots: Vec<(PlotId, bool)>,
-    pub(crate) sight_positions: Vec<usize>,
 
     pub(crate) route: RouteBuffers,
     pub sight_buf: BitSet,
@@ -130,7 +128,7 @@ pub struct SimRuntime {
     mode: RuntimeMode,
     pub controller: Option<std::sync::Arc<dyn Controller>>,
     #[cfg(test)]
-    pub(crate) traced_steps: Option<Vec<PlotId>>,
+    pub(crate) traced_steps: Option<Vec<c6_core::PlotId>>,
     pub(crate) changes: crate::state::world_mut::Changes,
     pub(crate) camp_map: Option<crate::world::barbarians::CampMap>,
     pub(crate) spatial: crate::movement::SpatialScratch,

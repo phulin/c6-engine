@@ -38,10 +38,25 @@ pub(super) fn withdraw(
     let def = w.rules().unit(src.kind);
     let owner = src.owner;
     let offsets = &w.players().get(owner).unwrap().direct_detection_offsets;
-    if !def.flags.detects_concealed && !offsets.iter().any(|e| e.1 < 0) {
-        return;
+    if !offsets.iter().any(|e| e.1 < 0) {
+        if !def.flags.detects_concealed {
+            return;
+        }
+        if let Coverage::Local(mask) = old.plots
+            && new.is_some()
+            && mask.detected
+                == mask.visible & w.runtime().unit_sight.origins[src.plot.index()].detection(def)
+        {
+            return;
+        }
     }
-    for (plot, detected) in &mut old.plots {
+    if !matches!(old.plots, Coverage::List(_)) {
+        old.plots = Coverage::List(old.expand(&w.runtime().unit_sight));
+    }
+    let Coverage::List(plots) = &mut old.plots else {
+        unreachable!()
+    };
+    for (plot, detected) in plots {
         let plot = *plot;
         let debit =
             if def.flags.detects_concealed && w.board().geometry().distance(src.plot, plot) > 1 {
@@ -71,7 +86,11 @@ pub(super) fn withdraw(
                     .for_player(p)
                     .map(|(_, f)| f)
                     .chain(new)
-                    .filter(|f| f.plots.contains(&(plot, true)))
+                    .filter(|f| {
+                        let mut found = false;
+                        f.visit(&w.runtime().unit_sight, |p, d| found |= d && p == plot);
+                        found
+                    })
                     .count() as i32;
                 if remaining + prior + delta < 0 {
                     delta += 1;

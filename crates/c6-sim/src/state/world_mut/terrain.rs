@@ -154,7 +154,7 @@ impl WorldMut<'_> {
                 }
             }
         }
-        if old != feature {
+        if old.blocks_sight() != feature.blocks_sight() && self.board().landmark(plot).is_none() {
             preserve(self, Edit::Terrain(plot));
         }
         self.state.refresh_nearby_yields(plot);

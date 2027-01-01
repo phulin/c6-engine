@@ -4,6 +4,7 @@ use crate::state::reports::PlacedSight;
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Footprints {
+    pub(super) origins: Vec<masks::Origin>,
     pub(super) units: Vec<Option<Footprint>>,
     pub(super) viewers: Vec<BitMask64>,
     spies: Vec<Vec<Option<Footprint>>>,
@@ -54,13 +55,13 @@ impl Footprints {
             self.viewers[i] = shares_with(s, p.id);
             for &id in &p.units {
                 let slot = &mut self.units[id.index()];
-                let plots = slot.take().map(|f| f.plots).unwrap_or_default();
+                *slot = None;
                 if let Some(unit) = s.units().get(id).filter(|u| u.plot.is_some()) {
                     *slot = Some(restore(
                         s,
                         UnitInstance::Unit(id),
                         Source::resolve(s, unit),
-                        plots,
+                        &self.origins,
                     ));
                 }
             }
@@ -73,7 +74,12 @@ impl Footprints {
                     && let Some(plot) = crate::espionage::post_plot(s, at)
                 {
                     let src = spy_source(s, p.id, plot);
-                    row[idx] = Some(restore(s, UnitInstance::Spy(idx as u16), src, Vec::new()));
+                    row[idx] = Some(restore(
+                        s,
+                        UnitInstance::Spy(idx as u16),
+                        src,
+                        &self.origins,
+                    ));
                 }
             }
         }
@@ -110,12 +116,22 @@ fn restore(
     s: &GameState,
     key: UnitInstance,
     source: Source,
-    mut plots: Vec<(PlotId, bool)>,
+    origins: &[masks::Origin],
 ) -> Footprint {
-    plots.clear();
-    visit_placed(s, key, source, |i, d| {
-        plots.push((PlotId::from_index(i), d))
-    });
+    let plots = if let Some(saved) = stored(s, key, source) {
+        Coverage::List(saved.plots.to_vec())
+    } else if let Some(at) = origins
+        .get(source.plot.index())
+        .filter(|_| source.range <= masks::RANGE)
+    {
+        Coverage::Local(at.sight(s.rules(), source))
+    } else {
+        let mut plots = Vec::new();
+        source.visit(s.rules(), s.board(), s.districts(), |i, d| {
+            plots.push((PlotId::from_index(i), d))
+        });
+        Coverage::List(plots)
+    };
     Footprint { source, plots }
 }
 
@@ -128,10 +144,11 @@ pub(crate) fn preserve(w: &mut WorldMut, edit: Edit) {
     if !w.runtime().is_live() {
         return;
     }
-    let s = w.state();
+    let (s, rt) = w.split();
+    rt.unit_sight.update_origins(s, &edit);
     let mut records = Vec::new();
     for (_, player) in s.players().iter().filter(|(_, p)| p.alive) {
-        for (member, f) in w.runtime().unit_sight.for_player(player) {
+        for (member, f) in rt.unit_sight.for_player(player) {
             let src = f.source;
             let affected = match edit {
                 Edit::District(p) => src.plot == p,
@@ -143,22 +160,30 @@ pub(crate) fn preserve(w: &mut WorldMut, edit: Edit) {
                 }
                 continue;
             }
-            let mut prior = f.plots.iter();
-            let mut same = true;
-            src.visit(w.rules(), s.board(), s.districts(), |i, d| {
-                same &= prior.next() == Some(&(PlotId::from_index(i), d))
-            });
-            if !same || prior.next().is_some() {
-                records.push(PlacedSight {
-                    owner: src.owner,
-                    member,
-                    origin: src.plot,
-                    range: src.range,
-                    through: src.through,
-                    kind: src.kind,
-                    plots: f.plots.as_slice().into(),
+            if let Coverage::Local(old) = f.plots {
+                if rt.unit_sight.mask(s.rules(), src) == Some(old) {
+                    continue;
+                }
+            } else {
+                let plots = f.expand(&rt.unit_sight);
+                let mut prior = plots.iter();
+                let mut same = true;
+                src.visit(s.rules(), s.board(), s.districts(), |i, d| {
+                    same &= prior.next() == Some(&(PlotId::from_index(i), d));
                 });
+                if same && prior.next().is_none() {
+                    continue;
+                }
             }
+            records.push(PlacedSight {
+                owner: src.owner,
+                member,
+                origin: src.plot,
+                range: src.range,
+                through: src.through,
+                kind: src.kind,
+                plots: f.expand(&rt.unit_sight).into_boxed_slice(),
+            });
         }
     }
     if records != s.placed_sight() {
