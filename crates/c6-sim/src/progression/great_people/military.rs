@@ -267,13 +267,14 @@ pub(super) fn reinforce_districts(
         }
         let plot = d.plot;
         let unit = world::spawn_unit(w, owner, kind, plot, None);
-        // Túpac Amaru can levy a Musketman on an enemy Harbor.
-        // Windows 53, 1785786 places it embarked with no moves left.
+        // InitUnit finishes moves before placement. A submerged district
+        // can still have a land domain (Windows 52, T444).
+        crate::movement::finish_unit_moves(w, unit);
         if w.state().board().is_navigable_water(plot)
+            && !w.state().board().submerged_land_domain.contains(plot.index())
             && crate::movement::can_embark(w.state(), unit)
         {
             w.set_unit_embarked(unit, true);
-            crate::movement::finish_unit_moves(w, unit);
         }
         crate::progression::unit_created(w, unit);
         crate::combat::history::trained(w, unit);
