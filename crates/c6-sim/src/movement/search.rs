@@ -49,7 +49,8 @@ pub struct Arrival {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Label {
-    steps: u32,
+    // PathCost for military influence, step count for other searches.
+    rank: u32,
     at: Arrival,
     parent: u32,
     prior: u32,
@@ -154,8 +155,10 @@ impl PathScratch {
         best
     }
     #[inline(always)]
-    fn pop(&mut self) -> Option<u32> {
-        if self.stride != 0 {
+    fn pop(&mut self, q: &Query<'_>) -> Option<u32> {
+        if q.military_influence.is_some() {
+            self.ordered.open.pop()
+        } else if self.stride != 0 {
             self.dial.pop()
         } else {
             self.heap.pop()
@@ -170,10 +173,48 @@ impl PathScratch {
         } else {
             NONE
         };
+        if let Some(mode) = q.military_influence {
+            // PlotsOnly keeps one node per plot. Routes with equal PathCost
+            // can have different movement left, so use XP2 open-list ties.
+            let rank = if parent == NONE {
+                0
+            } else {
+                let from = self.labels[parent as usize];
+                let cost = from.at.remaining - at.remaining;
+                from.rank
+                    .saturating_add(ordered::edge_score(q, &mode, at, cost))
+            };
+            let open = &mut self.ordered.open;
+            let label = Label {
+                rank,
+                at,
+                parent,
+                prior: NONE,
+                stale: false,
+            };
+            if prior != NONE {
+                if self.labels[prior as usize].rank > rank {
+                    self.labels[prior as usize] = label;
+                    if let Some(i) = open.iter().position(|&n| n == prior) {
+                        super::queue::decrease(open, i, rank, |&n| self.labels[n as usize].rank);
+                    }
+                }
+            } else {
+                let id = self.labels.len() as u32;
+                *slot = (self.generation, id);
+                let i = super::queue::insertion(open, (rank, rank), |&n| {
+                    let rank = self.labels[n as usize].rank;
+                    (rank, rank)
+                });
+                open.insert(i, id);
+                self.labels.push(label);
+            }
+            return;
+        }
         let steps = if parent == NONE {
             0
         } else {
-            self.labels[parent as usize].steps + 1
+            self.labels[parent as usize].rank + 1
         };
         let mut cur = prior;
         // An earlier legal stop can wait and depart with its local allowance.
@@ -184,10 +225,10 @@ impl PathScratch {
             if !old.stale {
                 let tied =
                     self.stride != 0 && old.at.turn == at.turn && old.at.remaining == at.remaining;
-                if (!tied || old.steps <= steps) && q.dominates::<SOLO>(old.at, at) {
+                if (!tied || old.rank <= steps) && q.dominates::<SOLO>(old.at, at) {
                     return;
                 }
-                if (!tied || steps <= old.steps) && q.dominates::<SOLO>(at, old.at) {
+                if (!tied || steps <= old.rank) && q.dominates::<SOLO>(at, old.at) {
                     old.stale = true;
                 }
             }
@@ -196,7 +237,7 @@ impl PathScratch {
         let id = self.labels.len() as u32;
         *slot = (self.generation, id);
         self.labels.push(Label {
-            steps,
+            rank: steps,
             at,
             parent,
             prior,
@@ -543,7 +584,7 @@ struct Query<'a> {
     landing_start: bool,
     pack_tie: bool,
     attack_reach: bool,
-    military_influence: Option<(&'a GameState, &'a Unit)>,
+    military_influence: Option<Projection<'a>>,
     ranged_influence: bool,
 }
 
@@ -656,7 +697,10 @@ impl Query<'_> {
         };
         let slot = s.heads[to.index() * 2
             + (self.profile.lead.domain == c6_rules::Domain::Land && !destination.land()) as usize];
-        if (SOLO || self.landing.is_none()) && slot.0 == s.generation {
+        if self.military_influence.is_none()
+            && (SOLO || self.landing.is_none())
+            && slot.0 == s.generation
+        {
             let best = s.labels[slot.1 as usize].at;
             let cheapest = Mp::from_q8(self.min_edge);
             if best.turn <= a.turn
@@ -676,9 +720,14 @@ impl Query<'_> {
         let mut edge = self.nav.edge_tiles(a.plot, from, destination, to, dir);
         // PathNodeAdd calls IsValidLocation before reporting positions
         // to PlotsOnly. Its territory test reads even an unseen owner.
-        if let Some((state, mover)) = self.military_influence
+        if let Some(Projection {
+            state, u: mover, ..
+        }) = self.military_influence
             && !self.nav.explored(to)
         {
+            // PathValid checks the cliff only when the child is revealed.
+            // PlotsOnly still validates placement on the actual destination.
+            edge.from = edge.from.without_cliffs();
             edge.owner = state.board().owner(to);
             edge.closed = !super::borders::can_enter(state, mover.owner, edge.owner);
         }
@@ -847,6 +896,21 @@ pub(super) fn run<const SINGLE: bool>(
         &mut current
     };
     let start = prepared.cursor.plot;
+    let Some(player) = state.players().get(u.owner) else {
+        return false;
+    };
+    let project = |policy| Projection {
+        ring,
+        policy,
+        u,
+        state,
+        visible: &player.visible,
+        revealed: &player.discovered,
+        prefer_land: (automated || player.human_difficulty.is_none())
+            && (r.unit(u.kind).domain == c6_rules::Domain::Land
+                || prepared.land_remaining.is_some()),
+    };
+    let influence = military_influence.then(|| project(MovementPolicy::KNOWN.route));
     let (goal, bound, fields) = match target {
         Target::Candidate {
             end: goal, path, ..
@@ -856,9 +920,6 @@ pub(super) fn run<const SINGLE: bool>(
         }
         Target::Test(_) | Target::Ring(..) => unreachable!("converted to an order above"),
         Target::Order { goal, policy, .. } => {
-            let Some(player) = state.players().get(u.owner) else {
-                return false;
-            };
             if policy.attack == AttackPermission::Preview
                 && goal.is_none_or(|p| {
                     p.index() >= state.board().plot_count() || !player.visible.contains(p.index())
@@ -866,18 +927,7 @@ pub(super) fn run<const SINGLE: bool>(
             {
                 return false;
             }
-            projection = Some(Projection {
-                ring,
-                policy,
-                u,
-                state,
-
-                visible: &player.visible,
-                revealed: &player.discovered,
-                prefer_land: (automated || player.human_difficulty.is_none())
-                    && (r.unit(u.kind).domain == c6_rules::Domain::Land
-                        || prepared.land_remaining.is_some()),
-            });
+            projection = Some(project(policy));
             (
                 goal,
                 (goal.is_none() && ring.is_none()).then_some(
@@ -1081,7 +1131,7 @@ pub(super) fn run<const SINGLE: bool>(
         max_mp: maximum.q8().max(1),
         min_edge,
         attack_reach,
-        military_influence: military_influence.then_some((state, u)),
+        military_influence: influence,
         ranged_influence,
         pack_tie: maximum.max(remaining).q8() <= u16::MAX as u32,
         fresh,
@@ -1214,10 +1264,15 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
     limit: usize,
 ) -> bool {
     let (nav, geom, bound, goal, start) = (q.nav, q.geom, q.bound, q.goal, origin.plot);
-    s.reset(geom.plot_count(), bound, capacity);
+    s.ordered.open.clear();
+    s.reset(
+        geom.plot_count(),
+        bound.filter(|_| q.military_influence.is_none()),
+        capacity,
+    );
     s.insert::<SOLO>(q, origin, NONE);
     let mut expanded = 0usize;
-    while let Some(id) = s.pop() {
+    while let Some(id) = s.pop(q) {
         let label = s.labels[id as usize];
         if label.stale {
             continue;
@@ -1237,9 +1292,11 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
         // Placement checks the live layer before PlotsOnly receives
         // a position. A revealed invalid location also blocks transit
         // through it, even in fog (Windows 56, 1456286).
-        if q.military_influence
-            .is_some_and(|(state, mover)| mover.embarked && embarked_defender(state, mover, a.plot))
-        {
+        if q.military_influence.is_some_and(
+            |Projection {
+                 state, u: mover, ..
+             }| mover.embarked && embarked_defender(state, mover, a.plot),
+        ) {
             continue;
         }
         if bound.is_some()
@@ -1248,7 +1305,7 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
             && s.emitted[a.plot.index()] != s.generation
             // BreadthFirstPlanningNodeAdd allows transit through a neutral
             // stack but only reports a friendly stack led by our own unit.
-            && !q.military_influence.is_some_and(|(state, mover)| {
+            && !q.military_influence.is_some_and(|Projection {state, u: mover,..}| {
                 nav.conflict(&q.profile, a.plot)
                     && state.units_at(a.plot)
                         .filter_map(|id| state.units().get(id))

@@ -349,9 +349,12 @@ impl Query<'_> {
         // PathValid checks the staging plot when a visible defender
         // obstructs the path. A friendly stack allows transit but cannot
         // stage that attack (Windows 56, 315001).
-        if self.military_influence.is_some()
+        if let Some(mode) = self.military_influence
             && label.parent != NONE
-            && edge.occupants.defender(self.profile.formations)
+            && (edge.occupants.defender(self.profile.formations)
+                || edge.to.city()
+                    && edge.guarded == Some(true)
+                    && mode.visible.contains(to.index()))
             && self.nav.conflict(&self.profile, a.plot)
         {
             return;

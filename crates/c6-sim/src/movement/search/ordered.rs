@@ -40,7 +40,7 @@ impl Node {
 pub(super) struct Queue {
     nodes: Vec<Node>,
     // Most expensive first so removal at the head is constant time.
-    open: Vec<u32>,
+    pub(super) open: Vec<u32>,
 }
 
 impl Queue {
@@ -79,7 +79,7 @@ impl Queue {
     }
 }
 
-fn edge_score(q: &Query<'_>, mode: &Projection<'_>, at: Arrival, cost: Mp) -> u32 {
+pub(super) fn edge_score(q: &Query<'_>, mode: &Projection<'_>, at: Arrival, cost: Mp) -> u32 {
     let p = at.plot;
     let known = mode.revealed.contains(p.index());
     let tile = q.nav.tile(p);
