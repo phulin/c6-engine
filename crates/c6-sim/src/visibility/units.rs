@@ -215,6 +215,7 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
     let Some(source) = ch.after.as_ref().or(ch.before.as_ref()) else {
         return;
     };
+    let arrival = ch.member.and(ch.after.as_ref()).map(|f| f.source);
     let donor = source.source.owner;
     let mut recipients = viewers;
     recipients.remove(donor.index());
@@ -268,10 +269,25 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
         }
     }
 
-    // New sight overlaps the previous footprint until the move finishes.
-    // Keep both in the live index so nested moves and grants see exactly
-    // the prefix that has been applied.
-    if let Some(new) = &ch.after {
+    // Without a first sight there is no contact or discovery callback to
+    // observe the intermediate placement. Cancel matching paths in place.
+    if let (Some(member), Some(old), Some(new)) = (ch.member, &mut ch.before, &ch.after)
+        && observers.iter().all(|(pid, _)| {
+            let paths = &world.runtime().sight_paths[pid.index()];
+            new.plots.iter().all(|(p, _)| paths[p.index()].visible != 0)
+                && world
+                    .players()
+                    .get(*pid)
+                    .unwrap()
+                    .detection_offsets
+                    .is_empty()
+        })
+    {
+        replace_visible(world, observers, old, new);
+        *slot(world, member, donor) = ch.after.take();
+    } else if let Some(new) = &ch.after {
+        // Reveals can move the same unit recursively. Keep both footprints
+        // indexed until the last callback has observed the applied prefix.
         let src = new.source;
         let old_len = if let Some(member) = ch.member {
             let mut plots = ch
@@ -376,13 +392,46 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
     if !cold.is_empty() {
         contacts::Batch::default().finish(world, BitMask64(u64::MAX));
     }
-    if ch.member.is_some()
-        && let Some(new) = &ch.after
-    {
-        contacts::arrival(world, new.source.owner, new.source.plot);
+    if let Some(source) = arrival {
+        contacts::arrival(world, source.owner, source.plot);
     }
     if let Some(spare) = ch.after.or(ch.before) {
         world.runtime_mut().scratch.sight_plots = spare.plots;
+    }
+}
+
+fn replace_visible(
+    w: &mut WorldMut<'_>,
+    observers: &[(PlayerId, Option<super::Discoveries>)],
+    old: &mut Footprint,
+    new: &Footprint,
+) {
+    let mut positions = std::mem::take(&mut w.runtime_mut().scratch.sight_positions);
+    positions.resize(w.board().plot_count(), 0);
+    for (index, &(p, _)) in old.plots.iter().enumerate() {
+        positions[p.index()] = index;
+    }
+    for &(p, detected) in &new.plots {
+        // Check the entry itself so the scratch index never needs clearing.
+        // A change in detection at the same plot still needs both operations.
+        if let Some(entry) = old.plots.get_mut(positions[p.index()])
+            && *entry == (p, detected)
+        {
+            entry.0 = PlotId::NONE;
+            continue;
+        }
+        for &(pid, _) in observers {
+            if detected {
+                w.adjust_detection(pid, p, 1, true, false);
+            }
+            w.runtime_mut().sight_paths[pid.index()][p.index()].visible += 1;
+        }
+    }
+    w.runtime_mut().scratch.sight_positions = positions;
+    for &(p, detected) in &old.plots {
+        if p.is_some() {
+            remove_plot(w, observers, p, detected, false);
+        }
     }
 }
 

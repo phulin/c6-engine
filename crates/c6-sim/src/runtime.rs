@@ -10,6 +10,7 @@ pub struct SearchScratch {
     pub(crate) introductions: crate::visibility::contacts::Batch,
     pub(crate) spotted: Vec<UnitId>,
     pub(crate) sight_plots: Vec<(PlotId, bool)>,
+    pub(crate) sight_positions: Vec<usize>,
 
     pub(crate) route: RouteBuffers,
     pub sight_buf: BitSet,
