@@ -1,4 +1,4 @@
-use super::WorldMut;
+use super::{Player, WorldMut};
 
 use c6_core::{CityId, CivicKind, GovernmentKind, PlayerId, PolicyKind, ResourceKind, TechKind};
 use c6_core::{EntityId, UnitId};
@@ -6,6 +6,24 @@ use c6_rules::{Difficulty, PolicySlotKind};
 
 use c6_rules::CityState;
 impl WorldMut<'_> {
+    // Only for changes that need a player revision and no other invalidation.
+    fn update_player<R>(&mut self, id: PlayerId, update: impl FnOnce(&mut Player) -> R) -> R {
+        let result = update(self.state.players.get_mut(id).expect("live player"));
+        self.state.touch_player(id);
+        result
+    }
+
+    pub(super) fn update_player_if_present(
+        &mut self,
+        id: PlayerId,
+        update: impl FnOnce(&mut Player),
+    ) {
+        if let Some(player) = self.state.players.get_mut(id) {
+            update(player);
+            self.state.touch_player(id);
+        }
+    }
+
     pub fn retain_city_specialty_requirements(
         &mut self,
         id: PlayerId,
@@ -210,15 +228,14 @@ impl WorldMut<'_> {
         turn: u32,
         slots: &[crate::state::PolicyPlacement],
     ) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             if price > 0 {
                 p.gold -= price;
                 p.policy_unlocked_this_turn = true;
             }
             p.last_policy_change = Some(turn);
             p.set_policy_slots(slots);
-            self.state.touch_player(id);
-        }
+        });
     }
 
     pub fn set_great_person_earnings(
@@ -227,11 +244,10 @@ impl WorldMut<'_> {
         earned: [i32; c6_rules::GreatPersonClass::COUNT],
         fractions: crate::state::great_people::Fractions,
     ) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.gp_earned = earned;
             p.gp_fractions = fractions;
-            self.state.touch_player(id);
-        }
+        });
     }
 
     pub fn add_great_person_earned(
@@ -240,11 +256,10 @@ impl WorldMut<'_> {
         class: c6_rules::GreatPersonClass,
         points: i32,
     ) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             let amount = &mut p.gp_earned[class as usize];
             *amount = amount.saturating_add(points);
-            self.state.touch_player(id);
-        }
+        });
     }
 
     pub fn attach_nalanda_reward(&mut self, id: PlayerId, attach: bool, grant: bool) -> bool {
@@ -260,25 +275,20 @@ impl WorldMut<'_> {
     }
 
     pub fn complete_lagrange_laser(&mut self, id: PlayerId) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.space.lagrange_lasers = p.space.lagrange_lasers.saturating_add(1);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| {
+            p.space.lagrange_lasers = p.space.lagrange_lasers.saturating_add(1)
+        });
     }
     pub fn set_space_stage(&mut self, id: PlayerId, stage: u8) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.space.space_stage = stage;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.space.space_stage = stage);
     }
     pub fn advance_expedition(&mut self, id: PlayerId, speed: u16) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.space.expedition_distance = p.space.expedition_distance.saturating_add(speed);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| {
+            p.space.expedition_distance = p.space.expedition_distance.saturating_add(speed)
+        });
     }
     pub fn record_promotion_choice(&mut self, id: PlayerId, promotion: c6_core::PromotionKind) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             if let Some((_, n)) = p
                 .promotion_history
                 .iter_mut()
@@ -288,17 +298,15 @@ impl WorldMut<'_> {
             } else {
                 p.promotion_history.push((promotion, 1));
             }
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn consume_influence_for_envoys(&mut self, id: PlayerId, threshold: i32, envoys: u16) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             while threshold > 0 && p.influence_points >= threshold {
                 p.influence_points -= threshold;
                 p.set_envoys_available(p.envoys_available.saturating_add(envoys));
             }
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn grant_building_government_legacy(
         &mut self,
@@ -307,11 +315,10 @@ impl WorldMut<'_> {
         tier: u8,
     ) {
         let rules = self.state.rules();
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.grant_plaza_title(Some(building));
             crate::progression::government::unlock_legacy(rules, p, tier);
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn trigger_player_boost(&mut self, id: PlayerId, reward: c6_rules::boosts::Reward) -> bool {
         use c6_rules::boosts::Reward::*;
@@ -359,15 +366,14 @@ impl WorldMut<'_> {
         true
     }
     pub fn cap_stockpile(&mut self, id: PlayerId, cap: i32, held: [i32; 64]) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             for (amount, reserved) in p.strategic_stock.iter_mut().zip(held) {
                 *amount = (*amount).min(cap + reserved);
             }
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn record_resource_rates(&mut self, id: PlayerId, extracted: bool, rates: [i32; 64]) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             let rows = if extracted {
                 &mut p.extracted_resources
             } else {
@@ -379,14 +385,12 @@ impl WorldMut<'_> {
                     rows.push((ResourceKind::new(i as u16), amount));
                 }
             }
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn credit_stockpile(&mut self, id: PlayerId, resource: ResourceKind, amount: i32) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.strategic_stock[resource.index()] += amount;
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn settle_unit_upkeep(
         &mut self,
@@ -450,7 +454,7 @@ impl WorldMut<'_> {
         top: bool,
         bottom: bool,
     ) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             let b = &mut p.competition_rewards;
             use c6_rules::CompetitionKind::*;
             match kind {
@@ -476,8 +480,7 @@ impl WorldMut<'_> {
                 }
                 _ => {}
             }
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn spend_currency(
         &mut self,
@@ -485,13 +488,12 @@ impl WorldMut<'_> {
         currency: crate::economy::Currency,
         amount: i64,
     ) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             match currency {
                 crate::economy::Currency::Gold => p.change_gold(-amount),
                 crate::economy::Currency::Faith => p.change_faith(-amount),
             };
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn record_completed_tech(&mut self, id: PlayerId, def: &c6_rules::TechDef) {
         if let Some(p) = self.state.players.get_mut(id) {
@@ -510,7 +512,7 @@ impl WorldMut<'_> {
         }
     }
     pub fn finish_civic(&mut self, id: PlayerId, civic: CivicKind, opens: bool) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.finish_civic(civic);
             if p.government_review != crate::state::GovernmentReview::Considered {
                 p.government_review = if opens {
@@ -520,8 +522,7 @@ impl WorldMut<'_> {
                 };
             }
             p.policy_unlocked_this_turn = true;
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn record_concert(
         &mut self,
@@ -549,23 +550,19 @@ impl WorldMut<'_> {
         }
     }
     pub fn set_tourism_departed(&mut self, id: PlayerId, value: i32) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.tourism.departed = value;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.tourism.departed = value);
     }
     pub fn change_tourism_departed(&mut self, id: PlayerId, delta: i32) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.tourism.departed += delta;
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn add_tourism_location_records(
         &mut self,
         id: PlayerId,
         entries: &[(c6_core::PlotId, i32)],
     ) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             for &(plot, amount) in entries {
                 if let Some(location) = p.tourism.locations.iter_mut().find(|l| l.plot == plot) {
                     location.lifetime = location.lifetime.wrapping_add(amount);
@@ -579,14 +576,10 @@ impl WorldMut<'_> {
                         });
                 }
             }
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn set_tourism_alliance(&mut self, id: PlayerId, q8: i64) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.tourism.alliance_q8 = q8;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.tourism.alliance_q8 = q8);
     }
     pub fn set_tourism_flow(
         &mut self,
@@ -595,13 +588,12 @@ impl WorldMut<'_> {
         total: i64,
         flow: crate::state::entities::TourismFlow,
     ) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.cumulative_tourism[target.index()] = total;
             let n = p.cumulative_tourism.len();
             p.tourism.from.resize(n, Default::default());
             p.tourism.from[target.index()] = flow;
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn settle_tourism_visitors(
         &mut self,
@@ -630,10 +622,9 @@ impl WorldMut<'_> {
         }
     }
     pub fn spend_strategic_stock(&mut self, id: PlayerId, resource: ResourceKind, amount: i32) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.strategic_stock[resource.index()] -= amount;
-            self.state.touch_player(id);
-        }
+        });
     }
     pub(crate) fn first_post_boost(&mut self, id: PlayerId, owner: PlayerId) -> bool {
         self.state
@@ -662,10 +653,9 @@ impl WorldMut<'_> {
         self.state.touch_player(id);
     }
     pub fn add_primary_regions(&mut self, id: PlayerId, regions: &[u16]) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.primary_regions.extend_from_slice(regions);
-            self.state.touch_player(id);
-        }
+        });
     }
 
     pub fn mark_player_revived(&mut self, id: PlayerId, revived: PlayerId) -> bool {
@@ -687,108 +677,66 @@ impl WorldMut<'_> {
         resource: ResourceKind,
         amount: i32,
     ) {
-        if let Some(p) = self.state.players.get_mut(from) {
+        self.update_player_if_present(from, |p| {
             p.strategic_stock[resource.index()] =
                 (p.strategic_stock[resource.index()] - amount).max(0);
-            self.state.touch_player(from);
-        }
-        if let Some(p) = self.state.players.get_mut(to) {
+        });
+        self.update_player_if_present(to, |p| {
             p.strategic_stock[resource.index()] += amount;
-            self.state.touch_player(to);
-        }
+        });
     }
 
     pub fn multiply_gold_balance_percent(&mut self, id: PlayerId, percent: i64) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             let ticks = p.gold_precise() / crate::state::income::TICK;
             let adjusted =
                 (ticks.saturating_mul(100 + i64::from(percent)) / 100).min(i64::from(i32::MAX));
             p.set_gold_precise(adjusted * crate::state::income::TICK);
-            self.state.touch_player(id);
-        }
+        });
     }
 
     pub fn set_gold(&mut self, id: PlayerId, value: i64) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_gold(value);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.set_gold(value));
     }
     pub fn change_gold(&mut self, id: PlayerId, delta: i64) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.change_gold(delta);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.change_gold(delta));
     }
     pub fn set_gold_precise(&mut self, id: PlayerId, value: i64) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_gold_precise(value);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.set_gold_precise(value));
     }
     pub fn set_faith(&mut self, id: PlayerId, value: i64) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_faith(value);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.set_faith(value));
     }
     pub fn change_faith(&mut self, id: PlayerId, delta: i64) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.change_faith(delta);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.change_faith(delta));
     }
     pub fn set_faith_precise(&mut self, id: PlayerId, value: i64) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_faith_precise(value);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.set_faith_precise(value));
     }
     pub fn set_lifetime_culture(&mut self, id: PlayerId, value: i64) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_lifetime_culture(value);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.set_lifetime_culture(value));
     }
     pub fn set_lifetime_culture_precise(&mut self, id: PlayerId, value: i64) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_lifetime_culture_precise(value);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.set_lifetime_culture_precise(value));
     }
     pub fn set_treasury_income(
         &mut self,
         id: PlayerId,
         value: crate::state::income::TreasuryIncome,
     ) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_treasury_income(value);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.set_treasury_income(value));
     }
     pub fn change_diplomatic_favor(&mut self, id: PlayerId, delta: i32) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.change_diplomatic_favor(delta);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.change_diplomatic_favor(delta));
     }
     pub fn change_diplomatic_victory_points(&mut self, id: PlayerId, delta: i32) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.change_diplomatic_victory_points(delta);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.change_diplomatic_victory_points(delta));
     }
     pub fn set_envoys_available(&mut self, id: PlayerId, value: u16) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_envoys_available(value);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.set_envoys_available(value));
     }
     pub fn set_governor_titles(&mut self, id: PlayerId, value: u8) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_governor_titles(value);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.set_governor_titles(value));
     }
     pub fn set_human_difficulty(&mut self, id: PlayerId, value: Option<Difficulty>) {
         if let Some(p) = self.state.players.get_mut(id) {
@@ -805,29 +753,17 @@ impl WorldMut<'_> {
         }
     }
     pub fn set_current_tech(&mut self, id: PlayerId, value: Option<TechKind>) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_current_tech(value);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.set_current_tech(value));
     }
     pub fn set_tech_queue(&mut self, id: PlayerId, value: &[TechKind]) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_tech_queue(value);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.set_tech_queue(value));
     }
 
     pub fn set_current_civic(&mut self, id: PlayerId, value: Option<CivicKind>) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_current_civic(value);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.set_current_civic(value));
     }
     pub fn set_civic_queue(&mut self, id: PlayerId, value: &[CivicKind]) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_civic_queue(value);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.set_civic_queue(value));
     }
 
     pub fn set_government(&mut self, id: PlayerId, value: GovernmentKind) {
@@ -846,10 +782,7 @@ impl WorldMut<'_> {
         }
     }
     pub fn set_additional_policy_slots(&mut self, id: PlayerId, value: Vec<PolicySlotKind>) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_additional_policy_slots(value);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.set_additional_policy_slots(value));
     }
     pub fn remove_policy(&mut self, id: PlayerId, position: usize) {
         if let Some(p) = self.state.players.get_mut(id) {
@@ -859,22 +792,19 @@ impl WorldMut<'_> {
         }
     }
     pub fn enact_policy(&mut self, id: PlayerId, policy: PolicyKind) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.enact_policy(policy);
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn grant_plaza_title(&mut self, id: PlayerId, building: Option<c6_core::BuildingKind>) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.grant_plaza_title(building);
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn remember_government(&mut self, id: PlayerId, tier: u8, government: GovernmentKind) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.remember_government(tier, government);
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn set_policy_adjacency(
         &mut self,
@@ -889,40 +819,26 @@ impl WorldMut<'_> {
         }
     }
     pub fn change_reserved_resource(&mut self, id: PlayerId, resource: ResourceKind, delta: i32) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.change_reserved_resource(resource, delta);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.change_reserved_resource(resource, delta));
     }
     pub fn record_building_construction(&mut self, id: PlayerId) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.record_building_construction();
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, Player::record_building_construction);
     }
     pub fn record_wonder_construction(&mut self, id: PlayerId) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.record_wonder_construction();
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, Player::record_wonder_construction);
     }
     pub fn record_specialty_district(&mut self, id: PlayerId) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.record_specialty_district();
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, Player::record_specialty_district);
     }
     pub fn record_project(&mut self, id: PlayerId, kind: c6_core::ProjectKind) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.record_project(kind);
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn record_training(&mut self, id: PlayerId, kind: c6_core::UnitKind) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.record_training(kind);
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn record_unit_production_rounding(
         &mut self,
@@ -930,10 +846,9 @@ impl WorldMut<'_> {
         kind: c6_core::UnitKind,
         delta: i32,
     ) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.record_unit_production_rounding(kind, delta);
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn change_government(
         &mut self,
@@ -950,40 +865,22 @@ impl WorldMut<'_> {
         }
     }
     pub fn set_tech_progress_precise(&mut self, id: PlayerId, index: usize, value: i64) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_tech_progress_precise(index, value);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.set_tech_progress_precise(index, value));
     }
     pub fn set_civic_progress_precise(&mut self, id: PlayerId, index: usize, value: i64) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_civic_progress_precise(index, value);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.set_civic_progress_precise(index, value));
     }
     pub fn set_science_overflow_precise(&mut self, id: PlayerId, value: i64) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_science_overflow_precise(value);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.set_science_overflow_precise(value));
     }
     pub fn set_culture_overflow_precise(&mut self, id: PlayerId, value: i64) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_culture_overflow_precise(value);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.set_culture_overflow_precise(value));
     }
     pub fn set_science_overflow(&mut self, id: PlayerId, value: i32) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_science_overflow(value);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.set_science_overflow(value));
     }
     pub fn set_culture_overflow(&mut self, id: PlayerId, value: i32) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_culture_overflow(value);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.set_culture_overflow(value));
     }
 
     pub fn set_active_policies(&mut self, id: PlayerId, policies: Vec<PolicyKind>) {
@@ -1006,32 +903,20 @@ impl WorldMut<'_> {
             self.loadout_changed(id, previous, None);
         }
     }
-}
 
-impl WorldMut<'_> {
     pub fn set_trade_capacity(&mut self, id: PlayerId, value: u8) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.trade_capacity = value;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.trade_capacity = value);
     }
     pub fn add_trade_capacity(&mut self, id: PlayerId, value: u8) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.trade_capacity = p.trade_capacity.saturating_add(value);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| {
+            p.trade_capacity = p.trade_capacity.saturating_add(value)
+        });
     }
     pub fn set_policy_unlocked_this_turn(&mut self, id: PlayerId, value: bool) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.policy_unlocked_this_turn = value;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.policy_unlocked_this_turn = value);
     }
     pub fn set_district_discounts(&mut self, id: PlayerId, value: Option<c6_core::BitMask64>) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.district_discounts = value;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.district_discounts = value);
     }
     pub fn set_free_luxuries(&mut self, id: PlayerId, value: Vec<(ResourceKind, u8)>) {
         if let Some(p) = self.state.players.get_mut(id) {
@@ -1049,41 +934,25 @@ impl WorldMut<'_> {
         }
     }
     pub fn set_strategic_stock(&mut self, id: PlayerId, resource: ResourceKind, value: i32) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.strategic_stock[resource.index()] = value;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.strategic_stock[resource.index()] = value);
     }
     pub fn change_strategic_stock(&mut self, id: PlayerId, resource: ResourceKind, delta: i32) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             let n = &mut p.strategic_stock[resource.index()];
             *n = n.saturating_add(delta);
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn set_government_review(&mut self, id: PlayerId, value: crate::state::GovernmentReview) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.government_review = value;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.government_review = value);
     }
     pub fn set_original_capital(&mut self, id: PlayerId, value: CityId) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.original_capital = value;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.original_capital = value);
     }
     pub fn set_center_arrival(&mut self, id: PlayerId, value: c6_core::UnitId) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.center_arrival = value;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.center_arrival = value);
     }
     pub fn set_founding_grants(&mut self, id: PlayerId, value: c6_rules::FoundingGrants) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.founding_grants = value;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.founding_grants = value);
     }
     pub fn set_military_strengths(
         &mut self,
@@ -1094,14 +963,13 @@ impl WorldMut<'_> {
         land: i32,
         without_gold: i32,
     ) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.military_strength = total;
             p.air_military_strength = air;
             p.naval_military_strength = sea;
             p.land_military_strength = land;
             p.military_strength_without_gold = without_gold;
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn record_military_strength(
         &mut self,
@@ -1110,51 +978,32 @@ impl WorldMut<'_> {
         melee: i16,
         ranged: i16,
     ) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.highest_bombard_strength = p.highest_bombard_strength.max(bombard);
             p.highest_melee_strength = p.highest_melee_strength.max(melee);
             p.highest_ranged_strength = p.highest_ranged_strength.max(ranged);
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn set_envoys_considered(&mut self, id: PlayerId, value: bool) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.envoys_considered = value;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.envoys_considered = value);
     }
     pub fn save_score(&mut self, id: PlayerId, turn: u32, score: i32) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.save_score(turn, score);
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn record_favor_at_activation(&mut self, id: PlayerId) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.record_favor_at_activation();
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, Player::record_favor_at_activation);
     }
     pub fn set_civic_agenda(&mut self, id: PlayerId, agenda: Option<c6_rules::RandomAgenda>) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.civic_agenda = agenda;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.civic_agenda = agenda);
     }
-}
 
-impl WorldMut<'_> {
     pub fn set_last_domestic_tourism(&mut self, id: PlayerId, value: i32) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.tourism.last_domestic = value;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.tourism.last_domestic = value);
     }
     pub fn set_cumulative_tourism(&mut self, id: PlayerId, other: PlayerId, value: i64) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.cumulative_tourism[other.index()] = value;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.cumulative_tourism[other.index()] = value);
     }
 
     pub fn set_pending_civic_agenda(
@@ -1162,58 +1011,41 @@ impl WorldMut<'_> {
         id: PlayerId,
         agenda: Option<c6_rules::RandomAgenda>,
     ) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.pending_civic_agenda = agenda;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.pending_civic_agenda = agenda);
     }
 
     pub fn set_diplomatic_favor(&mut self, id: PlayerId, value: i32) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.diplomatic_favor = value;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.diplomatic_favor = value);
     }
-}
 
-impl WorldMut<'_> {
     pub fn increase_envoys(&mut self, id: PlayerId, count: u16) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_envoys_available(p.envoys_available.saturating_add(count));
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| {
+            p.set_envoys_available(p.envoys_available.saturating_add(count))
+        });
     }
     pub fn set_religion_progress(
         &mut self,
         id: PlayerId,
         value: crate::state::religion::ReligionProgress,
     ) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.religion_progress = value;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.religion_progress = value);
     }
     pub fn add_governor_titles(&mut self, id: PlayerId, count: u8) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.set_governor_titles(p.governor_titles.saturating_add(count));
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| {
+            p.set_governor_titles(p.governor_titles.saturating_add(count))
+        });
     }
 
     pub fn record_wonder_lost_plot(&mut self, id: PlayerId, plot: c6_core::PlotId) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.wonders_lost_plots.push(plot);
-            self.state.touch_player(id);
-        }
+        });
     }
-}
 
-impl WorldMut<'_> {
     pub fn finish_tech(&mut self, id: PlayerId, kind: TechKind) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.finish_tech(kind);
-            self.state.touch_player(id);
-        }
+        });
     }
 
     pub fn grant_barbarian_tech(&mut self, id: PlayerId, kind: TechKind) {
@@ -1225,19 +1057,15 @@ impl WorldMut<'_> {
         }
     }
     pub fn record_village_reward(&mut self, id: PlayerId, category: c6_rules::villages::Category) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.village_history.record(category);
-            self.state.touch_player(id);
-        }
+        });
     }
-}
 
-impl WorldMut<'_> {
     pub fn clear_research_reports(&mut self, id: PlayerId) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.research_reports.clear();
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn add_free_luxury(&mut self, id: PlayerId, resource: ResourceKind, count: u8) {
         if let Some(p) = self.state.players.get_mut(id) {
@@ -1255,26 +1083,19 @@ impl WorldMut<'_> {
         kind: c6_core::UnitKind,
         unit: c6_core::UnitId,
     ) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.training_reports.push((city, kind, unit));
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn set_agenda_yields(&mut self, id: PlayerId, value: [i64; 4]) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.agenda_yields_q8 = value;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.agenda_yields_q8 = value);
     }
     pub fn set_first_concert(
         &mut self,
         id: PlayerId,
         turn: Option<crate::state::works::FirstConcert>,
     ) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.tourism.first_concert = turn;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.tourism.first_concert = turn);
     }
     pub fn set_tourism_dominance(&mut self, id: PlayerId, target: PlayerId, dominant: bool) {
         if let Some(p) = self.state.players.get_mut(id) {
@@ -1304,23 +1125,20 @@ impl WorldMut<'_> {
     }
 
     pub fn increment_emergencies_joined(&mut self, id: PlayerId) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.emergencies_joined = p.emergencies_joined.saturating_add(1);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| {
+            p.emergencies_joined = p.emergencies_joined.saturating_add(1)
+        });
     }
     pub fn add_unit_type_unlock(&mut self, id: PlayerId, kind: c6_core::UnitKind) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.unique_units.insert(kind.index());
-            self.state.touch_player(id);
-        }
+        });
     }
 
     pub fn increment_improvements_built(&mut self, id: PlayerId) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.improvements_built = p.improvements_built.saturating_add(1);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| {
+            p.improvements_built = p.improvements_built.saturating_add(1)
+        });
     }
     pub fn record_barbarian_kill(&mut self, id: PlayerId, required: u16) -> bool {
         let Some(p) = self.state.players.get_mut(id) else {
@@ -1331,24 +1149,18 @@ impl WorldMut<'_> {
         self.state.touch_player(id);
         complete
     }
-}
 
-impl WorldMut<'_> {
     pub fn consider_governors(&mut self, id: PlayerId) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.consider_governors();
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, Player::consider_governors);
     }
     pub fn clear_turn_reports(&mut self, id: PlayerId) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             p.training_reports.clear();
             p.research_reports.clear();
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn apply_unit_unlocks(&mut self, id: PlayerId, unlocks: &[c6_rules::Unlock]) {
-        if let Some(p) = self.state.players.get_mut(id) {
+        self.update_player_if_present(id, |p| {
             for &u in unlocks {
                 match u {
                     c6_rules::Unlock::Unit(k, _) => {
@@ -1362,24 +1174,15 @@ impl WorldMut<'_> {
                     }
                 }
             }
-            self.state.touch_player(id);
-        }
+        });
     }
     pub fn set_captured_turn(&mut self, id: PlayerId, turn: Option<u32>) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.city_captured_turn = turn;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.city_captured_turn = turn);
     }
     pub fn set_liberated_turn(&mut self, id: PlayerId, turn: Option<u32>) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.city_liberated_turn = turn;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.city_liberated_turn = turn);
     }
-}
 
-impl WorldMut<'_> {
     pub fn retain_specialty_requirement(
         &mut self,
         id: PlayerId,
@@ -1393,42 +1196,30 @@ impl WorldMut<'_> {
         }
     }
     pub fn change_influence_points(&mut self, id: PlayerId, delta: i32) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.influence_points = p.influence_points.saturating_add(delta);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| {
+            p.influence_points = p.influence_points.saturating_add(delta)
+        });
     }
     pub fn add_gold_spent_levying(&mut self, id: PlayerId, amount: i32) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.gold_spent_levying = p.gold_spent_levying.wrapping_add(amount);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| {
+            p.gold_spent_levying = p.gold_spent_levying.wrapping_add(amount)
+        });
     }
 
     pub fn set_luxury_allocations(&mut self, id: PlayerId, value: Vec<(CityId, ResourceKind)>) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.luxury_allocations = value;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.luxury_allocations = value);
     }
     pub fn set_allocation_resources(
         &mut self,
         id: PlayerId,
         value: Vec<crate::state::entities::AllocationResource>,
     ) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.allocation_resources = value;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.allocation_resources = value);
     }
     pub fn set_last_policy_change(&mut self, id: PlayerId, turn: Option<u32>) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.last_policy_change = turn;
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.last_policy_change = turn);
     }
-}
-impl WorldMut<'_> {
+
     pub(crate) fn name_band(&mut self, actor: PlayerId, unit: UnitId, name: String) {
         if name.is_empty() {
             return;
@@ -1450,9 +1241,7 @@ impl WorldMut<'_> {
             });
         self.state.touch_player(actor);
     }
-}
 
-impl WorldMut<'_> {
     pub fn complete_tech(&mut self, id: PlayerId, value: TechKind) {
         self.state
             .players
@@ -1495,81 +1284,48 @@ impl WorldMut<'_> {
     }
 
     pub fn set_diplomatic_victory_points(&mut self, id: PlayerId, value: i32) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .diplomatic_victory_points = value;
-        self.state.touch_player(id);
+        self.update_player(id, |p| p.diplomatic_victory_points = value);
     }
 
     pub fn change_resource_stock(&mut self, id: PlayerId, kind: ResourceKind, value: i32) {
-        let p = self.state.players.get_mut(id).expect("live player");
-        p.strategic_stock[kind.index()] = p.strategic_stock[kind.index()].saturating_add(value);
-        self.state.touch_player(id);
+        self.update_player(id, |p| {
+            p.strategic_stock[kind.index()] = p.strategic_stock[kind.index()].saturating_add(value);
+        });
     }
 
     pub fn set_highest_melee_strength(&mut self, id: PlayerId, value: i16) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .highest_melee_strength = value;
-        self.state.touch_player(id);
+        self.update_player(id, |p| p.highest_melee_strength = value);
     }
     pub fn set_highest_ranged_strength(&mut self, id: PlayerId, value: i16) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .highest_ranged_strength = value;
-        self.state.touch_player(id);
+        self.update_player(id, |p| p.highest_ranged_strength = value);
     }
     pub fn set_military_strength_without_gold(&mut self, id: PlayerId, value: i32) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .military_strength_without_gold = value;
-        self.state.touch_player(id);
+        self.update_player(id, |p| p.military_strength_without_gold = value);
     }
 
     pub fn set_start_plot(&mut self, id: PlayerId, value: Option<c6_core::PlotId>) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .start_plot = value;
-        self.state.touch_player(id);
+        self.update_player(id, |p| p.start_plot = value);
     }
     pub fn grant_unique_unit_index(&mut self, id: PlayerId, index: usize) -> bool {
-        let inserted = self
-            .state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .unique_units
-            .insert(index);
-        self.state.touch_player(id);
-        inserted
+        self.update_player(id, |p| p.unique_units.insert(index))
     }
     pub fn set_unique_district_index(&mut self, id: PlayerId, index: usize, value: bool) {
-        let p = self.state.players.get_mut(id).expect("live player");
-        if value {
-            p.unique_districts.insert(index)
-        } else {
-            p.unique_districts.remove(index)
-        };
-        self.state.touch_player(id);
+        self.update_player(id, |p| {
+            if value {
+                p.unique_districts.insert(index)
+            } else {
+                p.unique_districts.remove(index)
+            };
+        });
     }
     pub fn set_unique_building_index(&mut self, id: PlayerId, index: usize, value: bool) {
-        let p = self.state.players.get_mut(id).expect("live player");
-        if value {
-            p.unique_buildings.insert(index)
-        } else {
-            p.unique_buildings.remove(index)
-        };
-        self.state.touch_player(id);
+        self.update_player(id, |p| {
+            if value {
+                p.unique_buildings.insert(index)
+            } else {
+                p.unique_buildings.remove(index)
+            };
+        });
     }
     pub fn reveal_resource(&mut self, id: PlayerId, kind: ResourceKind) -> bool {
         let inserted = self
@@ -1586,168 +1342,96 @@ impl WorldMut<'_> {
     }
 
     pub fn set_expedition_distance(&mut self, id: PlayerId, value: u16) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .space
-            .expedition_distance = value;
-        self.state.touch_player(id);
+        self.update_player(id, |p| p.space.expedition_distance = value);
     }
     pub fn set_lagrange_lasers(&mut self, id: PlayerId, value: u16) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .space
-            .lagrange_lasers = value;
-        self.state.touch_player(id);
+        self.update_player(id, |p| p.space.lagrange_lasers = value);
     }
     pub fn save_player_score(&mut self, id: PlayerId, turn: u32, score: i32) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .save_score(turn, score);
-        self.state.touch_player(id);
+        self.update_player(id, |p| p.save_score(turn, score));
     }
 
     pub fn enable_tech_boost(&mut self, id: PlayerId, index: usize) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .tech_boosts
-            .insert(index);
-        self.state.touch_player(id);
+        self.update_player(id, |p| p.tech_boosts.insert(index));
     }
 
     pub fn set_launched_inquisition(&mut self, id: PlayerId, value: bool) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .launched_inquisition = value;
-        self.state.touch_player(id);
+        self.update_player(id, |p| p.launched_inquisition = value);
     }
 
     pub fn set_tech_progress(&mut self, id: PlayerId, index: usize, value: i32) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .tech_progress[index] = value;
-        self.state.touch_player(id);
+        self.update_player(id, |p| p.tech_progress[index] = value);
     }
     pub fn set_civic_progress(&mut self, id: PlayerId, index: usize, value: i32) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .civic_progress[index] = value;
-        self.state.touch_player(id);
+        self.update_player(id, |p| p.civic_progress[index] = value);
     }
 
     pub fn set_tourism_flow_visitors(&mut self, id: PlayerId, target: PlayerId, value: i32) {
-        let p = self.state.players.get_mut(id).expect("live player");
-        p.tourism.from.resize(
-            p.tourism.from.len().max(target.index() + 1),
-            Default::default(),
-        );
-        p.tourism.from[target.index()].visitors = value;
-        self.state.touch_player(id);
+        self.update_player(id, |p| {
+            p.tourism.from.resize(
+                p.tourism.from.len().max(target.index() + 1),
+                Default::default(),
+            );
+            p.tourism.from[target.index()].visitors = value;
+        });
     }
     pub fn set_influence_points(&mut self, id: PlayerId, value: i32) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .influence_points = value;
-        self.state.touch_player(id);
+        self.update_player(id, |p| p.influence_points = value);
     }
 
     pub fn set_government_legacy_index(&mut self, id: PlayerId, index: usize, value: bool) -> bool {
-        let p = self.state.players.get_mut(id).expect("live player");
-        let changed = if value {
-            p.government_legacies.insert(index)
-        } else {
-            p.government_legacies.remove(index)
-        };
-        self.state.touch_player(id);
-        changed
+        self.update_player(id, |p| {
+            if value {
+                p.government_legacies.insert(index)
+            } else {
+                p.government_legacies.remove(index)
+            }
+        })
     }
 
     pub fn set_barbarians_killed(&mut self, id: PlayerId, value: u16) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .barbarians_killed = value;
-        self.state.touch_player(id);
+        self.update_player(id, |p| p.barbarians_killed = value);
     }
     pub fn set_gp_fractions(&mut self, id: PlayerId, value: crate::state::great_people::Fractions) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .gp_fractions = value;
-        self.state.touch_player(id);
+        self.update_player(id, |p| p.gp_fractions = value);
     }
     pub fn set_arsenal_weapon(&mut self, id: PlayerId, index: usize, value: u16) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .arsenal
-            .weapons[index] = value;
-        self.state.touch_player(id);
+        self.update_player(id, |p| p.arsenal.weapons[index] = value);
     }
     pub fn change_repeated_techs(&mut self, id: PlayerId, value: u32) {
-        let p = self.state.players.get_mut(id).expect("live player");
-        p.repeated_techs = p.repeated_techs.saturating_add(value);
-        self.state.touch_player(id);
+        self.update_player(id, |p| {
+            p.repeated_techs = p.repeated_techs.saturating_add(value);
+        });
     }
     pub fn change_repeated_civics(&mut self, id: PlayerId, value: u32) {
-        let p = self.state.players.get_mut(id).expect("live player");
-        p.repeated_civics = p.repeated_civics.saturating_add(value);
-        self.state.touch_player(id);
+        self.update_player(id, |p| {
+            p.repeated_civics = p.repeated_civics.saturating_add(value);
+        });
     }
     pub fn change_cumulative_tourism(&mut self, id: PlayerId, target: PlayerId, value: i64) {
-        let p = self.state.players.get_mut(id).expect("live player");
-        p.cumulative_tourism
-            .resize(p.cumulative_tourism.len().max(target.index() + 1), 0);
-        p.cumulative_tourism[target.index()] =
-            p.cumulative_tourism[target.index()].saturating_add(value);
-        self.state.touch_player(id);
+        self.update_player(id, |p| {
+            p.cumulative_tourism
+                .resize(p.cumulative_tourism.len().max(target.index() + 1), 0);
+            p.cumulative_tourism[target.index()] =
+                p.cumulative_tourism[target.index()].saturating_add(value);
+        });
     }
 
     pub fn set_revived_player_index(&mut self, id: PlayerId, index: usize, value: bool) {
-        let p = self.state.players.get_mut(id).expect("live player");
-        if value {
-            p.revived_players.insert(index)
-        } else {
-            p.revived_players.remove(index)
-        };
-        self.state.touch_player(id);
+        self.update_player(id, |p| {
+            if value {
+                p.revived_players.insert(index)
+            } else {
+                p.revived_players.remove(index)
+            };
+        });
     }
     pub fn add_power_fuel(&mut self, id: PlayerId, value: (ResourceKind, i32)) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .power_fuel
-            .push(value);
-        self.state.touch_player(id);
+        self.update_player(id, |p| p.power_fuel.push(value));
     }
 
     pub fn record_promotion(&mut self, id: PlayerId, value: (c6_core::PromotionKind, u32)) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .promotion_history
-            .push(value);
-        self.state.touch_player(id);
+        self.update_player(id, |p| p.promotion_history.push(value));
     }
     pub fn resize_tourism_flows(
         &mut self,
@@ -1755,37 +1439,16 @@ impl WorldMut<'_> {
         len: usize,
         value: crate::state::works::TourismFlow,
     ) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .tourism
-            .from
-            .resize(len, value);
-        self.state.touch_player(id);
+        self.update_player(id, |p| p.tourism.from.resize(len, value));
     }
 
     pub fn clear_strategic_stock(&mut self, id: PlayerId) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .strategic_stock
-            .fill(0);
-        self.state.touch_player(id);
+        self.update_player(id, |p| p.strategic_stock.fill(0));
     }
     pub fn fill_strategic_stock(&mut self, id: PlayerId, value: i32) {
-        self.state
-            .players
-            .get_mut(id)
-            .expect("live player")
-            .strategic_stock
-            .fill(value);
-        self.state.touch_player(id);
+        self.update_player(id, |p| p.strategic_stock.fill(value));
     }
-}
 
-impl WorldMut<'_> {
     pub fn set_weapon_counts(&mut self, player: PlayerId, counts: [u16; 2]) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.arsenal.weapons = counts;
@@ -1824,18 +1487,13 @@ impl WorldMut<'_> {
             p.arsenal.city_hits += hits;
         }
     }
-}
 
-impl WorldMut<'_> {
     pub fn set_research_ballot(
         &mut self,
         id: PlayerId,
         ballot: Box<crate::state::research::Ballot>,
     ) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.research_ballot = Some(ballot);
-            self.state.touch_player(id);
-        }
+        self.update_player_if_present(id, |p| p.research_ballot = Some(ballot));
     }
     fn votes(&self, id: PlayerId) -> bool {
         use crate::state::PlayerKind::*;

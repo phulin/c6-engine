@@ -27,6 +27,7 @@ mod player_actions;
 mod player_facts;
 #[cfg(test)]
 mod player_tests;
+mod production;
 mod regions;
 mod religion;
 mod retaliation;
