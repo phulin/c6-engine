@@ -324,6 +324,12 @@ pub fn unit(
                 plot: target()?,
             }));
         }
+        "UNITOPERATION_COASTAL_RAID" => {
+            return Some(Command::Combat(CombatOrder::CoastalRaid {
+                unit,
+                plot: target()?,
+            }));
+        }
         "UNITOPERATION_PILLAGE" => return Some(Command::Combat(CombatOrder::Pillage { unit })),
         _ => {
             return Some(Command::Unit(match kind {
