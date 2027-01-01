@@ -196,13 +196,22 @@ pub(super) fn reinforce(
 ) {
     let player = w.state().players().get(owner).unwrap();
     let def = w.rules().unit(player.unit_replacement(w.rules(), kind));
-    let new = world::spawn_unit(w, owner, def.kind, plot, None);
+    // InitUnit keeps the new roster entry if Placement::Set fails. A
+    // general can stand in a hostile city where his combat unit cannot.
+    let mut unit = world::fresh_unit(w.state(), owner, def.kind, plot, None);
+    let new = w.spawn_unplaced(unit);
+    unit.id = new;
+    let placed = crate::movement::placement::valid_at(w.state(), &unit, plot);
+    if placed {
+        w.place_recruit(new, plot, false);
+    }
     // GrantUnitWithExperience exhausts the new unit before placement
     // (Windows 54, Themistocles activation 332197, FinishMoves 332203).
     crate::movement::finish_unit_moves(w, new);
     crate::progression::unit_created(w, new);
-    let embarked =
-        def.domain == c6_rules::Domain::Land && w.state().board().is_navigable_water(plot);
+    let embarked = placed
+        && def.domain == c6_rules::Domain::Land
+        && w.state().board().is_navigable_water(plot);
     if promote {
         w.set_unit_xp(new, w.unit(new).xp_for_next_level());
     }

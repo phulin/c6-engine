@@ -18,7 +18,8 @@ fn sites(state: &GameState, barbs: PlayerId, center: PlotId) -> Vec<PlotId> {
     let mut occupied = BitSet::new(board.plot_count());
     for (_, unit) in state.units().iter() {
         let def = rules.unit(unit.kind);
-        if def.on_primary_layer()
+        if unit.plot.is_some()
+            && def.on_primary_layer()
             && (unit.owner != barbs || def.formation == FormationClass::LandCombat)
         {
             occupied.insert(unit.plot.index());

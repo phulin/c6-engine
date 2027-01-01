@@ -32,7 +32,7 @@ impl Simulator {
     }
 
     fn restore_unit(&mut self, id: UnitId) {
-        let Some(u) = self.state.units().get(id).filter(|u| u.plot.is_some()) else {
+        let Some(u) = self.state.units().get(id) else {
             return;
         };
         let max_mp = movement::individual_movement(&self.state, u);

@@ -162,7 +162,11 @@ fn actual(u: Option<&Unit>) -> Values {
     match u {
         None => [-1; 6],
         Some(u) => [
-            u.plot.index() as i64,
+            if u.plot.is_none() {
+                -1
+            } else {
+                u.plot.index() as i64
+            },
             u.movement.q8().into(),
             u.attacks_remaining.into(),
             i64::from(100 - u.hp),

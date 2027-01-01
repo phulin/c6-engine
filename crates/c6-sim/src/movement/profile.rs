@@ -821,6 +821,23 @@ impl Allowance {
         embarked: bool,
         view: super::NavView,
     ) -> Mp {
+        // Failed placement leaves a live roster entry. TurnManager still
+        // restores its moves, without any terrain or adjacent units.
+        if plot.is_none() {
+            let site = MovementSite::new(
+                super::borders::territory_of(state, u.owner, None),
+                false,
+                false,
+                false,
+            );
+            return self.at(
+                site as usize,
+                embarked,
+                StartTerrain::Ordinary,
+                0,
+                u.embarked,
+            );
+        }
         let known = view
             .observer()
             .and_then(|id| state.players().get(id))

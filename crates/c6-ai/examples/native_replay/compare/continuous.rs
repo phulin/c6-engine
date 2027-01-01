@@ -152,7 +152,11 @@ impl Run {
     fn check(&self, id: UnitId, row: &Sample) -> Result<()> {
         let got = actual(self.sim.state().units().get(id));
         let want = expected(row);
-        let n = if want[0] < 0 { 1 } else { FIELDS.len() };
+        let n = if want[0] < 0 && self.sim.state().units().get(id).is_none() {
+            1
+        } else {
+            FIELDS.len()
+        };
         for i in 0..n {
             if got[i] != want[i] {
                 return Err(format!(
@@ -256,6 +260,32 @@ impl Run {
             // A defeated owner has no live roster to bind it against.
             if u["x"] == -9999 && u["y"] == -9999 && u["unit_key"] != "UNIT_SPY" {
                 let handle = (seat(number(u, "owner")?), number(u, "id")?);
+                // Failed InitUnit placement leaves a live off-map unit.
+                // Verify its actual roster slot and counters on every save.
+                let slot = (handle.1 & 0xffff) as usize;
+                let s = self.sim.state();
+                if let Some((index, c6_sim::state::UnitInstance::Unit(id))) = s
+                    .players()
+                    .get(handle.0)
+                    .and_then(|p| p.next_unit_instance(slot))
+                    && index == slot
+                    && let Some(unit) = s.units().get(id)
+                    && unit.plot.is_none()
+                {
+                    let name = u["unit_key"].as_str().ok_or("unit key")?;
+                    if !s
+                        .rules()
+                        .unit(unit.kind)
+                        .key
+                        .eq_ignore_ascii_case(key(name))
+                        || self.units.insert(handle, id).is_some_and(|prev| prev != id)
+                        || !roster.insert(id)
+                    {
+                        return Err(format!("wrong off-map unit at {handle:?}").into());
+                    }
+                    self.check(id, &serde_json::from_value(u.clone())?)?;
+                    continue;
+                }
                 if u["damage"] != 100
                     && !self.units.contains_key(&handle)
                     && !self
@@ -427,13 +457,20 @@ impl Run {
             }
         }
         for sample in &f.units {
-            if sample.x == -9999 && sample.y == -9999 && sample.unit_key != "UNIT_SPY" {
+            let handle = (seat(sample.owner), sample.id);
+            if sample.x == -9999
+                && sample.y == -9999
+                && sample.unit_key != "UNIT_SPY"
+                && !self
+                    .units
+                    .get(&handle)
+                    .is_some_and(|&id| s.units().get(id).is_some())
+            {
                 continue;
             }
             let Some(&(xp, level, stored, _, _, ref earned)) = sample.experience.as_ref() else {
                 return Err("missing experience record".into());
             };
-            let handle = (seat(sample.owner), sample.id);
             let promotions = if sample.unit_key == "UNIT_SPY" {
                 if sample.x == -9999 && sample.y == -9999 && !self.spies.contains_key(&handle) {
                     let count = s
@@ -1614,12 +1651,16 @@ impl Run {
                     && a["handler"] == 19
                     && a["append"] == 0
                 {
-                    self.check_delayed(
-                        actor,
-                        number(before, "id")?,
-                        before,
-                        a["unit_key"].as_str().ok_or("unit key")?,
-                    )?;
+                    if self.sim.state().units().get(id).is_some() {
+                        self.check(id, &serde_json::from_value(before.clone())?)?;
+                    } else {
+                        self.check_delayed(
+                            actor,
+                            number(before, "id")?,
+                            before,
+                            a["unit_key"].as_str().ok_or("unit key")?,
+                        )?;
+                    }
                     let inherited = self.departed_moves.remove(&id);
                     let replacing = self.delayed_moves.remove(&id) || inherited;
                     if before["queue"] != usize::from(replacing)

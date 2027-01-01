@@ -271,7 +271,8 @@ pub(super) fn score(s: &GameState, e: &Emergency, id: PlayerId) -> i32 {
         .unwrap()
         .units
         .iter()
-        .filter_map(|&u| s.units().get(u));
+        .filter_map(|&u| s.units().get(u))
+        .filter(|u| u.plot.is_some());
     if e.key.kind.armed() {
         return i32::from(
             units.any(|u| {
