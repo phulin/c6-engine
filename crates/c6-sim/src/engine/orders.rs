@@ -55,7 +55,8 @@ impl crate::WorldMut<'_> {
             return Transition::Replan;
         };
         let observer = self.state().players().get(unit.owner).unwrap();
-        for &waypoint in steps.iter().rev() {
+        let mut leg = steps.iter().rev();
+        while let Some(&waypoint) = leg.next() {
             if waypoint.turn > self.state().turn()
                 || waypoint.plot.index() >= self.state().board().plot_count()
             {
@@ -118,13 +119,14 @@ impl crate::WorldMut<'_> {
                     let Ok(plan) = prepare(true) else {
                         return Transition::Replan;
                     };
-                    if plan.triggers_zoc || plan.cost >= cursor.current.movement {
+                    // MoveTo ignores stacking on intermediate placements.
+                    // The live budget can run out sooner than the path
+                    // predicted after disembarking (Windows 53, 1310990).
+                    if plan.triggers_zoc || plan.cost >= cursor.current.movement && leg.len() == 0 {
                         return Transition::Replan;
                     }
                     cursor.transit(self.state(), plan);
                     segment.push(plan);
-                    // The landing cap can exhaust the unit even when the
-                    // embarked formation could afford another step.
                     if cursor.current.movement.is_zero() {
                         return Transition::Advance(SegmentEnd::Stop);
                     }
