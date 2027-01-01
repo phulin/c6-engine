@@ -250,3 +250,46 @@ fn garrison_contributes_to_excess_strength_but_not_the_threat_baseline() {
             .is_none()
     );
 }
+
+#[test]
+fn a_knights_influence_stops_at_an_unfinished_encampment() {
+    for building in [false, true] {
+        let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+            let city = found(w, A, 10);
+            found(w, B, 1);
+            spawn(w, A, UnitKind::Builder, 4);
+            spawn(w, B, UnitKind::Knight, 5);
+            spawn(w, B, UnitKind::Builder, 7);
+            w.set_war(A, B, true);
+            w.claim_plot_for_city(city, plot(8));
+            if building {
+                w.insert_district(c6_sim::state::District {
+                    construction_cost: 0,
+                    suspended_progress: 0,
+                    suspended_fraction: 0,
+                    repair_air_slots: 0,
+                    extra_regional_range: 0,
+                    extra_regional_production: 0,
+                    extra_regional_entertainment: 0,
+                    strikes_remaining: 0,
+                    last_damage_turn: None,
+                    id: c6_core::DistrictId::NONE,
+                    city,
+                    kind: c6_core::DistrictKind::Encampment,
+                    plot: plot(8),
+                    completed: false,
+                    pillaged: false,
+                    hp: 100,
+                    max_hp: 100,
+                    outer_hp: 0,
+                    outer_max_hp: 0,
+                });
+            }
+        });
+        let influence = view(&sim)
+            .spatial_queries(Default::default())
+            .observed_influence();
+        assert!(influence[plot(7).index()] > 0);
+        assert_eq!(influence[plot(9).index()] == 0, building);
+    }
+}

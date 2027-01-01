@@ -353,10 +353,14 @@ impl Query<'_> {
             lock
         }) && !cross.active.moving_members().any(|m| m.projects_attack);
         if now {
-            if SINGLE && self.ranged_influence && cost >= available {
+            // BreadthFirstPathValid checks the district definition's HP,
+            // including unfinished and pillaged sites, before PlotsOnly.
+            let forced_stop = self.military_influence && self.nav.hostile_fortification(to);
+            if SINGLE && self.ranged_influence && (cost >= available || forced_stop) {
                 return;
             }
-            let next = cross.arrive::<SOLO>(self, a.turn, available, cost, lock, exhaust);
+            let next =
+                cross.arrive::<SOLO>(self, a.turn, available, cost, lock || forced_stop, exhaust);
             if SINGLE && self.attack_reach && next.unit_remaining.is_none_or(Mp::is_zero) {
                 return;
             }
