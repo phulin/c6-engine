@@ -292,20 +292,67 @@ impl Flood {
                 })
     }
 
-    /// Expand until the goal is final. With a destination its own rules
-    /// apply, and the search serves nothing else.
-    fn reach(&mut self, map: &mut Map<'_>, goal: PlotId, destination: Option<CityId>) -> bool {
+    // Leaving a destination's own harbor can grant three steps. Until
+    // this point the queues are identical, unless a hazard on the city's
+    // row or column already changed entry. Keep XP2's exact tie order.
+    fn reach_shared(&mut self, map: &mut Map<'_>, goal: PlotId, single: &mut Self) -> bool {
         while !self.closed.contains(goal.index()) {
-            let Some((_, p)) = self.open.pop() else {
+            let Some(&(cost, p)) = self.open.last() else {
                 return false;
             };
-            self.closed.insert(p.index());
-            if p == goal && destination.is_some() {
-                break;
+            if p != self.start
+                && let Some(id) = map.tile(p).and_then(|tile| tile.station)
+                && let Some(city) = map.state.cities().get(id)
+                && cost < self.labels[city.plot.index()].cost
+                && !map.refuels(self.key.unwrap().0, id)
+                && !self.depends_on(map, id, city.plot)
+                && map.tile(city.plot).is_some()
+            {
+                single.key = self.key;
+                single.start = self.start;
+                single.land = self.land;
+                single.labels.clone_from(&self.labels);
+                single.closed.clone_from(&self.closed);
+                single.open.clone_from(&self.open);
+                self.detour(map, id, city.plot, single);
             }
-            self.expand(map, p, goal, destination);
+            self.open.pop();
+            self.closed.insert(p.index());
+            self.expand(map, p, goal, None);
         }
         true
+    }
+
+    fn detour(
+        &mut self,
+        map: &mut Map<'_>,
+        destination: CityId,
+        goal: PlotId,
+        single: &mut Self,
+    ) -> Option<Arc<[PlotId]>> {
+        let path = single
+            .reach(map, goal, destination)
+            .then(|| Arc::from(single.path(goal)));
+        let detours = self.detours.get_or_insert_with(|| {
+            Box::new(Detours {
+                visited: BitSet::new(single.closed.len()),
+                paths: Vec::new(),
+            })
+        });
+        detours.visited.union_with(&single.closed);
+        detours.paths.push((destination, goal, path.clone()));
+        path
+    }
+
+    fn reach(&mut self, map: &mut Map<'_>, goal: PlotId, destination: CityId) -> bool {
+        while let Some((_, p)) = self.open.pop() {
+            self.closed.insert(p.index());
+            if p == goal {
+                return true;
+            }
+            self.expand(map, p, goal, Some(destination));
+        }
+        false
     }
 
     fn expand(&mut self, map: &mut Map<'_>, p: PlotId, goal: PlotId, destination: Option<CityId>) {
@@ -321,6 +368,13 @@ impl Flood {
         let g = state.board().geometry();
         let prev = self.labels[p.index()];
         let refill = src.station.is_some_and(|id| map.refuels(origin, id));
+        let station = src.station.filter(|_| !refill);
+        if destination.is_none()
+            && let Some(id) = station
+            && !self.stations.iter().any(|&(city, _)| city == id)
+        {
+            self.stations.push((id, prev.cost));
+        }
         // A portal can make a geographically longer approach much
         // cheaper than the direct path.
         let portals = map.portals.take().unwrap_or_else(|| map.portal_links());
@@ -350,15 +404,8 @@ impl Flood {
                     Domain::Water => map.sea_range,
                     Domain::Both => self.land.max(map.sea_range),
                 }
-            } else if let Some(id) = src.station {
-                if destination == Some(id) {
-                    3
-                } else {
-                    if destination.is_none() && !self.stations.iter().any(|&(city, _)| city == id) {
-                        self.stations.push((id, prev.cost));
-                    }
-                    0
-                }
+            } else if station.is_some() && station == destination {
+                3
             } else {
                 0
             };
@@ -618,7 +665,7 @@ impl<'a> Search<'a> {
             Arc::make_mut(flood).begin(&self.map, origin, start, restricted);
         }
         let found = flood.closed.contains(goal.index())
-            || Arc::make_mut(flood).reach(&mut self.map, goal, None);
+            || Arc::make_mut(flood).reach_shared(&mut self.map, goal, &mut self.single);
         if !flood.depends_on(&self.map, destination, goal) {
             return found
                 .then(|| Itinerary::Shared(flood.clone(), goal))
@@ -634,20 +681,14 @@ impl<'a> Search<'a> {
                 .map(Itinerary::Detour)
                 .ok_or("no trade path within range");
         }
+        // A hostile city center is impassable even with destination refueling.
+        if self.map.tile(goal).is_none() {
+            return Err("no trade path within range");
+        }
         self.single.begin(&self.map, origin, start, restricted);
-        let path = self
-            .single
-            .reach(&mut self.map, goal, Some(destination))
-            .then(|| Arc::from(self.single.path(goal)));
-        let detours = Arc::make_mut(flood).detours.get_or_insert_with(|| {
-            Box::new(Detours {
-                visited: BitSet::new(self.single.closed.len()),
-                paths: Vec::new(),
-            })
-        });
-        detours.visited.union_with(&self.single.closed);
-        detours.paths.push((destination, goal, path.clone()));
-        path.map(Itinerary::Detour)
+        Arc::make_mut(flood)
+            .detour(&mut self.map, destination, goal, &mut self.single)
+            .map(Itinerary::Detour)
             .ok_or("no trade path within range")
     }
 }

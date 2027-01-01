@@ -110,7 +110,7 @@ fn resumed_searches_match_independent_ones_in_any_order() {
                 let mut map = Search::new(&s, actor).map;
                 let mut alone = Flood::default();
                 alone.begin(&map, origin, start, false);
-                let reached = alone.reach(&mut map, goal, Some(dest));
+                let reached = alone.reach(&mut map, goal, dest);
                 let mut expected = Vec::new();
                 if reached {
                     expected = alone.path(goal);
