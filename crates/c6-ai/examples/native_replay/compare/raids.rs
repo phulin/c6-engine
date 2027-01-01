@@ -70,12 +70,17 @@ impl Run {
                 Job::Report(tribe, scout, _) => {
                     let t = &s.tribes()[tribe.index()];
                     let mut q = c6_sim::movement::SpatialQueries::new(s, actor);
+                    // A new MoveUnitNode checks the exact camp with moves
+                    // remaining. Only a returning courier may use the ring.
                     let order = if q.blocked_scout_report(scout).is_some() {
                         AbandonScoutReport { scout }
-                    } else if self
-                        .sim
-                        .validate(actor, &Command::Raid(DeliverScoutReport { scout }))
-                        .is_ok()
+                    } else if (t.returning
+                        || s.units().get(scout).is_some_and(|u| u.plot == t.camp)
+                        || q.planner_can_reach(scout, t.camp, 1, 0, true))
+                        && self
+                            .sim
+                            .validate(actor, &Command::Raid(DeliverScoutReport { scout }))
+                            .is_ok()
                     {
                         DeliverScoutReport { scout }
                     } else if !t.returning {
