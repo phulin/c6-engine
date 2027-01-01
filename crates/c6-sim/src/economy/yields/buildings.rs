@@ -86,7 +86,8 @@ pub(in crate::economy) fn local_changes(
         {
             match m.source {
                 c6_rules::ModifierSource::Belief(..)
-                    if Evaluation::for_city(s, city.id).attached(m) =>
+                    if !city.erased_follower_yields
+                        && Evaluation::for_city(s, city.id).attached(m) =>
                 {
                     y += *extra;
                 }

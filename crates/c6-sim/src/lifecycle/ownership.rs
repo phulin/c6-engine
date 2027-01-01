@@ -277,6 +277,10 @@ fn transfer_with_identity(
     for site in improvements {
         site.restore(world, true);
     }
+    // Buildings' copy constructor omits yield changes. DoConquest
+    // restores pressure, but an unchanged follower count emits no
+    // OnCityChangesReligion to attach the belief again (Windows 55).
+    world.set_erased_follower_yields(city, true);
     world.set_city_faiths(city, faiths);
     faith.changed(world, city);
     // Power is rebuilt from surviving consumers and live sources. The new

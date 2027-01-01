@@ -449,3 +449,29 @@ fn defeat_of_the_founder_keeps_the_faith_without_an_opposing_victory_claim() {
         qin
     );
 }
+
+#[test]
+fn copied_pressure_does_not_reattach_choral_music_until_followers_change() {
+    let (mut s, city, _, roman, qin) = campaign(4);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
+    let shrine = |s: &GameState| {
+        economy::building_output_before_happiness(s, city, BuildingKind::Shrine)
+            .unwrap()
+            .culture
+    };
+    w.add_city_religion_pressure(city, roman, 10_000);
+    assert_eq!(shrine(w.state()), 200);
+    crate::lifecycle::ownership::transfer(&mut w, city, ROME, 100);
+    assert_eq!(
+        w.cities().get(city).unwrap().majority_religion(),
+        Some(roman)
+    );
+    assert_eq!(shrine(w.state()), 0);
+    for (faith, amount) in [(qin, 30_000), (roman, 60_000)] {
+        let old = benefits::Majority::of(w.cities().get(city).unwrap());
+        w.add_city_religion_pressure(city, faith, amount);
+        old.changed(&mut w, city);
+    }
+    assert_eq!(shrine(w.state()), 200);
+}

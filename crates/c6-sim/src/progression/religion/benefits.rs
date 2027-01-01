@@ -213,6 +213,9 @@ impl Majority {
         let owner = c.owner;
         let plot = c.plot;
         let first = after.is_some_and(|faith| !c.initiated(faith));
+        if c.erased_follower_yields {
+            w.set_erased_follower_yields(city, false);
+        }
         let kind = w.state().players().get(owner)?.kind;
         // Religious Unity grants the token before the city-change signal,
         // including before a capital-conversion quest awards its own token.

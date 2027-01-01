@@ -216,6 +216,14 @@ impl WorldMut<'_> {
         }
     }
 
+    pub(crate) fn set_erased_follower_yields(&mut self, id: CityId, erased: bool) {
+        let c = self.state.cities.get_mut(id).unwrap();
+        if c.erased_follower_yields != erased {
+            c.erased_follower_yields = erased;
+            self.state.local_income(id);
+        }
+    }
+
     pub fn set_city_faiths(&mut self, id: CityId, faiths: Vec<crate::state::CityFaith>) {
         if let Some(city) = self.state.cities.get_mut(id) {
             let before = city.majority_religion();
