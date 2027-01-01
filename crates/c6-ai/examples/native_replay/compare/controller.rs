@@ -37,6 +37,15 @@ pub(super) fn is_input(row: &Value) -> bool {
     ) || row["kind"] == "draw" && row["source"] == "controller"
 }
 
+pub(super) fn automatic_peace(row: &Value) -> bool {
+    // City-states realign with their patron even when an envoy comes
+    // from a quest or civic completion outside a player operation.
+    row["name"] == "make_peace"
+        && (row["parent_action"].is_number()
+            || row["owner"].as_u64().is_some_and(|id| id >= 6)
+            || row["phase"] == "world")
+}
+
 impl Recorded {
     pub(super) fn new(source: impl Iterator<Item = Result<Value>> + Send + 'static) -> Arc<Self> {
         let source: Rows = Box::new(source.map(|row| row.map_err(|err| err.to_string())));
@@ -88,11 +97,7 @@ impl Recorded {
                 Some("clear") if row["phase"] == "opening" => (),
                 // A capture or suzerainty change may trigger diplomacy
                 // before the enclosing command asks for its next choice.
-                Some("action")
-                    if row["name"] == "make_peace" && row["parent_action"].is_number() =>
-                {
-                    ()
-                }
+                Some("action") if automatic_peace(&row) => (),
                 Some("action")
                     if row["name"] == "declare_war"
                         && matches!(

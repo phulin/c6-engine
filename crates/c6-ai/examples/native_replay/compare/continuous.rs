@@ -760,7 +760,7 @@ impl Run {
             }
             return Ok(());
         }
-        if a["name"] == "make_peace" && a["parent_action"].is_number() {
+        if super::controller::automatic_peace(a) {
             let actor = seat(number(a, "owner")?);
             let target = seat(number(a, "choice")?);
             if self.sim.state().is_at_war(actor, target) {
@@ -1021,6 +1021,12 @@ impl Run {
                 }
                 self.issue(actor, Command::Movement(MovementOrder::Cancel { unit }))
             }
+            "make_peace" => self.issue(
+                actor,
+                Command::Diplomacy(DiplomacyOrder::MakePeace {
+                    target: seat(number(a, "choice")?),
+                }),
+            ),
             "denounce" if a["flag"] == 1 => self.issue(
                 actor,
                 Command::Diplomacy(DiplomacyOrder::Denounce {
