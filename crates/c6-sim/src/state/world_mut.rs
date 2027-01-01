@@ -1208,8 +1208,12 @@ impl<'a> WorldMut<'a> {
             self.city_state_bonuses(a, None);
             self.city_state_bonuses(b, None);
         } else {
-            self.state.player_trade(a);
-            self.state.player_trade(b);
+            // Vilnius scales Theater Square adjacency with the strongest
+            // alliance of any type, including during a gap between deals.
+            for owner in [a, b] {
+                self.empire_income(owner);
+                self.state.player_trade(owner);
+            }
         }
     }
 
