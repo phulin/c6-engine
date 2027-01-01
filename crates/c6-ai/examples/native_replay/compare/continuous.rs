@@ -274,6 +274,19 @@ impl Run {
                 continue;
             }
             if u["unit_key"] == "UNIT_SPY" {
+                if u["x"] == -9999 && u["y"] == -9999 {
+                    let owner = seat(number(u, "owner")?);
+                    let local = number(u, "id")?;
+                    if let Some(&slot) = self.spies.get(&(owner, local))
+                        && self.agent(owner, slot).is_none()
+                    {
+                        // The mission killed the agent. Its off-map unit
+                        // survives in the old slot until end-turn cleanup.
+                        self.spies.remove(&(owner, local));
+                        dead += 1;
+                        continue;
+                    }
+                }
                 self.bind_spy(u)?;
                 off_map += usize::from(u["x"] == -9999);
             } else {
@@ -407,6 +420,16 @@ impl Run {
             };
             let handle = (seat(sample.owner), sample.id);
             let promotions = if sample.unit_key == "UNIT_SPY" {
+                if sample.x == -9999 && sample.y == -9999 && !self.spies.contains_key(&handle) {
+                    let count = s
+                        .players()
+                        .get(handle.0)
+                        .and_then(|p| p.departed_spy_promotions((sample.id & 0xffff) as usize));
+                    if count != Some(earned.len() as u32) {
+                        return Err(format!("missing or mismatched departed spy {handle:?}").into());
+                    }
+                    continue;
+                }
                 let slot = *self.spies.get(&handle).ok_or("unbound spy")?;
                 let agent = self.agent(handle.0, slot).ok_or("lost spy")?;
                 if agent.rank != level {

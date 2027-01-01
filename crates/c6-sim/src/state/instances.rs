@@ -256,6 +256,15 @@ impl Player {
         }
     }
 
+    /// A departing spy leaves its promotion count in the old unit slot
+    /// until roster cleanup, even if the agent itself was killed.
+    pub fn departed_spy_promotions(&self, slot: usize) -> Option<u32> {
+        match *self.instances.slots.get(slot)? {
+            Slot::DepartedSpy(count) => Some(count),
+            _ => None,
+        }
+    }
+
     pub fn delayed_unit_at(&self, slot: usize) -> Option<(UnitKind, i16)> {
         match *self.instances.slots.get(slot)? {
             Slot::Delayed { kind, hp, .. } => Some((kind, hp)),
