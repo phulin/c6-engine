@@ -495,7 +495,7 @@ impl Run {
     }
     fn deal(&mut self, actor: PlayerId, row: &Value) -> Result<()> {
         use c6_sim::diplomacy::deals::{DURATION, Order};
-        use c6_sim::state::diplomacy::{Exchange::*, Terms};
+        use c6_sim::state::diplomacy::{CitySettlement, CityTerm, Exchange::*, Terms};
         // Either participant can be taking its turn when negotiations
         // conclude. Items encode the actual transfer directions.
         let target = seat(number(row, "target")?);
@@ -527,6 +527,35 @@ impl Run {
                     (Some("05eb0df7"), _, DURATION) => {
                         payment.gold_per_turn = number(item, "amount")?.try_into()?;
                         direction(GiveGoldPerTurn, RequestGoldPerTurn)
+                    }
+                    (Some("d384eeb7"), Some(subtype), 0) => {
+                        let Some([0x234988cf, 3, 0, 0, local]) =
+                            item["parameters"].as_str().and_then(orders::wire_words)
+                        else {
+                            return Err("invalid city deal parameters".into());
+                        };
+                        // A cession keeps the city in the recipient's roster.
+                        // Returns and voluntary transfers use the sender's ID.
+                        match subtype {
+                            "00000000" => {
+                                payment.cities.push(self.city(from, local)?);
+                                direction(GiveCity, RequestCity)
+                            }
+                            "00000001" | "00000002" => {
+                                let (occupier, settlement) = if subtype == "00000001" {
+                                    (to, CitySettlement::Cede)
+                                } else {
+                                    (from, CitySettlement::Return)
+                                };
+                                terms.peace.get_or_insert_default().push(CityTerm {
+                                    city: self.city(occupier, local)?,
+                                    occupier,
+                                    settlement,
+                                });
+                                PeaceCity
+                            }
+                            _ => return Err(format!("unknown city deal subtype {subtype}").into()),
+                        }
                     }
                     (Some("7b595c2d"), _, 0) => {
                         // GreatWork::GetValueType is the global work index,
