@@ -36,7 +36,7 @@ impl Schedule {
     pub fn slot(&self, job: Job) -> usize {
         self.slots.iter().position(|s| *s == Some(job)).unwrap()
     }
-    fn assign(&mut self, job: Job) {
+    pub fn assign(&mut self, job: Job) {
         if self.slots.contains(&Some(job)) {
             return;
         }

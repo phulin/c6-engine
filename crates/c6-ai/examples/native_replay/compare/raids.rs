@@ -4,33 +4,47 @@ use c6_sim::RaidOrder::*;
 use c6_view::PlayerView;
 
 impl Run {
-    pub(super) fn finish_raids(&mut self, actor: PlayerId) -> Result<()> {
-        // Enter Formation proves the escort ran in the capture pass.
-        // Change Target then fails without a backup. Unvisited trees
-        // keep their slot even if the guard dies before the next pass.
+    // XP2 recycles slots after executing the behavior tree requests
+    // (caller 5400e8). A capture during execution allocates its escort
+    // while the returning raid still owns its slot.
+    pub(super) fn close_raid_pass(&mut self) -> Result<()> {
+        let mut live = self.running_raids.take().unwrap();
+        // Roster losses during movement are evaluated on the next pass.
         for event in self.sim.state().barbarian_captures().to_vec() {
-            if event.destination.is_some() {
+            let escort = Job::Escort(event);
+            if live.contains(&escort) {
                 continue;
             }
+            self.schedule.assign(escort);
+            // Enter Formation proves the escort ran in the capture pass.
+            // Change Target then fails without a backup. Unvisited trees
+            // keep their slot even if the guard dies before the next pass.
             let s = self.sim.state();
-            if s.escort_group(event.captor)
-                .members()
-                .any(|id| id == event.civilian)
+            if event.destination.is_none()
+                && s.escort_group(event.captor)
+                    .members()
+                    .any(|id| id == event.civilian)
             {
                 self.issue(
-                    actor,
+                    seat(63),
                     Command::Raid(EndEscort {
                         captor: event.captor,
                         civilian: event.civilian,
                     }),
                 )?;
+            } else {
+                live.push(escort);
             }
         }
+        self.schedule.finish(&live, false);
+        Ok(())
+    }
+
+    pub(super) fn finish_raids(&mut self, actor: PlayerId) {
         // Patrols can also trigger reports after the priority pass. Reserve
         // their slots before any casualty during the intervening turns.
         let view = PlayerView::from_simulator(&self.sim, actor).unwrap();
         self.schedule.sync(&view, &mut Vec::new(), &mut None);
-        Ok(())
     }
 
     // The Windows stream carries unit requests but no behavior tree
@@ -47,10 +61,11 @@ impl Run {
                 .copied()
                 .find(|&job| job.assault() == assaults && self.schedule.slot(job) >= cursor);
             let Some(job) = job else {
-                self.schedule.finish(&live, assaults);
                 if !assaults {
+                    self.running_raids = Some(live);
                     return Ok(());
                 }
+                self.schedule.finish(&live, true);
                 assaults = false;
                 cursor = 0;
                 continue;

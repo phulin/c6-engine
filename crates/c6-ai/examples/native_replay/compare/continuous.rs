@@ -35,6 +35,7 @@ enum Subject {
 
 struct Run {
     schedule: c6_ai::npc::schedule::Schedule,
+    running_raids: Option<Vec<c6_ai::npc::schedule::Job>>,
     spies: HashMap<(PlayerId, u32), u16>,
     sim: Simulator,
     units: Units,
@@ -205,7 +206,7 @@ impl Run {
     }
     fn end(&mut self, actor: PlayerId) -> Result<()> {
         if actor == seat(63) {
-            self.finish_raids(actor)?;
+            self.finish_raids(actor);
         }
         self.departed_moves.clear();
         self.displaced_moves.clear();
@@ -913,6 +914,12 @@ impl Run {
     }
 
     fn step(&mut self, a: &Event) -> Result<()> {
+        if self.running_raids.is_some()
+            && (matches!(a.kind, Kind::Phase) && a.name.as_deref() == Some("deactivate")
+                || matches!(a.kind, Kind::Action(_)) && !a.callers.iter().any(|pc| pc == "5400e8"))
+        {
+            self.close_raid_pass()?;
+        }
         if a.scope.is_some() && super::controller::is_input(a) {
             return Err(format!(
                 "missing callback {} for native seat {} ({}, scope {})",
@@ -1930,6 +1937,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
         departed_moves: BTreeSet::new(),
         displaced_moves: BTreeSet::new(),
         schedule: Default::default(),
+        running_raids: None,
         spies: HashMap::new(),
         controller: Recorded::new(data.clone(), 1..data.events.len()),
     };
