@@ -3,6 +3,29 @@ use crate::state::entities::{CityIdentity, FreeCity, LoyaltyTrend, Retaliation};
 use c6_core::{BitMask128, BitMask192, BuildingKind, DistrictKind, ReligionId};
 
 impl WorldMut<'_> {
+    pub(crate) fn update_working_area_appeal(&mut self, id: CityId) {
+        let b = &mut self.state.board;
+        if b.forestry_sites.is_empty() {
+            return;
+        }
+        let Some(city) = self.state.cities.get(id) else {
+            return;
+        };
+        // TryAssignAllWorkers updates the neighbors of every plot in
+        // the working radius, even across a city or player boundary.
+        let mut plots = Vec::new();
+        b.forestry_sites.retain(|&(p, _)| {
+            if b.geometry.distance(city.plot, p) > 4 {
+                return true;
+            }
+            plots.push(p);
+            false
+        });
+        if !plots.is_empty() {
+            self.state.refresh_territory(plots, &[]);
+        }
+    }
+
     // City setters advance the revision even when the city is missing.
     // Changes to yields, queues or visibility need their own invalidation.
     pub(super) fn update_city(&mut self, id: CityId, update: impl FnOnce(&mut City)) {

@@ -254,7 +254,12 @@ impl GameState {
         // Every appeal value must be current before calculating yields.
         for &p in plots {
             let i = p.index();
-            let appeal = crate::progression::parks::calculate_appeal(self, p);
+            let appeal = self
+                .board
+                .forestry_sites
+                .iter()
+                .find_map(|&(plot, value)| (plot == p).then_some(value))
+                .unwrap_or_else(|| crate::progression::parks::calculate_appeal(self, p));
             Arc::make_mut(&mut self.derived_mut().tiles)[i].appeal = appeal;
         }
         self.tile_output(plots);
@@ -577,11 +582,32 @@ impl GameState {
         }
     }
 
+    pub(super) fn preserve_forestry_appeal(&mut self, site: CityId) {
+        let Some(city) = self.cities().get(site) else {
+            return;
+        };
+        let mut plots = Vec::new();
+        self.mark_territory(&mut plots, city);
+        plots.sort_unstable();
+        plots.dedup();
+        for p in plots {
+            let value = self.tile(p).appeal;
+            if !self.board.forestry_sites.iter().any(|&(q, _)| q == p)
+                && value != crate::progression::parks::calculate_appeal(self, p)
+            {
+                self.board.forestry_sites.push((p, value));
+            }
+        }
+    }
+
     pub(super) fn refresh_nearby_yields(&mut self, p: PlotId) {
         // During map generation there is no territory to update.
         if self.cities().slot_count() == 0 {
             return;
         }
+        let b = &mut self.board;
+        b.forestry_sites
+            .retain(|&(q, _)| b.geometry.distance(p, q) > 1);
         let plots = self
             .board()
             .geometry()

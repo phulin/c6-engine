@@ -238,6 +238,8 @@ fn conservation_old_growth_and_reyna_affect_adjacent_park_tourism() {
         w.set_governor_earned(A, governor, 1 | GovernorPromotion::ForestryManagement.bit());
         w.add_governor_site(A, governor, city, governor.turns_to_establish());
         assert_eq!(plot_output(w, 5).gold, 200);
+        assert_eq!(tourism(w.state()), base + 1);
+        economy::reassign_citizens(w, city);
         assert_eq!(tourism(w.state()), base + 3);
         let neighbor = plot(4);
         w.set_feature(neighbor, Feature::Woods);

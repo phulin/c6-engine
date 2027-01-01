@@ -318,6 +318,7 @@ pub(crate) fn population_changed(w: &mut WorldMut<'_>, id: CityId, previous: u16
 
 /// None reallocates all workers. Some(n) fills up to n additional jobs.
 fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>, before_huey: bool) {
+    w.update_working_area_appeal(id);
     let keep = additional.is_some();
     let s = w.state();
     let Some(c) = s.cities().get(id) else {

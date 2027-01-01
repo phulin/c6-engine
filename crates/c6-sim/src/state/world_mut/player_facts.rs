@@ -502,6 +502,18 @@ impl WorldMut<'_> {
             }
         }
         self.state.touch_player(player);
+        // ChangeFeatureNoImprovementAppealModifier changes the governor,
+        // not the appeal already recorded on each plot. Gold changes now.
+        let forestry = |g: &GovernorPosting| {
+            let (city, established, earned) = g.posts[GovernorKind::Reyna as usize];
+            (established && earned & GovernorPromotion::ForestryManagement.bit() != 0)
+                .then_some(city)
+        };
+        if forestry(&before) != forestry(&after) {
+            for site in [forestry(&before), forestry(&after)].into_iter().flatten() {
+                self.state.preserve_forestry_appeal(site);
+            }
+        }
         for (index, (old, new)) in before.posts.into_iter().zip(after.posts).enumerate() {
             if old == new {
                 continue;
