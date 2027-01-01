@@ -571,36 +571,45 @@ fn rebuild_paths(
     visible.clear();
     detection.clear();
     let mut order = [0usize; 64];
-    let mut add =
-        |i: usize, detect: bool, unit: Option<c6_core::UnitId>, donor: PlayerId, source: PlotId| {
-            order[donor.index()] += 1;
-            if paths[i].visible == 0
-                && !player.visible.contains(i)
-                && let Some(batch) = &mut contacts
+    let mut add = |i: usize,
+                   detect: bool,
+                   unit: Option<c6_core::UnitId>,
+                   donor: PlayerId,
+                   source: PlotId,
+                   copies: u32| {
+        let sequence = order[donor.index()] + 1;
+        order[donor.index()] += copies as usize;
+        if paths[i].visible == 0
+            && !player.visible.contains(i)
+            && let Some(batch) = &mut contacts
+        {
+            let discovery = discoveries.as_mut().and_then(|found| {
+                found.observe(
+                    |j| player.discovered.contains(j) || visible.contains(j),
+                    state.board(),
+                    i,
+                    true,
+                    unit,
+                )
+            });
+            batch.view(donor, source, i, sequence, discovery);
+            if unit.is_some()
+                && let Some(d) = state.board().district(PlotId::from_index(i))
             {
-                let discovery = discoveries.as_mut().and_then(|found| {
-                    found.observe(
-                        |j| player.discovered.contains(j) || visible.contains(j),
-                        state.board(),
-                        i,
-                        true,
-                        unit,
-                    )
-                });
-                batch.view(donor, source, i, order[donor.index()], discovery);
-                if unit.is_some()
-                    && let Some(d) = state.board().district(PlotId::from_index(i))
-                {
-                    districts_seen.push(d);
-                }
+                districts_seen.push(d);
             }
-            paths[i].visible += 1;
+        }
+        if paths[i].visible == 0 {
             visible.insert(i);
-            if detect {
-                paths[i].detected += 1;
+        }
+        paths[i].visible += copies;
+        if detect {
+            if paths[i].detected == 0 {
                 detection.insert(i);
             }
-        };
+            paths[i].detected += copies;
+        }
+    };
     // Share direct sources only. A friend's allies cannot relay their sight.
     let mut donors = BitMask64::bit(player.id.index());
     add_sources(state, player, sources, &mut add);
@@ -620,8 +629,8 @@ fn rebuild_paths(
                 donors.insert(id.index());
                 // Shared vision counts for exploration but only the direct
                 // observer earns unit experience.
-                add_sources(state, source, sources, |i, d, _, donor, origin| {
-                    add(i, d, None, donor, origin)
+                add_sources(state, source, sources, |i, d, _, donor, origin, copies| {
+                    add(i, d, None, donor, origin, copies)
                 });
             }
         }
@@ -646,7 +655,7 @@ fn add_sources(
     state: &GameState,
     player: &Player,
     sources: &Footprints,
-    mut add: impl FnMut(usize, bool, Option<c6_core::UnitId>, PlayerId, PlotId),
+    mut add: impl FnMut(usize, bool, Option<c6_core::UnitId>, PlayerId, PlotId, u32),
 ) {
     for (member, f) in sources.for_player(player) {
         let unit = match member {
@@ -654,7 +663,7 @@ fn add_sources(
             crate::state::UnitInstance::Spy(_) => None,
         };
         for &(plot, d) in &f.plots {
-            add(plot.index(), d, unit, player.id, f.source.plot);
+            add(plot.index(), d, unit, player.id, f.source.plot, 1);
         }
     }
     add_rings(state, player, add);
@@ -662,12 +671,12 @@ fn add_sources(
 fn add_rings(
     state: &GameState,
     player: &Player,
-    mut add: impl FnMut(usize, bool, Option<c6_core::UnitId>, PlayerId, PlotId),
+    mut add: impl FnMut(usize, bool, Option<c6_core::UnitId>, PlayerId, PlotId, u32),
 ) {
     for &plot in state.board().outside_improvements() {
         if state.board().improvement_owner(plot) == Some(player.id) {
             visit_sight(state.board(), plot, 1, |i, _| {
-                add(i, false, None, player.id, PlotId::from_index(i))
+                add(i, false, None, player.id, PlotId::from_index(i), 1)
             });
         }
     }
@@ -678,10 +687,14 @@ fn add_rings(
                 // Domestic ones supply a second count, even when pillaged.
                 let domestic = state.board().improvement_owner(plot) == Some(player.id);
                 visit_sight(state.board(), plot, 1, |i, _| {
-                    add(i, false, None, player.id, PlotId::from_index(i));
-                    if domestic {
-                        add(i, false, None, player.id, PlotId::from_index(i));
-                    }
+                    add(
+                        i,
+                        false,
+                        None,
+                        player.id,
+                        PlotId::from_index(i),
+                        1 + u32::from(domestic),
+                    );
                 });
             }
         }

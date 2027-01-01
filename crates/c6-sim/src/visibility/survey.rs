@@ -119,7 +119,7 @@ pub(crate) fn grant_map(w: &mut WorldMut<'_>, donor: PlayerId, observer: PlayerI
         detached.rebuild(s, c6_core::BitMask64::bit(donor.index()));
         &detached
     };
-    add_sources(s, source, sources, |i, _, _, _, _| {
+    add_sources(s, source, sources, |i, _, _, _, _, _| {
         direct.insert(i);
     });
     let mut known = source.discovered.clone();

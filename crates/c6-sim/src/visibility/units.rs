@@ -218,13 +218,22 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
     let donor = source.source.owner;
     let mut recipients = viewers;
     recipients.remove(donor.index());
-    let mut observers: Vec<_> = std::iter::once(donor)
+    let mut viewers_in_order = std::iter::once(donor)
         .filter(|_| viewers.contains(donor.index()))
         .chain(recipients.iter_ones().map(PlayerId::from_index))
         .filter(|&pid| world.players().get(pid).is_some_and(|p| p.alive))
-        .map(|pid| (pid, super::Discoveries::start(world.state(), pid)))
-        .collect();
-    for &(pid, _) in &observers {
+        .map(|pid| (pid, super::Discoveries::start(world.state(), pid)));
+    // Most moves have only the owner. Keep discoveries local to this
+    // placement because a contact can move another unit recursively.
+    let (mut one, mut shared);
+    let observers = if viewers.count() <= 1 {
+        one = viewers_in_order.next();
+        one.as_mut_slice()
+    } else {
+        shared = viewers_in_order.collect::<Vec<_>>();
+        shared.as_mut_slice()
+    };
+    for &(pid, _) in observers.iter() {
         let i = pid.index();
         world.runtime_mut().sight_paths[i].resize(n, SightCount::default());
         // Hydration already counted every source in the saved position.
@@ -285,7 +294,7 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
             if ch.shared.is_some() {
                 for i in surveyed..plot.index() {
                     if world.players().get(donor).unwrap().discovered.contains(i) {
-                        for (pid, discoveries) in &mut observers {
+                        for (pid, discoveries) in observers.iter_mut() {
                             super::survey::learn(world, *pid, i, discoveries, false, true);
                         }
                     }
@@ -304,7 +313,7 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
             }
             let i = plot.index();
             let mut revealed = false;
-            for (pid, discoveries) in &mut observers {
+            for (pid, discoveries) in observers.iter_mut() {
                 let pid = *pid;
                 if detected {
                     world.adjust_detection(pid, plot, 1, true, blocked);
@@ -348,7 +357,7 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
             let current = placed.source == src && placed.plots.len() == old_len + new.plots.len();
             if current {
                 for (plot, detected) in placed.plots.drain(..old_len) {
-                    remove_plot(world, &observers, plot, detected, blocked);
+                    remove_plot(world, observers, plot, detected, blocked);
                 }
             }
             *slot(world, member, src.owner) = Some(placed);
@@ -358,10 +367,10 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
         }
     } else if let Some(old) = &ch.before {
         for &(plot, detected) in &old.plots {
-            remove_plot(world, &observers, plot, detected, blocked);
+            remove_plot(world, observers, plot, detected, blocked);
         }
     }
-    for (pid, _) in observers {
+    for &(pid, _) in observers.iter() {
         world.reconcile_post_reports(pid, false);
     }
     if !cold.is_empty() {

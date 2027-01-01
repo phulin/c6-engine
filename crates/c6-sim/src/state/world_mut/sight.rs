@@ -86,11 +86,29 @@ impl WorldMut<'_> {
     }
 
     pub fn set_plot_visible(&mut self, player: PlayerId, plot: PlotId, visible: bool) {
-        if let Some(p) = self.players().get(player) {
-            let old = p.plot_knowledge(plot);
-            if old.visible != visible {
-                self.set_plot_knowledge(player, plot, PlotKnowledge { visible, ..old });
-            }
+        let Some(p) = self.state.players.get_mut(player) else {
+            return;
+        };
+        let i = plot.index();
+        let changed = if visible {
+            p.visible.insert(i)
+        } else {
+            p.visible.remove(i)
+        };
+        if !changed {
+            return;
+        }
+        let knowledge = (p.remembered[i].resource.is_some()
+            || self.state.board.resource(plot).is_some())
+        .then(|| p.plot_knowledge(plot));
+        self.state.touch_plot(plot);
+        if let Some(new) = knowledge {
+            let old = PlotKnowledge {
+                visible: !visible,
+                ..new
+            };
+            self.state
+                .resource_knowledge_changed(player, plot, old, new);
         }
     }
 
@@ -241,31 +259,27 @@ impl WorldMut<'_> {
         let Some(p) = self.state.players.get_mut(player) else {
             return;
         };
-        let was_detected = p.detection.contains(plot.index());
-        let count = &mut self.runtime.sight_paths[player.index()][plot.index()].detected;
-        let correction = if blocked {
-            if added {
+        if blocked {
+            let correction = if added {
                 -(amount as i32)
             } else {
                 amount as i32
-            }
-        } else if added {
-            *count += amount;
-            p.detection.insert(plot.index());
-            if !was_detected {
-                self.state.touch_plot(plot);
-            }
+            };
+            offset(&mut p.detection_offsets, plot, correction);
             return;
+        }
+        let count = &mut self.runtime.sight_paths[player.index()][plot.index()].detected;
+        let changed = if added {
+            *count += amount;
+            p.detection.insert(plot.index())
         } else {
-            let missing = amount.saturating_sub(*count);
-            *count = count.saturating_sub(amount);
-            if *count == 0 {
-                p.detection.remove(plot.index());
+            if amount > *count {
+                offset(&mut p.detection_offsets, plot, (amount - *count) as i32);
             }
-            missing as i32
+            *count = count.saturating_sub(amount);
+            *count == 0 && p.detection.remove(plot.index())
         };
-        offset(&mut p.detection_offsets, plot, correction);
-        if was_detected != p.detection.contains(plot.index()) {
+        if changed {
             self.state.touch_plot(plot);
         }
     }

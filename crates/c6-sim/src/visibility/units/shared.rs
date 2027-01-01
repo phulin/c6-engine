@@ -18,10 +18,17 @@ impl Source {
 pub(super) fn footprint(w: &WorldMut, player: &Player) -> Vec<(PlotId, bool)> {
     let s = w.state();
     let mut counts = vec![SightCount::default(); s.board().plot_count()];
-    add_sources(s, player, &w.runtime().unit_sight, |i, d, _, _, _| {
-        counts[i].visible += 1;
-        counts[i].detected += u32::from(d);
-    });
+    add_sources(
+        s,
+        player,
+        &w.runtime().unit_sight,
+        |i, d, _, _, _, copies| {
+            counts[i].visible += copies;
+            if d {
+                counts[i].detected += copies;
+            }
+        },
+    );
     for &(plot, offset) in &player.direct_detection_offsets {
         if offset < 0 {
             counts[plot.index()].detected =
