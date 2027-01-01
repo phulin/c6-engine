@@ -3,7 +3,7 @@
 //! to a particular building apply only in its host city.
 use crate::modifiers::Evaluation;
 use crate::state::{City, District, GameState};
-use c6_core::{CityId, Yields};
+use c6_core::{BuildingKind, CityId, DistrictId, EntityId, Yields};
 use c6_rules::{
     BuildingDef, Channel, GovernorPromotion as Promotion, RegionalBuilding, RegionalGroup as Group,
     TargetKind, great_people::actions::Legacy,
@@ -20,9 +20,16 @@ pub(super) fn extra_range(s: &GameState, owner: c6_core::PlayerId, d: &District)
         }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct Provider {
+    pub city: CityId,
+    building: BuildingKind,
+    district: DistrictId,
+}
+
 /// A powered building can switch on or off without changing its reach.
 /// Keep pillaged buildings in the footprint until they are removed.
-pub(crate) fn recipients(s: &GameState, city: &City) -> Vec<CityId> {
+pub(crate) fn recipients(s: &GameState, city: &City) -> Vec<(CityId, Provider)> {
     let r = s.rules();
     let mut ids = Vec::new();
     for i in city.buildings.iter_ones() {
@@ -30,9 +37,15 @@ pub(crate) fn recipients(s: &GameState, city: &City) -> Vec<CityId> {
         let Some(regional) = &b.regional else {
             continue;
         };
-        let Some(d) = super::construction::buildings::district(s, city, b.kind) else {
+        let district = super::construction::buildings::district(s, city, b.kind);
+        let provider = Provider {
+            city: city.id,
+            building: b.kind,
+            district: district.map_or(DistrictId::NONE, |d| d.id),
+        };
+        let Some(d) = district else {
             if city.building_plot(b.kind).is_none() {
-                ids.push(city.id);
+                ids.push((city.id, provider));
             }
             continue;
         };
@@ -42,12 +55,11 @@ pub(crate) fn recipients(s: &GameState, city: &City) -> Vec<CityId> {
                 .get(id)
                 .is_some_and(|dest| s.board().geometry().distance(d.plot, dest.plot) <= radius)
             {
-                ids.push(id);
+                ids.push((id, provider));
             }
         }
     }
-    ids.sort_unstable();
-    ids.dedup();
+    ids.sort_by_key(|&(id, _)| id);
     ids
 }
 
@@ -58,40 +70,30 @@ fn sources(
     mut visit: impl FnMut(&City, &BuildingDef, &RegionalBuilding, Option<&District>),
 ) {
     let r = s.rules();
-    for source in s.derived().providers[dest.id.index()]
-        .iter()
-        .filter_map(|&id| s.cities().get(id))
-    {
-        for i in source.buildings.iter_ones() {
-            let b = &r.buildings[i];
-            let Some(regional) = &b.regional else {
-                continue;
-            };
-            if source.pillaged_buildings.contains(i)
-                || (entertainment && b.amenities == 0 && b.powered_amenities == 0)
-            {
-                continue;
-            }
-            if !entertainment
-                && b.yields == Yields::ZERO
-                && b.plant.is_none()
-                && (source.id != dest.id
-                    || super::yields::buildings::feature_yields(s, source, b) == Yields::ZERO)
-            {
-                continue;
-            }
-            let district = super::construction::buildings::district(s, source, b.kind);
-            if let Some(d) = district {
-                if s.board().geometry().distance(d.plot, dest.plot)
-                    > u32::from(regional.range) + extra_range(s, source.owner, d)
-                {
-                    continue;
-                }
-            } else if source.id != dest.id || source.building_plot(b.kind).is_some() {
-                continue;
-            }
-            visit(source, b, regional, district);
+    for site in &s.derived().providers[dest.id.index()] {
+        let Some(source) = s.cities().get(site.city) else {
+            continue;
+        };
+        if !source.has_operating_building(site.building) {
+            continue;
         }
+        let b = r.building(site.building);
+        if entertainment {
+            if b.amenities == 0 && b.powered_amenities == 0 {
+                continue;
+            }
+        } else if b.yields == Yields::ZERO
+            && b.plant.is_none()
+            && (source.id != dest.id
+                || super::yields::buildings::feature_yields(s, source, b) == Yields::ZERO)
+        {
+            continue;
+        }
+        let district = site
+            .district
+            .into_option()
+            .and_then(|id| s.districts().get(id));
+        visit(source, b, b.regional.as_ref().unwrap(), district);
     }
 }
 

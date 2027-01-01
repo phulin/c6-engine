@@ -111,7 +111,7 @@ pub(crate) struct Derived {
     tiles: Arc<Vec<crate::economy::TileDerived>>,
 
     pub(crate) envoys: Vec<Arc<envoys::Schedule>>,
-    pub(crate) providers: Vec<Vec<CityId>>,
+    pub(crate) providers: Vec<Vec<regional::Provider>>,
     recipients: Vec<Vec<CityId>>,
     pub(crate) parts: Vec<Option<Arc<crate::economy::CityParts>>>,
     pub(crate) assignments: Vec<Option<Arc<economy::citizens::Assignment>>>,
@@ -493,15 +493,18 @@ impl GameState {
             .get(id)
             .map_or_else(Vec::new, |c| regional::recipients(self, c));
         let d = self.derived_mut();
-        let old = std::mem::replace(&mut d.recipients[id.index()], targets);
-        for &dest in &old {
-            d.providers[dest.index()].retain(|&source| source != id);
+        let cities = &mut d.recipients[id.index()];
+        let mut affected = std::mem::take(cities);
+        for &dest in &affected {
+            d.providers[dest.index()].retain(|source| source.city != id);
         }
-        let mut affected = old;
-        for &dest in &d.recipients[id.index()] {
-            d.providers[dest.index()].push(id);
-            if !affected.contains(&dest) {
-                affected.push(dest);
+        for (dest, source) in targets {
+            d.providers[dest.index()].push(source);
+            if cities.last() != Some(&dest) {
+                cities.push(dest);
+                if !affected.contains(&dest) {
+                    affected.push(dest);
+                }
             }
         }
         for dest in affected {
@@ -706,7 +709,7 @@ impl GameState {
             d.neighbors[other.index()].retain(|&(cid, _)| cid != id);
         }
         for source in std::mem::take(&mut d.providers[id.index()]) {
-            d.recipients[source.index()].retain(|&cid| cid != id);
+            d.recipients[source.city.index()].retain(|&cid| cid != id);
         }
         self.city_tables(id);
     }
