@@ -118,14 +118,16 @@ impl<'a> Evaluation<'a> {
     }
     #[inline]
     pub(crate) fn attached(&self, m: &CompiledModifier) -> bool {
-        let plot_city = if m.def.target == TargetKind::Plot {
+        self.attached_source(m.source, m.def.target)
+    }
+    pub(super) fn attached_source(&self, source: ModifierSource, target: TargetKind) -> bool {
+        let plot_city = if target == TargetKind::Plot {
             self.plot.and_then(|p| self.state.board().city_owner(p))
         } else {
             None
         };
         let state = self.state;
-        let source = m.source;
-        let target = m.def.target;
+
         let Some(player) = self.player else {
             return false;
         };

@@ -12,7 +12,7 @@ use crate::state::{GameState, PlayerKind};
 use c6_core::{CityId, EntityId, PlayerId, PlotId, Yields};
 use c6_rules::{AttackMode, Channel, CompiledModifier, ModifierOp, ModifierSource, TargetKind};
 mod tables;
-pub(crate) use tables::{Effects, UnitEffects, building_tier_changed};
+pub(crate) use tables::{Effects, UnitEffects, building_tier_changed, grants};
 mod evaluation;
 pub use evaluation::Evaluation;
 

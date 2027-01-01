@@ -9,6 +9,8 @@ mod amounts;
 mod channels;
 #[path = "build/conditions.rs"]
 mod conditions;
+#[path = "build/grants.rs"]
+mod grants;
 #[path = "build/reads.rs"]
 mod reads;
 use channels::{district_bonus, itemized};
@@ -234,6 +236,7 @@ fn main() {
         .unwrap();
     }
     assert!(flag_bits <= 64);
+    grants::emit(&mut file, rules);
     reads::emit(&mut file, &rows, &dynamic, &layouts);
     writeln!(file,"
  #[allow(unused_parens)] impl Evaluation<'_> {{
