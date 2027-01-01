@@ -556,7 +556,7 @@ impl GameState {
     pub(super) fn unlink_city(&mut self, id: CityId) {
         self.regional_source(id);
         let d = self.derived_mut();
-        d.floods = Default::default();
+        d.floods.remove_origin(id);
         d.city_plots[id.index()] = Arc::default();
         d.frontiers[id.index()].clear();
         d.parts[id.index()] = None;
@@ -600,7 +600,6 @@ impl GameState {
             d.city_plots.push(plots);
         }
         d.advance();
-        d.floods = Default::default();
         d.city_tick.resize(count, 0);
         d.parts.resize(count, None);
         d.providers.resize_with(count, Vec::new);
@@ -1061,7 +1060,17 @@ impl GameState {
         self.refresh_endpoints(route.origin, route.destination);
     }
     pub(super) fn refresh_posts(&mut self, city: CityId, player: PlayerId) {
-        self.derived_mut().floods.invalidate(player);
+        if let Some(c) = self.cities().get(city) {
+            let mut sites = vec![c.plot];
+            for &id in &c.districts {
+                if let Some(d) = self.districts().get(id)
+                    && self.rules().district(d.kind).free_embark
+                {
+                    sites.push(d.plot);
+                }
+            }
+            self.derived_mut().floods.post(player, city, &sites);
+        }
         self.touch_city(city);
         if let Some(c) = self.cities().get(city) {
             self.refresh_crossings(c.plot);
@@ -1115,8 +1124,10 @@ impl GameState {
         {
             let tile = economy::trade::Tile::at(self, p);
             let d = self.derived_mut();
-            Arc::make_mut(&mut d.trade_tiles)[p.index()] = tile;
-            d.floods.price_changed(p);
+            if d.trade_tiles[p.index()] != tile {
+                Arc::make_mut(&mut d.trade_tiles)[p.index()] = tile;
+                d.floods.price_changed(p);
+            }
         }
     }
 
@@ -1136,7 +1147,7 @@ impl GameState {
             .get(viewer)
             .is_some_and(|p| p.kind == super::PlayerKind::Major)
         {
-            d.floods.tile(&self.board, rules, p, Some(viewer));
+            d.floods.tile(&self.board, rules, p, Some(viewer), false);
         }
     }
 
@@ -1144,7 +1155,14 @@ impl GameState {
         let tile = economy::trade::Tile::at(self, p);
         let rules = self.rules();
         let d = Arc::make_mut(&mut self.derived.values);
-        d.floods.tile(&self.board, rules, p, None);
+        let old = d.trade_tiles[p.index()];
+        // Transfers can change access and trading posts at an otherwise
+        // identical station. Impassable plots can gain or lose tunnels.
+        if tile == old && tile.is_some_and(|t| !t.station()) {
+            return;
+        }
+        d.floods
+            .tile(&self.board, rules, p, None, old.is_none() || tile.is_none());
         Arc::make_mut(&mut d.trade_tiles)[p.index()] = tile;
     }
 

@@ -332,6 +332,9 @@ impl WorldMut<'_> {
 
     pub fn set_city_trading_post(&mut self, id: CityId, player: PlayerId, has_post: bool) {
         if let Some(city) = self.state.cities.get_mut(id) {
+            if city.trading_posts.contains(player.index()) == has_post {
+                return;
+            }
             if has_post {
                 city.trading_posts.insert(player.index());
             } else {

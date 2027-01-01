@@ -58,6 +58,10 @@ const UNSEEN: Label = Label {
 // Only access depends on the trader. The physical entry price, domain
 // and refueling site change with the plot, independently of the observer.
 impl Tile {
+    pub(crate) fn station(self) -> bool {
+        self.station.is_some()
+    }
+
     pub(crate) fn at(state: &GameState, p: PlotId) -> Option<Self> {
         let b = state.board();
         let t = b.terrain(p);
@@ -210,6 +214,39 @@ impl Floods {
         self.0.get_mut().unwrap().retain(|f| f.actor != actor);
     }
 
+    pub(crate) fn remove_origin(&mut self, city: CityId) {
+        self.0
+            .get_mut()
+            .unwrap()
+            .retain(|f| !f.key.is_some_and(|(origin, _)| origin == city));
+    }
+
+    // A post changes departure range only at the city's refueling sites.
+    pub(crate) fn post(&mut self, actor: PlayerId, city: CityId, sites: &[PlotId]) {
+        self.0.get_mut().unwrap().retain_mut(|f| {
+            if f.actor != actor || f.key.is_some_and(|(origin, _)| origin == city) {
+                return true;
+            }
+            Self::rewind_sites(f, sites.iter().copied())
+        });
+    }
+
+    fn rewind_sites(f: &mut Arc<Flood>, sites: impl Iterator<Item = PlotId> + Clone) -> bool {
+        if f.detours
+            .as_ref()
+            .is_some_and(|d| sites.clone().any(|q| d.visited.contains(q.index())))
+        {
+            Arc::make_mut(f).detours = None;
+        }
+        let first = sites
+            .filter(|q| f.closed.contains(q.index()))
+            .map(|q| f.labels[q.index()].cost)
+            .min();
+        let Some(cost) = first else { return true };
+        let keep = f.frontiers.partition_point(|snap| snap.cost < cost);
+        Arc::make_mut(f).restore(keep)
+    }
+
     // Roads change only the cost of entering a tile. If no search even
     // enqueued it, changing that cost cannot affect the frontier. A rejected
     // hazard is already recorded independently of its entry cost.
@@ -231,16 +268,18 @@ impl Floods {
         rules: &c6_rules::CompiledRules,
         p: PlotId,
         viewer: Option<PlayerId>,
+        barrier_edit: bool,
     ) {
         let floods = self.0.get_mut().unwrap();
         if floods.is_empty() {
             return;
         }
         let adjacent = board.geometry().neighbors_raw(p);
-        // Only a tunnel can add nonlocal edges. For discovery the network
-        // itself is unchanged and only an exit next to a tunnel can open.
+        // Only changes to an impassable component or an entrance can
+        // change remote edges. Ordinary land edits stay local even when
+        // a tunnel exists elsewhere on the map.
         let portal = board.mountain_changes().any(|(site, kind, _)| {
-            rules.improvement(kind).tunnel && (viewer.is_none() || adjacent.contains(&site))
+            rules.improvement(kind).tunnel && (barrier_edit || adjacent.contains(&site))
         });
         floods.retain_mut(|f| {
             if viewer.is_some_and(|id| id != f.actor) {
@@ -251,21 +290,8 @@ impl Floods {
             }
             let affected =
                 std::iter::once(p).chain(adjacent.into_iter().filter_map(PlotId::into_option));
-            if f.detours
-                .as_ref()
-                .is_some_and(|d| affected.clone().any(|q| d.visited.contains(q.index())))
-            {
-                Arc::make_mut(f).detours = None;
-            }
-            // The first possible change is the earliest expansion that
-            // inspected this tile, including a rejected or unrevealed edge.
-            let first = affected
-                .filter(|q| f.closed.contains(q.index()))
-                .map(|q| f.labels[q.index()].cost)
-                .min();
-            let Some(cost) = first else { return true };
-            let keep = f.frontiers.partition_point(|snap| snap.cost < cost);
-            Arc::make_mut(f).restore(keep)
+            // Even a rejected edge may become usable.
+            Self::rewind_sites(f, affected)
         });
     }
 }

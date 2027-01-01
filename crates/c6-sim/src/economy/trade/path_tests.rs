@@ -144,7 +144,7 @@ fn resumed_searches_match_independent_ones_in_any_order() {
 }
 
 #[test]
-fn road_and_discovery_edits_preserve_the_same_paths_as_fresh_searches() {
+fn road_post_and_discovery_edits_preserve_the_same_paths_as_fresh_searches() {
     let actor = PlayerId::new(0);
     let mut reused_prefix = false;
     let entered = |s: &GameState| {
@@ -168,6 +168,9 @@ fn road_and_discovery_edits_preserve_the_same_paths_as_fresh_searches() {
                 p,
                 [RouteTier::Ancient, RouteTier::Railroad, RouteTier::None][k as usize % 3],
             );
+            let post = cities[(k as usize / 2) % cities.len()];
+            s.world_mut(&mut runtime)
+                .set_city_trading_post(post, actor, k % 2 == 0);
             let survey = PlotId::new(noise(seed, k + 200) % SIZE);
             let known = s
                 .players()
@@ -223,8 +226,19 @@ fn revealing_a_remote_tunnel_exit_reopens_an_exhausted_trade_search() {
         let settler = spawn_unit(&mut w, actor, c6_core::UnitKind::Settler, plot(x), None);
         crate::lifecycle::apply_found_city(&mut w, actor, settler, plot(x), String::new())
     });
+    w.set_terrain(plot(19), Terrain::Grassland, false);
     for known in [false, true, false] {
         w.set_plot_discovered(actor, plot(12), known);
         assert_eq!(Search::new(w.state(), actor).connected(from, to), known);
+        if known {
+            // A price change beyond the unexplorable component should
+            // preserve the result, even in a world with tunnels.
+            let flood = w.state().derived().floods.0.lock().unwrap()[0].clone();
+            w.set_terrain(plot(19), Terrain::Grassland, true);
+            assert!(Arc::ptr_eq(
+                &flood,
+                &w.state().derived().floods.0.lock().unwrap()[0]
+            ));
+        }
     }
 }
