@@ -138,8 +138,12 @@ impl Selection<'_> {
 fn candidates(s: &GameState, water: bool, target: usize) -> Vec<Candidate> {
     let b = s.board();
     let mut occupied = BitSet::new(b.plot_count());
+    // GetUnitCount reads the default layer. An Apostle does not halve
+    // site priority (Windows 53 at 609 and Windows 55 at 2047).
     for (_, u) in s.units().iter() {
-        occupied.insert(u.plot.index());
+        if u.plot.is_some() && s.rules().unit(u.kind).on_primary_layer() {
+            occupied.insert(u.plot.index());
+        }
     }
     let mut selection = Selection {
         s,
