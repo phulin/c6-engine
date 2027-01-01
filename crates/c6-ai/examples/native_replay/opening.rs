@@ -152,6 +152,7 @@ pub fn load(header: &Value, frame: &Value) -> Result<Simulator, String> {
     let r = state.rules();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
+    w.set_research(research_tree(w.state(), frame)?);
     w.set_climate_map_size(Some(MapSize::Small));
     for i in 0..17 {
         w.set_external_controller(c6_core::PlayerId::new(i), true);
@@ -286,6 +287,65 @@ pub fn load(header: &Value, frame: &Value) -> Result<Simulator, String> {
         .collect();
     Simulator::from_map(state, roster, &starts, rng)
         .map_err(|e| format!("invalid native opening {e:?}"))
+}
+
+/// These rolls precede the recorded gameplay RNG. All seats use the same
+/// Future Era costs and prerequisite graph from the opening save.
+fn research_tree(
+    s: &GameState,
+    frame: &Value,
+) -> Result<c6_sim::state::research::Research, String> {
+    use c6_sim::state::research::{Node, Research};
+    fn nodes(
+        rows: &Value,
+        index: impl Fn(&str) -> Option<(usize, c6_rules::Era)>,
+    ) -> Result<Vec<Node>, String> {
+        let rows: Vec<(String, i32, Vec<String>)> =
+            serde_json::from_value(rows.clone()).map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for (name, cost, requirements) in rows {
+            let Some((id, c6_rules::Era::Future)) = index(&name) else {
+                continue;
+            };
+            let mut prereqs = c6_core::BitMask128::EMPTY;
+            let mut rolled = [u8::MAX; 7];
+            for (slot, key) in requirements.iter().enumerate() {
+                let (p, _) = index(key).ok_or_else(|| format!("unknown prerequisite {key}"))?;
+                *rolled.get_mut(slot).ok_or("too many prerequisites")? = p as u8;
+                prereqs.insert(p);
+            }
+            out.push(Node {
+                index: id as u16,
+                cost,
+                prereqs,
+                rolled,
+            });
+        }
+        out.sort_by_key(|n| n.cost);
+        Ok(out)
+    }
+    let tree = &frame["research"];
+    let r = s.rules();
+    let techs = nodes(&tree["techs"], |name| {
+        super::orders::tech(s, name).map(|k| (k.index(), r.tech(k).era))
+    })?;
+    let civics = nodes(&tree["civics"], |name| {
+        super::orders::civic(s, name).map(|k| (k.index(), r.civic(k).era))
+    })?;
+    if techs.len()
+        != r.techs
+            .iter()
+            .filter(|d| d.era == c6_rules::Era::Future)
+            .count()
+        || civics.len()
+            != r.civics
+                .iter()
+                .filter(|d| d.era == c6_rules::Era::Future)
+                .count()
+    {
+        return Err("incomplete Future Era research tree".into());
+    }
+    Ok(Research { techs, civics })
 }
 
 // A controller can have selected research before recording begins, even

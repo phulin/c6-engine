@@ -25,6 +25,19 @@ class BoundaryTest(unittest.TestCase):
             decode(b"", {}, {"size": 10}, {}, {}, (0, 0))
 
     @unittest.skipUnless(os.getenv("C6_STANDARD_52"), "private Standard seed 52")
+    def test_opening_research_tree(self):
+        from boundaries import catalog
+        from game import research_tree
+        from saves import read_save
+
+        run = Path(os.environ["C6_STANDARD_52"])
+        names, *_ = catalog(run)
+        tree = research_tree(read_save(run / "state-000000.bin.gz"), names)
+        self.assertEqual(len(tree["techs"]), 77)
+        self.assertEqual(len(tree["civics"]), 61)
+        self.assertIn(("CIVIC_INFORMATION_WARFARE", 3300, ["CIVIC_CULTURAL_HEGEMONY"]), tree["civics"])
+
+    @unittest.skipUnless(os.getenv("C6_STANDARD_52"), "private Standard seed 52")
     def test_opening(self):
         import itertools
         from openings import LEADERS

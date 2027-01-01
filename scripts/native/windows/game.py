@@ -171,6 +171,28 @@ def territories(data, names, limits, catalogs, seats):
     return result
 
 
+def research_tree(data, names):
+    """Game::Culture and Game::Techs roll their shared graphs before the first frame."""
+    def nodes(first, version, size):
+        code = next(k for k, name in names.items() if name == first)
+        tag = struct.pack("<II", size, version) + code + b"\x01"
+        if data.count(tag) != 1:
+            raise ValueError(f"missing or ambiguous {first} tree")
+        pos = data.index(tag) + 4
+        result = []
+        for _ in range(size):
+            v, key, active, cost, count = struct.unpack_from("<I4sBiI", data, pos)
+            if v != version or active != 1 or cost % 256 or count > size:
+                raise ValueError(f"invalid {first} node at {pos}")
+            pos += 17
+            prereqs = [names[data[j:j+4]] for j in range(pos, pos + 4 * count, 4)]
+            result.append((names[key], cost // 256, prereqs))
+            pos += 4 * count
+        return result
+    return dict(techs=nodes("TECH_POTTERY", 3, 77),
+                civics=nodes("CIVIC_CODE_OF_LAWS", 6, 61))
+
+
 def climate_map(data, plots):
     # The Feature v7 component ends with the vector of Ice v2 records.
     # Each entry contains a plot and a hashed sea-level event (or -1).
@@ -539,6 +561,7 @@ def prepare(run, limit=None, deals_from=None):
                     frame["volcanoes"] = volcanoes(data, frame["plots"])
                     frame.update(climate_map(data, frame["plots"]))
                     frame["rivers"] = rivers(data)
+                    frame["research"] = research_tree(data, names)
                     frame["territories"] = territories(
                         data,
                         names,
