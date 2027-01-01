@@ -427,18 +427,18 @@ def prepare(run, limit=None, deals_from=None):
         pending_clear = None
         active = None
         pending_deal = None
-        deal_draws = []
+        deal_reactions = []
         request = None
         for event, line, a in records(f, origins, draws, catalogs["civic"], limit):
             if line is None:
-                # Enacting a joint war can introduce city-states and draw
-                # quests before the host records the deal confirmation.
-                if pending_deal and a["kind"] == "draw" and a["source"] == "gameplay":
-                    deal_draws.append(a)
-                    continue
                 if a["name"] == "tech_added":
                     a["key"] = catalogs["research"][a["tech"]]
-                yield a
+                # War and peace terms can generate quest draws or complete
+                # a minor's civic before the host confirms the enclosing deal.
+                if pending_deal:
+                    deal_reactions.append(a)
+                else:
+                    yield a
                 continue
             if b'"hash":"1a71e9f0"' in line and b'"kind":"event"' in line:
                 yield work_created(json.loads(line))
@@ -455,11 +455,11 @@ def prepare(run, limit=None, deals_from=None):
                 pending_deal = deals.pop(event)
             if b'"kind":"event"' in line and b'"hash":"01c9372d"' in line:
                 order = confirmed_deal(json.loads(line), pending_deal)
-                if deal_draws:
+                if deal_reactions:
                     order["event_index"] = pending_deal["event_index"]
                 yield order
-                yield from deal_draws
-                deal_draws.clear()
+                yield from deal_reactions
+                deal_reactions.clear()
                 pending_deal = None
                 continue
             if pending_deal:
