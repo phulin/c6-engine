@@ -2328,6 +2328,33 @@ fn chariot_orders_preserve_the_start_bonus_only_on_the_current_leg() {
 // Standard 51, 77182. A horse archer can project from the first
 // warrior's tile, but cannot pass through it to fire from the second.
 #[test]
+fn military_influence_crosses_a_neutral_stack_but_does_not_report_it_as_a_stop() {
+    let mut state = tactical_board();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let observer = PlayerId::new(1);
+    spawn_unit(&mut w, observer, UnitKind::Scout, PlotId::new(39), None);
+    spawn_unit(
+        &mut w,
+        PlayerId::new(0),
+        UnitKind::Warrior,
+        PlotId::new(51),
+        None,
+    );
+    spawn_unit(
+        &mut w,
+        PlayerId::new(2),
+        UnitKind::Builder,
+        PlotId::new(52),
+        None,
+    );
+    crate::visibility::refresh_all(&mut w);
+    let levels = SpatialQueries::new(w.state(), observer).observed_influence();
+    assert_eq!(levels[52], 0);
+    assert_eq!(levels[53], 20);
+}
+
+#[test]
 fn ranged_influence_cannot_expand_through_a_defender() {
     let actor = PlayerId::new(0);
     let mut state = tactical_board();

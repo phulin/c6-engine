@@ -148,8 +148,14 @@ impl SpatialQueries<'_> {
             let mut u = *unit;
             u.plot = plot;
             u.has_moved = false;
-            u.movement =
-                super::super::allowance_in(s, unit, u.plot, u.embarked, NavView::Observed(actor));
+            // UnitInfluenceJob resets the formation with its actual MaxMoves.
+            // A commander can be outside the observing player's sight.
+            let allowance_view = if capture {
+                NavView::Observed(actor)
+            } else {
+                NavView::Observed(unit.owner)
+            };
+            u.movement = super::super::allowance_in(s, unit, u.plot, u.embarked, allowance_view);
             // Standard 45, 285351. A barbarian horseman with a newly
             // captured builder is limited by its captive even before
             // Enter Formation (286978).

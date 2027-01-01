@@ -1246,6 +1246,15 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
             && a.can_stop
             && a.plot != start
             && s.emitted[a.plot.index()] != s.generation
+            // BreadthFirstPlanningNodeAdd allows transit through a neutral
+            // stack but only reports a friendly stack led by our own unit.
+            && !q.military_influence.is_some_and(|(state, mover)| {
+                nav.conflict(&q.profile, a.plot)
+                    && state.units_at(a.plot)
+                        .filter_map(|id| state.units().get(id))
+                        .find(|u| state.rules().unit(u.kind).on_primary_layer())
+                        .is_some_and(|u| u.owner != mover.owner)
+            })
         {
             s.positions[a.plot.index()] = s.results.len() as u32;
             s.results.push(a);
