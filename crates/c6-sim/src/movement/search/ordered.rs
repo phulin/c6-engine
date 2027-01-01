@@ -323,6 +323,9 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                         }
                     }
                     (true, false) if !q.profile.naval_lead() => {
+                        // PathValid checks crossings only into revealed
+                        // terrain, including landings (Windows 56, 871989).
+                        edge.from = edge.from.without_cliffs();
                         let live = q.nav.beyond(to);
                         if !live.water() {
                             // Standard 44, 287455. A road into unexplored
@@ -333,7 +336,6 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                             // on the first unknown coast, whatever its depth.
                             // PathValid only checks CanEmbarkTo for a
                             // revealed child (Windows 56, 519863).
-                            edge.from = edge.from.without_cliffs();
                             edge.to = TileNav::unexplored(c6_rules::Domain::Sea);
                         } else {
                             // A ship does not embark. Unknown ocean uses

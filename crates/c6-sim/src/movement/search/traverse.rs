@@ -245,10 +245,11 @@ impl Query<'_> {
 
         // Orders check the starting domain even after crossing a shore.
         let water = self.profile.lead.started_embarked;
-        let slowed = (order.revealed.contains(a.plot.index())
-            || order.revealed.contains(to.index()))
-            && self.nav.in_control_zone(&self.profile, to, water);
-        let lock = slowed
+        let frontier =
+            !order.revealed.contains(a.plot.index()) && !order.revealed.contains(to.index());
+        let slowed = self.nav.in_control_zone(&self.profile, to, water);
+        let lock = !frontier
+            && slowed
             && !self.planning()
             && !self.goal.is_some_and(|goal| {
                 self.nav
@@ -280,7 +281,12 @@ impl Query<'_> {
         } else {
             // PathInitialize takes the minimum base moves in the priced domain.
             // Unit refills and ordinary reachability still use the live allowance.
-            cross.active.path_base(if slowed {
+            // Behind the frontier, CalculateMovementPoints still tests
+            // control for the refill, then charges a flat step without
+            // applying the lock. Use the actual shore (Windows 55, 887144).
+            cross.active.path_base(if slowed && frontier {
+                self.nav.beyond(a.plot).water()
+            } else if slowed {
                 edge.from.water()
             } else {
                 edge.to.water()
