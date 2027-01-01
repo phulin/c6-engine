@@ -1355,21 +1355,33 @@ impl Run {
                         )?;
                     }
                 }
-                // A newly trained escort partner may have no earlier sample.
-                // Formation requires co-location. Bind only a unique new unit.
-                if a["type_key"] == "UNITCOMMAND_ENTER_FORMATION" {
+                // A newly trained partner can be consumed before its first
+                // sample. The low half of the handle is its owner-local slot.
+                if matches!(
+                    a["type_key"].as_str(),
+                    Some(
+                        "UNITCOMMAND_ENTER_FORMATION"
+                            | "UNITCOMMAND_FORM_CORPS"
+                            | "UNITCOMMAND_FORM_ARMY"
+                    )
+                ) {
                     let partner = number(&a["parameters"], "target_id")?;
                     if !self.units.contains_key(&(actor, partner)) {
-                        let s = self.sim.state();
-                        let plot = s.units().get(id).unwrap().plot;
-                        let mut new = s.units().iter().filter(|(k, u)| {
-                            u.owner == actor
-                                && u.plot == plot
-                                && !self.units.values().any(|v| v == k)
-                        });
-                        let (found, _) = new.next().ok_or("missing formation partner")?;
-                        if new.next().is_some() {
-                            return Err("ambiguous formation partner".into());
+                        let slot = (partner & 0xffff) as usize;
+                        let Some((index, c6_sim::state::UnitInstance::Unit(found))) = self
+                            .sim
+                            .state()
+                            .players()
+                            .get(actor)
+                            .and_then(|p| p.next_unit_instance(slot))
+                        else {
+                            return Err("missing formation partner".into());
+                        };
+                        if index != slot || self.units.values().any(|&unit| unit == found) {
+                            return Err(format!(
+                                "unexpected formation partner at {actor:?}/{partner}"
+                            )
+                            .into());
                         }
                         self.units.insert((actor, partner), found);
                     }
