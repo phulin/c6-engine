@@ -204,9 +204,12 @@ pub(super) fn activate(w: &mut WorldMut<'_>, index: usize) {
 /// A second emergency can keep a pair's shared sight and access alive.
 /// Treaty rights remain independent of this grant.
 pub(super) fn access(w: &mut WorldMut<'_>) {
-    for i in 0..w.state().players().slot_count() {
+    // ApplySharedVis pairs each member with later members in reverse
+    // order. The first map exchange can award circumnavigation.
+    let seats = w.state().players().slot_count();
+    for i in 0..seats {
         let a = PlayerId::from_index(i);
-        for j in 0..i {
+        for j in (i + 1..seats).rev() {
             let b = PlayerId::from_index(j);
             let s = w.state();
             let open = s.congress().emergencies.iter().any(|e| {
