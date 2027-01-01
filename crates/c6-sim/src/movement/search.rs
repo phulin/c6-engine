@@ -750,7 +750,7 @@ struct Connectivity {
     pending: [std::collections::VecDeque<PlotId>; 2],
 }
 impl Connectivity {
-    fn can_reach(&mut self, q: &Query<'_>, from: PlotId, goal: PlotId) -> bool {
+    fn may_reach(&mut self, q: &Query<'_>, from: PlotId, goal: PlotId) -> bool {
         let mode = q.projection.unwrap();
         let open = |p: PlotId| {
             // Frontier transitions can use a different terrain assumption.
@@ -781,7 +781,10 @@ impl Connectivity {
             self.pending[side].push_back(start);
             self.seen[start.index()] = side as u8 + 1;
         }
-        for side in [0, 1].into_iter().cycle() {
+        // Reject small isolated pockets cheaply. Leave larger components
+        // to the ordered walk, which has to price the route anyway.
+        for pop in 0..64 {
+            let side = pop & 1;
             let Some(p) = self.pending[side].pop_front() else {
                 return false;
             };
@@ -806,7 +809,7 @@ impl Connectivity {
                 }
             }
         }
-        unreachable!()
+        true
     }
 }
 
@@ -1164,7 +1167,7 @@ pub(super) fn run<const SINGLE: bool>(
     let solo = unescorted && q.commanders.is_empty();
     if let Some(mode) = projection {
         if let Some(g) = goal
-            && !s.connectivity.can_reach(&q, start, g)
+            && !s.connectivity.may_reach(&q, start, g)
         {
             return false;
         }
