@@ -75,7 +75,10 @@ impl TileNav {
     /// ground and road, but PathValid only rejects terrain it has explored.
     pub fn across_frontier(self, domain: Domain) -> Self {
         Self {
-            bits: Self::unexplored(domain).bits | self.bits & (HILLS | FEATURE | CITY),
+            // The first unknown land tile is legal even for a ship. Keep
+            // land pricing and its refill domain (Windows 54, 1135525).
+            bits: self.bits & (HILLS | FEATURE | CITY),
+            rivers: if domain == Domain::Sea { CANAL } else { 0 },
             route: self.route,
             polder: self.polder,
             ..Self::default()

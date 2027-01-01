@@ -2698,6 +2698,11 @@ fn approaching_the_target_city_waives_the_control_cost_but_still_locks_movement(
     let general = spawn_unit(&mut w, me, UnitKind::GreatGeneral, from, None);
     w.set_unit_movement(general, Mp::from_whole(4));
     crate::visibility::refresh_all(&mut w);
+    w.set_plot_discovered(me, goal, false);
+    w.set_plot_visible(me, goal, false);
+    let mut q = SpatialQueries::new(w.state(), me);
+    let path = q.ordered(general, goal, Policy::PROJECTED).unwrap();
+    assert_eq!((path[0].plot, path[0].remaining), (to, Mp::from_whole(3)));
     for (destination, cost) in [(goal, Mp::ONE), (to, Mp::from_whole(4))] {
         w.set_unit_orders(
             general,

@@ -813,7 +813,10 @@ impl<'a> Nav<'a> {
         {
             return false;
         }
-        if self.guarded(goal) == Some(true) {
+        // District control and its destination exception both use the
+        // live board, even beyond the frontier (Windows 56, 1288106).
+        let site = self.map.site(goal);
+        if site.defensible && hostile(site) {
             return true;
         }
         if !zoc::crosses(self.tile(goal).city(), self.tile(to).river(dir as usize)) {
