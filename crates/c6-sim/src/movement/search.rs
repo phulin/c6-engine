@@ -728,7 +728,11 @@ impl Query<'_> {
             // PathValid checks the cliff only when the child is revealed.
             // PlotsOnly still validates placement on the actual destination.
             edge.from = edge.from.without_cliffs();
-            edge.owner = state.board().owner(to);
+            // Open borders still exclude another player's city or
+            // Encampment as a firing position (Windows 53, turn 224).
+            let site = self.nav.map.site(to);
+            edge.owner = site.owner;
+            edge.guarded = site.guarded(mover.owner, |host| state.is_at_war(mover.owner, host));
             edge.closed = !super::borders::can_enter(state, mover.owner, edge.owner);
         }
         self.traverse::<SINGLE, SOLO>(s, id, label, to, edge);

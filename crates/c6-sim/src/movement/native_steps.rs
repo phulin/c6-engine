@@ -2355,6 +2355,39 @@ fn military_influence_crosses_a_neutral_stack_but_does_not_report_it_as_a_stop()
 }
 
 #[test]
+fn ranged_influence_cannot_fire_from_an_unexplored_neutral_city() {
+    let mut state = tactical_board();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let [mover, observer, host] = [0, 1, 2].map(PlayerId::new);
+    w.set_met(mover, host);
+    w.set_open_borders(host, mover, true);
+    let city = PlotId::new(52);
+    let settler = spawn_unit(&mut w, host, UnitKind::Settler, city, None);
+    crate::lifecycle::apply_found_city(&mut w, host, settler, city, String::new());
+    spawn_unit(
+        &mut w,
+        mover,
+        UnitKind::MongolianKeshig,
+        PlotId::new(49),
+        None,
+    );
+    spawn_unit(&mut w, observer, UnitKind::Scout, PlotId::new(37), None);
+    crate::visibility::refresh_all(&mut w);
+    assert!(
+        !w.state()
+            .players()
+            .get(mover)
+            .unwrap()
+            .discovered
+            .contains(city.index())
+    );
+    let levels = SpatialQueries::new(w.state(), observer).observed_influence();
+    assert_eq!(levels[53], 45);
+    assert_eq!(levels[54], 0);
+}
+
+#[test]
 fn ranged_influence_cannot_expand_through_a_defender() {
     let actor = PlayerId::new(0);
     let mut state = tactical_board();
