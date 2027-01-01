@@ -216,7 +216,13 @@ impl WorldMut<'_> {
             .collect();
         let c = &mut self.state.congress;
         c.begin_regular(turn);
-        c.proposals.clear();
+        // Manager keeps live discussions whose ePassed is nonzero. That
+        // includes undecided requests (-1) filed before the regular ballot.
+        c.proposals.retain(|(_, key)| {
+            c.emergencies
+                .iter()
+                .any(|e| e.key == *key && e.stage == Stage::Proposed)
+        });
         c.decided_proposals.retain(|(_, key)| active.contains(key));
         c.next_session = turn + interval;
         c.agenda = agenda;

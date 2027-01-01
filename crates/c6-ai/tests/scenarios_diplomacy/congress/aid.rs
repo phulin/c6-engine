@@ -132,6 +132,20 @@ fn declaration_uses_existing_net_grievances_and_requires_two_other_contacts() {
 }
 
 #[test]
+fn a_request_filed_on_the_regular_voting_turn_survives_for_the_special_session() {
+    let mut sim = attacked(200, true);
+    sim.execute(B, request()).unwrap();
+    let sim = branch(&sim, B, |w| {
+        w.begin_regular_congress(30, 30, vec![Issue::Patronage]);
+        w.set_congress_agenda(Vec::new());
+    });
+    assert_eq!(
+        step(&sim, 31).state().congress().agenda,
+        [Issue::Emergency(KEY)]
+    );
+}
+
+#[test]
 fn emergency_preempts_regular_agenda_checks_invites_and_preserves_resolutions_on_reload() {
     let mut sim = attacked(200, true);
     let old = Resolution {
