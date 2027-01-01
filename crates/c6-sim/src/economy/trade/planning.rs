@@ -78,11 +78,31 @@ impl Search<'_> {
         {
             return None;
         }
-        if discover {
-            self.fresh(origin, destination, plot).ok()?;
+        let orig = state.cities().get(origin)?;
+        if origin == destination
+            || orig.owner != player.id
+            || !player.discovered.contains(orig.plot.index())
+        {
+            return None;
         }
-        self.price(origin, destination, None, !discover)
+        // TradeKnowledge tests a directed path even if dispatch would
+        // reuse the reverse route. A known market survives a failed test.
+        let forward = state.trade_itinerary(origin, destination);
+        let route = if let Some(path) = forward {
+            if discover {
+                self.fresh(origin, destination, plot).ok()?;
+            }
+            path::Itinerary::Forward(path)
+        } else {
+            match self.fresh(origin, destination, plot) {
+                Ok(route) => route,
+                Err(_) if !discover => path::Itinerary::Forward(&[]),
+                Err(_) => return None,
+            }
+        };
+        Some(offer(state, orig, income::Destination::Live(dest), route))
     }
+
     pub fn rail_connected(&self, origin: CityId, destination: CityId) -> bool {
         let s = self.map.state;
         [origin, destination]
@@ -121,15 +141,6 @@ impl Search<'_> {
             let state = self.map.state;
             observed_site(state, self.map.player.id, state.cities().get(destination)?)?;
         }
-        self.price(origin, destination, market, false)
-    }
-    fn price(
-        &mut self,
-        origin: CityId,
-        destination: CityId,
-        market: Option<&ForeignMarket>,
-        known: bool,
-    ) -> Option<Offer> {
         let (state, player) = (self.map.state, self.map.player);
         let orig = state.cities().get(origin)?;
         if origin == destination || orig.owner != player.id {
@@ -143,7 +154,7 @@ impl Search<'_> {
         {
             return None;
         }
-        let (owner, plot, destination_data) = if let Some(m) = market
+        let (plot, destination_data) = if let Some(m) = market
             && !state
                 .cities()
                 .get(destination)
@@ -153,62 +164,23 @@ impl Search<'_> {
             if memory.district_city != Some(destination) || memory.owner() != Some(m.owner) {
                 return None;
             }
-            (m.owner, m.plot, income::Destination::Remembered(m))
+            (m.plot, income::Destination::Remembered(m))
         } else {
             let dest = state.cities().get(destination)?;
             if market.is_some_and(|m| dest.owner != m.owner || dest.plot != m.plot) {
                 return None;
             }
-            (dest.owner, dest.plot, income::Destination::Live(dest))
+            (dest.plot, income::Destination::Live(dest))
         };
         if !player.discovered.contains(orig.plot.index())
             || !player.discovered.contains(plot.index())
         {
             return None;
         }
-        let route = if player.kind == crate::state::PlayerKind::CityState {
-            if let Some(path) = state.trade_itinerary(origin, destination) {
-                path::Itinerary::Forward(path)
-            } else {
-                match self.fresh(origin, destination, plot) {
-                    Ok(route) => route,
-                    // TradeKnowledge values known cities even when no path
-                    // remains. Dispatch still requires a valid itinerary.
-                    Err(_) if known => path::Itinerary::Forward(&[]),
-                    Err(_) => return None,
-                }
-            }
-        } else {
-            self.route(origin, destination, plot).ok()?
-        };
-        let established = matches!(route, path::Itinerary::Forward(_));
-        let path = route.plots();
-        let (forecast_q8, dispatched_q8, bonus) =
-            income::price(state, orig, destination_data, &path);
-        let (received, rates) = match destination_data {
-            income::Destination::Remembered(m) => (m.received, m.rates),
-            income::Destination::Live(dest) => (
-                income::route_modifiers(state, dest, orig, c6_rules::Channel::TradeReceived),
-                income::Rates::new(state, dest, orig.owner != dest.owner),
-            ),
-        };
-        let received_q8 = rates.apply(
-            received + income::sent_to_partner(state, orig, owner) + bonus,
-            0,
-        );
-        let connected_by_road = orig.owner == owner
-            && established
-            && !path.is_empty()
-            && path
-                .iter()
-                .all(|&p| state.board().route_tier(p) != c6_core::RouteTier::None);
-        Some(Offer {
-            forecast_q8,
-            dispatched_q8,
-            received_q8,
-            connected_by_road,
-        })
+        let route = self.route(origin, destination, plot).ok()?;
+        Some(offer(state, orig, destination_data, route))
     }
+
     /// Dispatch requires a current record as well as a legal live route.
     pub fn can_send(
         &mut self,
@@ -230,5 +202,40 @@ impl Search<'_> {
                 .get(plot.index())
                 .is_some_and(|m| m.owner() == Some(owner) && m.district_city == Some(destination))
             && self.can_establish(trader, destination)
+    }
+}
+
+fn offer(
+    state: &GameState,
+    orig: &crate::state::City,
+    destination_data: income::Destination<'_>,
+    route: path::Itinerary<'_>,
+) -> Offer {
+    let established = matches!(route, path::Itinerary::Forward(_));
+    let path = route.plots();
+    let (forecast_q8, dispatched_q8, bonus) = income::price(state, orig, destination_data, &path);
+    let (owner, received, rates) = match destination_data {
+        income::Destination::Remembered(m) => (m.owner, m.received, m.rates),
+        income::Destination::Live(dest) => (
+            dest.owner,
+            income::route_modifiers(state, dest, orig, c6_rules::Channel::TradeReceived),
+            income::Rates::new(state, dest, orig.owner != dest.owner),
+        ),
+    };
+    let received_q8 = rates.apply(
+        received + income::sent_to_partner(state, orig, owner) + bonus,
+        0,
+    );
+    let connected_by_road = orig.owner == owner
+        && established
+        && !path.is_empty()
+        && path
+            .iter()
+            .all(|&p| state.board().route_tier(p) != c6_core::RouteTier::None);
+    Offer {
+        forecast_q8,
+        dispatched_q8,
+        received_q8,
+        connected_by_road,
     }
 }

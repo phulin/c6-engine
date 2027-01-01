@@ -112,6 +112,15 @@ fn reverse_traffic_prices_the_original_line_both_ways_until_transfer() {
             trade::route_yields(sim.state(), home, dest)
         );
         assert_eq!(offer.dispatched_q8.hundredths().gold, 300);
+        if b == AYUTTHAYA {
+            // The NPC's directed TestPath uses the new railroad for its bid.
+            // Actual dispatch below still reverses the established path.
+            let bid = v
+                .trade_search()
+                .minor_bid(home, dest, a, center, false)
+                .unwrap();
+            assert_eq!(bid.dispatched_q8.hundredths().gold, 600);
+        }
         assert!(v.trade_search().can_send(second, dest, a, center));
         let saved = bincode::serialize(&market).unwrap();
         send(&mut sim, b, second, dest);
