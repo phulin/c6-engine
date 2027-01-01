@@ -89,6 +89,16 @@ pub(crate) fn grant_at_origin(
             .is_some();
     if def.flags.spy {
         let mut agent = crate::state::espionage::Spy {
+            // A harvest can complete training after RestoreMovement.
+            moves_spent: world.runtime().is_live()
+                && !world.runtime().closing_orders
+                && world.state().active_player() == owner
+                && world
+                    .state()
+                    .players()
+                    .get(owner)?
+                    .computer_difficulty()
+                    .is_some(),
             station: Some(crate::state::espionage::Station {
                 city: city_id,
                 owner,

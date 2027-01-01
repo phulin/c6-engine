@@ -69,12 +69,28 @@ impl Run {
                         .any(|(&(p, _), &slot)| p == owner && usize::from(slot) == i))
                 .then_some((i, spy))
             });
-        let (index, spy) = matches
+        let first = matches
             .next()
             .ok_or_else(|| format!("missing spy {id:?} at {plot:?}"))?;
-        if matches.next().is_some() {
-            return Err(format!("ambiguous spy {id:?} at {plot:?}").into());
-        }
+        // Simultaneous arrivals can share a capital. Use the same
+        // owner-local unit slot as for other co-located recruits.
+        let (index, spy) = if let Some(second) = matches.next() {
+            let slot = (row.id & 0xffff) as usize;
+            let Some((n, c6_sim::state::UnitInstance::Spy(bound))) = state
+                .players()
+                .get(owner)
+                .and_then(|p| p.next_unit_instance(slot))
+            else {
+                return Err(format!("missing spy {id:?} in roster").into());
+            };
+            [first, second]
+                .into_iter()
+                .chain(matches)
+                .find(|&(i, _)| n == slot && i == usize::from(bound))
+                .ok_or_else(|| format!("ambiguous spy {id:?} at {plot:?}"))?
+        } else {
+            first
+        };
         check(state, spy, &row)?;
         let slot = index.try_into()?;
         self.spies.insert(id, slot);
