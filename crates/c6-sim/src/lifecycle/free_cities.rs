@@ -95,6 +95,7 @@ fn spawn(
             continue;
         }
         w.place_recruit(id, plot, false);
+        movement::placement::finish_placement(w, id);
         crate::progression::unit_created(w, id);
         f.roster.push(id);
         remaining -= 1;
