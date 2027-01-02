@@ -396,8 +396,6 @@ fn eliminate(world: &mut WorldMut<'_>, pid: PlayerId) {
             crate::visibility::grant_map(world, minor, patron);
         }
     }
-    // Recall borrowed forces before destroying the defeated player's army.
-    crate::diplomacy::levy::recall_for(world, pid);
     crate::diplomacy::statements::destroyed(world, pid);
     crate::diplomacy::congress::emergency::destroyed(world, pid);
     crate::diplomacy::congress::competitions::destroyed(world, pid);
@@ -407,6 +405,9 @@ fn eliminate(world: &mut WorldMut<'_>, pid: PlayerId) {
     for uid in units {
         world.delay_unit_death(uid);
     }
+    // ReturnLeviedMilitary skips delayed deaths, including the defeated
+    // commander's borrowed units. A fallen provider still loses its cohort.
+    crate::diplomacy::levy::recall_for(world, pid);
     crate::diplomacy::influence::destroyed(world, pid);
     world.cancel_quests_for(pid);
     world.forget_army(pid);
