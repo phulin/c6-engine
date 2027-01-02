@@ -362,7 +362,13 @@ pub(crate) fn clear(w: &mut WorldMut<'_>, id: UnitId, wake: bool) {
         super::finish_preserving_activity(w, id);
     }
     let u = w.unit(id);
-    let held = u.is_waiting() && u.orders != UnitOrders::ALERT_SENTRY;
+    // Clearing a pending retry preserves the original waiting activity.
+    // A sentry stays on duty after the next movement refresh, unlike Skip.
+    let after = if !wake && u.is_waiting() && u.orders != UnitOrders::ALERT_SENTRY {
+        u.orders.without_operation()
+    } else {
+        UnitOrders::IDLE
+    };
     if u.has_pending_operation() {
         // Manager::Clear also drops the formation's cached path. Other
         // members retain their own destinations and replan if necessary.
@@ -370,14 +376,7 @@ pub(crate) fn clear(w: &mut WorldMut<'_>, id: UnitId, wake: bool) {
             w.take_waypoints(partner);
         }
     }
-    w.set_unit_orders(
-        id,
-        if held && !wake {
-            UnitOrders::SKIP
-        } else {
-            UnitOrders::IDLE
-        },
-    );
+    w.set_unit_orders(id, after);
 }
 
 /// HasMoved compares the current balance with the live maximum. This
