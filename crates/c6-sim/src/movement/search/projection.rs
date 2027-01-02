@@ -138,7 +138,13 @@ impl Projection<'_> {
         // PathValid walks back from a visible enemy city or defender
         // and validates the preceding stop. Projected movement treats
         // a stack reached in a later activation as vacated (Standard 117665).
-        if !from.can_stop && (district || edge.occupants.defender(profile.formations) || theology) {
+        // An outpost alone is not an enemy city. MoveTo can attack
+        // it in transit and restore the last valid stop (64, 2243659).
+        if !from.can_stop
+            && (district && edge.to.city()
+                || edge.occupants.defender(profile.formations)
+                || theology)
+        {
             return None;
         }
         // Projecting a defender away does not open its host city or

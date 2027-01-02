@@ -2008,6 +2008,40 @@ fn ranged_influence_in_control_checks_movement_before_the_lock() {
     }
 }
 
+#[test]
+fn attacking_an_unguarded_encampment_from_a_friendly_stack_restores_the_previous_stop() {
+    let mut state = tactical_board();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let [actor, enemy] = [0, 2].map(PlayerId::new);
+    let [start, stack, destination, center] = [50, 51, 52, 54].map(PlotId::new);
+    let founder = spawn_unit(&mut w, enemy, UnitKind::Settler, center, None);
+    let city = crate::lifecycle::apply_found_city(&mut w, enemy, founder, center, String::new());
+    w.claim_plot_for_city(city, destination);
+    crate::economy::complete_item(
+        &mut w,
+        city,
+        crate::state::ProductionItem::District {
+            kind: DistrictKind::Encampment,
+            plot: destination,
+        },
+    );
+    w.set_war(actor, enemy, true);
+    spawn_unit(&mut w, actor, UnitKind::Settler, PlotId::new(48), None);
+    spawn_unit(&mut w, actor, UnitKind::Warrior, stack, None);
+    let unit = spawn_unit(&mut w, actor, UnitKind::Horseman, start, None);
+    crate::visibility::refresh_all(&mut w);
+    let mut sim = Simulator::from_snapshot(state);
+    sim.execute(
+        actor,
+        Command::Movement(MovementOrder::AttackMove { unit, destination }),
+    )
+    .unwrap();
+    let attacker = sim.state().units().get(unit).unwrap();
+    assert_eq!(attacker.attacks_remaining, 0);
+    assert_eq!(attacker.plot, start);
+}
+
 // Standard seed 43, 68240. A warrior shares its origin with a newly
 // trained slinger. It must find a legal attack position before striking.
 #[test]
