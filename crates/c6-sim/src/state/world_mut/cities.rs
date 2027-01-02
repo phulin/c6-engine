@@ -1483,6 +1483,15 @@ impl WorldMut<'_> {
             self.retain_adjacency(plot, previous.kind, previous.active);
         }
         if damaged {
+            // The district loses its attached Great Person modifier. The
+            // building changes already granted to cities are permanent,
+            // but repairing the district does not recreate the attachment.
+            if let Some(c) = self.state.cities.get(city)
+                && let Some(p) = self.state.players.get_mut(c.owner)
+            {
+                p.building_legacies
+                    .retain(|&(_, source)| source != previous.id);
+            }
             // Pillaging a Campus detaches Mitla's +15% even while the
             // suzerain stays the same. The two Q8 adjustments are +38, -39.
             if (kind == DistrictKind::Campus

@@ -123,20 +123,19 @@ pub(crate) fn create_city(
         .players()
         .get(actor)
         .is_some_and(|p| !p.settled_continents.contains(&continent));
-    // Pillaging the source district suspends new grants. Changes
-    // already applied to existing buildings are permanent.
     let player = world.state().players().get(actor).unwrap();
-    let mut city_legacies = player.gp_bonuses;
+    let mut city_legacies = c6_core::BitMask64::EMPTY;
     for &(bonus, source) in &player.building_legacies {
-        if world.state().districts().get(source).is_none_or(|d| {
-            d.pillaged
-                || world
+        if source.is_none()
+            || world.state().districts().get(source).is_some_and(|d| {
+                world
                     .state()
                     .cities()
                     .get(d.city)
-                    .is_none_or(|c| c.owner != actor)
-        }) {
-            city_legacies.remove(bonus as usize);
+                    .is_some_and(|c| c.owner == actor)
+            })
+        {
+            city_legacies.insert(bonus as usize);
         }
     }
     let city_id = world.insert_city(City {

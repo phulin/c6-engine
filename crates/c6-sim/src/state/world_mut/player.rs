@@ -25,10 +25,9 @@ impl WorldMut<'_> {
         // bonuses are inherited when a new city is founded.
         if bonus != c6_rules::great_people::actions::Legacy::MilitaryProduction {
             p.facts.gp_bonuses.insert(bonus as usize);
-            if bonus.applies_to_city()
-                && let Some(id) = source
-            {
-                p.building_legacies.push((bonus, id));
+            if bonus.applies_to_city() {
+                p.building_legacies
+                    .push((bonus, source.unwrap_or(c6_core::DistrictId::NONE)));
             }
         }
         if bonus.applies_to_city() {

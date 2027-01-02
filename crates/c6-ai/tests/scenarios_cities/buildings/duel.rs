@@ -658,3 +658,58 @@ fn building_legacies_reach_new_foundations_but_reset_on_every_transfer() {
         );
     }
 }
+
+#[test]
+fn repairing_hypatias_campus_does_not_grant_her_bonus_to_later_foundations() {
+    scenario(&[Major, Major], |w| {
+        let old = found(w, A, 4);
+        found(w, B, 19);
+        complete(
+            w,
+            old,
+            District {
+                kind: DistrictKind::Campus,
+                plot: plot(5),
+            },
+        );
+        let campus = w.board().district(plot(5)).unwrap();
+        w.retire_person(A, Legacy::Libraries, Some(campus));
+        w.set_district_pillaged(campus, true);
+        w.repair_district(campus);
+        let new = found(w, A, 11);
+        w.set_city_luxury_amenities(old, 1);
+        w.set_city_luxury_amenities(new, 1);
+        let library = |city| {
+            economy::building_output(w.state(), city, BuildingKind::Library)
+                .unwrap()
+                .science
+        };
+        assert_eq!(library(old), library(new) + 100);
+    });
+}
+
+#[test]
+fn completing_a_dam_restores_food_across_the_city_during_a_drought() {
+    use c6_sim::state::disasters::EventLocation;
+    scenario(&[Major, Major], |w| {
+        let city = found(w, A, 5);
+        found(w, B, 19);
+        let farm = plot(3);
+        w.claim_plot_for_city(city, farm);
+        let mut area = [farm; 7];
+        area[1..].copy_from_slice(&w.board().geometry().neighbors_raw(farm));
+        let food = |w: &WorldMut<'_>| economy::plot_yields(w.state(), farm, Some(A)).food;
+        let before = food(w);
+        w.start_drought(0, EventLocation::Continent(0), area);
+        assert_eq!(food(w), before - 100);
+        complete(
+            w,
+            city,
+            District {
+                kind: DistrictKind::Dam,
+                plot: plot(6),
+            },
+        );
+        assert_eq!(food(w), before);
+    });
+}
