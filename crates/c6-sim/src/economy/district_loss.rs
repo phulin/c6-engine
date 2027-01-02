@@ -105,7 +105,10 @@ fn remove(w: &mut WorldMut<'_>, d: District) -> bool {
         if linked(b.district) && city.building_plot(b.kind).is_none_or(|p| p == d.plot) {
             affected.insert(b.kind.index());
         }
-        if d.completed && b.district == d.kind {
+        // Construction and the finished building have separate plots.
+        // A pillaged Market in a Suguba keeps its repair credit unless
+        // the queue actually assigned its repair to this plot.
+        if d.completed && (b.district == d.kind || city.construction_plot(b.kind) == Some(d.plot)) {
             dependent.insert(b.kind.index());
         }
     }
@@ -133,7 +136,7 @@ fn remove(w: &mut WorldMut<'_>, d: District) -> bool {
         ProductionItem::District { plot, .. } => plot != d.plot,
         ProductionItem::RepairDistrict(site) => site != id,
         ProductionItem::Building(b) | ProductionItem::RepairBuilding(b) => {
-            !affected.contains(b.index()) && !dependent.contains(b.index())
+            !dependent.contains(b.index())
         }
         _ => true,
     };
