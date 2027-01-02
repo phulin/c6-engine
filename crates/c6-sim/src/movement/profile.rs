@@ -691,21 +691,17 @@ impl Member {
             }
             // Embarking and Disembarking both inspect physical water.
             // Neither charges between two water plots at a bridge.
-            // On embarkation XP2 gates both flags on source completion.
+            // Windows XP2 gates both district flags on source completion
+            // in both directions. An unfinished Industrial Zone overrides
+            // the Harbor it is reached from (64, 2129947).
             if self.domain == Domain::Land
                 && self.prices_shore(edge)
                 && !self.exemptions.has(Exemptions::SHORES)
-                && !if from.water() {
-                    to.district_shores()
-                        .or_else(|| from.district_shores())
-                        .unwrap_or(false)
-                } else {
-                    from.district_shores().is_some_and(|free| {
-                        to.unfinished_shores
-                            .or_else(|| to.district_shores())
-                            .unwrap_or(free)
-                    })
-                }
+                && !from.district_shores().is_some_and(|free| {
+                    to.unfinished_shores
+                        .or_else(|| to.district_shores())
+                        .unwrap_or(free)
+                })
             {
                 whole += 2;
             }

@@ -2763,6 +2763,64 @@ fn projected_missionary_cannot_target_a_foreign_missionary_in_fog() {
     assert_eq!(sim.state().units().get(unit).unwrap().plot, start);
 }
 
+#[test]
+fn unfinished_district_cancels_free_landing_from_a_completed_harbor() {
+    use crate::state::{ProductionItem, ProductionOrder, QueuePlacement};
+    let mut state = tactical_board();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let owner = PlayerId::new(0);
+    let [center, harbor, land] = [51, 52, 53].map(PlotId::new);
+    w.set_terrain(harbor, Terrain::Coast, false);
+    w.grant_tech(owner, TechKind::Shipbuilding);
+    w.grant_tech(owner, TechKind::Apprenticeship);
+    let founder = spawn_unit(&mut w, owner, UnitKind::Settler, center, None);
+    let city = crate::lifecycle::apply_found_city(&mut w, owner, founder, center, String::new());
+    w.claim_plot_for_city(city, land);
+    crate::economy::complete_item(
+        &mut w,
+        city,
+        ProductionItem::District {
+            kind: DistrictKind::Harbor,
+            plot: harbor,
+        },
+    );
+    let unit = spawn_unit(&mut w, owner, UnitKind::GreatMerchant, center, None);
+    w.set_city_population(city, 5);
+    let price = |s: &GameState| {
+        let u = s.units().get(unit).unwrap();
+        let member = profile::Member::resolve(s, u).unwrap();
+        let edge = movement_edge(
+            s,
+            u,
+            harbor,
+            land,
+            Direction::East as usize,
+            Default::default(),
+        );
+        member.step(edge, true, false).unwrap().cost
+    };
+    assert_eq!(price(w.state()), Mp::ONE);
+    crate::economy::queue::place_request(
+        &mut w,
+        city,
+        ProductionOrder {
+            item: ProductionItem::District {
+                kind: DistrictKind::IndustrialZone,
+                plot: land,
+            },
+            progress: 0,
+            fraction: 0,
+            cost: 100,
+        },
+        QueuePlacement::Exclusive,
+        None,
+    );
+    let district = w.state().board().district(land).unwrap();
+    assert!(!w.state().districts().get(district).unwrap().completed);
+    assert_eq!(price(w.state()), Mp::from_whole(3));
+}
+
 // Windows 52, 1132774. The destination district overwrites the city's free embark.
 #[test]
 fn embarking_from_a_city_onto_a_water_wonder_costs_three_moves() {
