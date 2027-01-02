@@ -294,7 +294,12 @@ pub(crate) fn discover(
     resource: ResourceKind,
 ) {
     let state = world.state();
-    if !super::luxuries::extracted(state, plot, resource) && state.board().wonder(plot).is_none() {
+    // The internal wonder district is complete as soon as the site
+    // is placed, even while the wonder building is unfinished.
+    if !super::luxuries::extracted(state, plot, resource)
+        && state.board().wonder(plot).is_none()
+        && state.board().wonder_site(plot).is_none()
+    {
         return;
     }
     if state.rules().resource(resource).class == ResourceClass::Strategic {

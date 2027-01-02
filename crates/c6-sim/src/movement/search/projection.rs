@@ -67,7 +67,6 @@ impl Projection<'_> {
         // IsValidLocation checks foreign defenders even at peace. A
         // formation starting embarked cannot pass an embarked foreign unit on its layer.
         if edge.occupants.embarked_layers != 0
-            && edge.from.water()
             && edge.to.water()
             && profile
                 .moving_members()
@@ -105,6 +104,12 @@ impl Projection<'_> {
             }
             return Some(false);
         }
+        // PathValid requires an attacking formation even for an exposed
+        // civilian. A lone support unit can capture on entry but cannot
+        // plan a route into a visible enemy (Windows 60, 1454586).
+        if !profile.moving_members().any(|m| m.projects_attack) {
+            return None;
+        }
         // TestAttackInto can fail against an exposed civilian. MoveTo
         // still tries normal entry when IsEnemyAt finds no defender.
         if self.can_attack()
@@ -123,7 +128,6 @@ impl Projection<'_> {
             || transit
             || district && self.policy.ignore_future
             || self.can_attack() && q.goal == Some(to))
-            || !profile.moving_members().any(|m| m.projects_attack)
             || profile.moving_members().any(|m| {
                 district && m.ranged_dominant
                     || m.started_embarked && m.stack & edge.occupants.embarked_layers != 0
