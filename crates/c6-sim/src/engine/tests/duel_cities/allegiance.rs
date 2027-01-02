@@ -377,3 +377,19 @@ fn forced_deactivation_resolves_unhandled_accessions_in_slot_order() {
         );
     }
 }
+
+#[test]
+fn transferred_monument_loses_both_grants_on_pillage_and_repairs_only_one() {
+    let mut state = duel();
+    let city = capital(&state, CHINA);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let monument = BuildingKind::Monument;
+    w.add_city_building(city, monument);
+    w.transfer_city(city, ROME);
+    let stacked = rate(w.state(), city);
+    w.set_city_building_pillaged(city, monument, true);
+    assert_eq!(rate(w.state(), city), stacked - 2 * 256);
+    w.set_city_building_pillaged(city, monument, false);
+    assert_eq!(rate(w.state(), city), stacked - 256);
+}

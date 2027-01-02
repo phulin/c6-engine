@@ -25,7 +25,7 @@ pub enum Predicate {
     CityTerrainCount(Terrain, u8),
     FoundedCoastalHomeContinent,
     FoundedByAnotherPlayer,
-    AcquiredCity,
+    TrajanMonument,
     InternationalRoute,
     DominantOverPlotOwner,
     AlliedRoute,

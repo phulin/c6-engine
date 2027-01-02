@@ -719,6 +719,9 @@ impl WorldMut<'_> {
             }
             if pillaged {
                 city.pillaged_buildings.insert(kind.index());
+                if kind == BuildingKind::Monument {
+                    city.trajan_monument = false;
+                }
             } else {
                 city.pillaged_buildings.remove(kind.index());
             }

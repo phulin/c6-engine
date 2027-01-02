@@ -587,6 +587,9 @@ impl WorldMut<'_> {
             .get_mut(id)
             .filter(|c| c.has_building(kind))
         {
+            if kind == BuildingKind::Monument {
+                city.trajan_monument = false;
+            }
             if kind == BuildingKind::BasilikoiPaides {
                 city.lost_basilikoi_grants += 1;
             }

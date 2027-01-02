@@ -780,6 +780,9 @@ pub struct CityIdentity {
 pub struct City {
     /// Distinguishes successive owner-local instances of the same global city.
     pub ownership_generation: u32,
+    /// The free Monument's modifiers survive CopyBuildings until the
+    /// first pillage or removal. Repairs attach only the ordinary copy.
+    pub trajan_monument: bool,
     /// Whole gold still owed against this city's future income.
     pub siphoned_gold: i32,
     #[serde(default)]
@@ -944,6 +947,7 @@ impl City {
     pub fn new(owner: PlayerId, plot: PlotId, founded_turn: u32) -> Self {
         Self {
             ownership_generation: 0,
+            trajan_monument: false,
             siphoned_gold: 0,
             works: Vec::new(),
             venues: Vec::new(),

@@ -636,11 +636,11 @@ pub(crate) fn populate(def: &mut LeaderDef) {
         // Trajan's free Monument attaches before CopyBuildings replaces
         // the inventory. These effects stack with a transferred Monument.
         Leader::Trajan => vec![
-            city(LoyaltyPerTurn, AcquiredCity, 1),
+            city(LoyaltyPerTurn, TrajanMonument, 1),
             effect(
                 City,
                 YieldFlat,
-                All(vec![AcquiredCity, CityLoyalty { min: 100, max: 100 }]),
+                All(vec![TrajanMonument, CityLoyalty { min: 100, max: 100 }]),
                 AddYields(culture),
             ),
         ],
