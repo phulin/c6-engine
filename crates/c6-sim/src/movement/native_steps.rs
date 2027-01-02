@@ -1511,6 +1511,14 @@ fn projected_builder_cannot_detour_around_a_blocked_destination() {
         let path = q.ordered(unit, goal, Policy::PROJECTED.avoiding(&risk.for_goal(goal)));
         if start == 50 {
             assert!(path.is_none());
+            // A dangerous destination must still abort on the stack,
+            // even when an indirect path could arrive on a later turn.
+            let mut exposed = risk.for_goal(goal).into_owned();
+            exposed[goal.index()] = 1;
+            assert!(
+                q.ordered(unit, goal, Policy::PROJECTED.avoiding(&exposed))
+                    .is_none()
+            );
         } else {
             let end = path.unwrap().last().unwrap();
             assert_eq!((end.plot, end.turn), (goal, 1));

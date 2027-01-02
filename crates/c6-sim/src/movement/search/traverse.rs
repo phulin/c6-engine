@@ -108,6 +108,16 @@ impl Crossing<'_> {
 }
 
 impl Query<'_> {
+    // PathValid tests the parent's turn, including an edge out of a
+    // first-turn stop which requires a refill.
+    #[inline]
+    pub(super) fn exposed(&self, from: Arrival, to: PlotId, water: bool) -> bool {
+        from.turn == 0
+            && self
+                .avoid
+                .is_some_and(|risk| risk.levels[to.index()] != 0 && (!risk.water_only || water))
+    }
+
     #[inline]
     fn crossing<const SOLO: bool>(
         &self,
@@ -115,15 +125,6 @@ impl Query<'_> {
         to: PlotId,
         mut edge: Edge,
     ) -> Option<Crossing<'_>> {
-        // Formation movement checks the *parent's* turn. This includes
-        // the edge out of a first-turn stop that requires a refill.
-        if a.turn == 0
-            && self.avoid.is_some_and(|risk| {
-                risk.levels[to.index()] != 0 && (!risk.water_only || edge.to.water())
-            })
-        {
-            return None;
-        }
         if self.military_influence.is_some() {
             edge.occupants = Default::default();
             // BreadthFirstPathValid admits a hostile city as a melee
@@ -357,6 +358,9 @@ impl Query<'_> {
         edge: Edge,
     ) {
         let a = label.at;
+        if self.exposed(a, to, edge.to.water()) {
+            return;
+        }
         // PathValid checks the staging plot when a visible defender
         // obstructs the path. A friendly stack allows transit but cannot
         // stage that attack (Windows 56, 315001).

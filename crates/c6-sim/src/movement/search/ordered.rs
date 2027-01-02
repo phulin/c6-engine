@@ -812,10 +812,6 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                     if q.profile
                         .lead
                         .denied_by(flags.closed(), q.nav.map.site(to).owner)
-                        || departure.turn == 0
-                            && q.avoid.is_some_and(|risk| {
-                                risk.levels[to.index()] != 0 && (!risk.water_only || tile.water())
-                            })
                     {
                         continue;
                     }
@@ -862,10 +858,6 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                     if q.profile
                         .lead
                         .denied_by(flags.closed(), q.nav.map.site(to).owner)
-                        || departure.turn == 0
-                            && q.avoid.is_some_and(|risk| {
-                                risk.levels[to.index()] != 0 && (!risk.water_only || tile.water())
-                            })
                     {
                         continue;
                     }
@@ -1001,6 +993,11 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                     // arrival this turn. The search ends here instead
                     // of detouring to use the future-stack exemption.
                     return false;
+                }
+                // PathValid aborts the search on a full destination before
+                // checking influence. Danger alone only rejects this edge.
+                if q.exposed(departure, to, tile.water()) {
+                    continue;
                 }
                 if PROBE && (slot.0 == s.generation || !at.can_stop) {
                     continue;
