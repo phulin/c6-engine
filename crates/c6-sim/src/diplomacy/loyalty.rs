@@ -152,6 +152,15 @@ pub(crate) fn nearby(state: &GameState, city: &City) -> Vec<(CityId, u32)> {
         .collect()
 }
 
+fn source_rank(state: &GameState, city: &City, plot: c6_core::PlotId) -> usize {
+    state
+        .board()
+        .geometry()
+        .neighborhood(city.plot, (LOYALTY_RADIUS + 1) as u16)
+        .position(|p| p == plot)
+        .unwrap()
+}
+
 fn pressure_for_owner(
     state: &GameState,
     city: &City,
@@ -241,6 +250,31 @@ fn pressure_for_owner(
         hypothetical = nearby(state, city);
         &hypothetical
     };
+    // Windows XP2 (0x113c26) leaves the previous source's population
+    // pressure in the slot when a Free City influences a city-state.
+    // Only this combination needs IterateNeighbors order for the ratio.
+    let mut ordered;
+    let minor = state
+        .players()
+        .get(owner)
+        .is_some_and(|p| p.kind == PlayerKind::CityState);
+    let neighbors = if minor
+        && neighbors.iter().any(|&(id, _)| {
+            let other = state.cities().get(id).unwrap().owner;
+            state
+                .players()
+                .get(other)
+                .is_some_and(|p| p.kind == PlayerKind::FreeCities)
+        }) {
+        ordered = neighbors.clone();
+        ordered.sort_by_cached_key(|&(id, _)| {
+            source_rank(state, city, state.cities().get(id).unwrap().plot)
+        });
+        &ordered
+    } else {
+        neighbors
+    };
+    let mut previous = 0;
     let destination = state.board().owner(city.plot);
     for &(id, dist) in neighbors {
         let source = state.cities().get(id).unwrap();
@@ -250,12 +284,13 @@ fn pressure_for_owner(
         };
         let captured = id == city.id && other != owner;
         let foreign = other != owner && !captured;
+        let reuse = foreign && minor && p.kind == PlayerKind::FreeCities;
         if foreign
-            && (p.kind != PlayerKind::Major
+            && ((!reuse
+                && (p.kind != PlayerKind::Major || !state.diplomacy().has_met(other, owner)))
                 || !p.alive
                 || team == Some(p.team)
                 || exempt == Some(other)
-                || !state.diplomacy().has_met(other, owner)
                 || liberator == Some(other)
                 || state.diplomacy().get(owner, other).alliance_kind == Some(Alliance::Cultural))
         {
@@ -278,7 +313,15 @@ fn pressure_for_owner(
                 credit(other, i64::from(works), Origin::Work);
             }
         }
-        if dist > LOYALTY_RADIUS || rejected {
+        if rejected {
+            continue;
+        }
+        if reuse {
+            result.foreign += previous;
+            continue;
+        }
+        previous = 0;
+        if dist > LOYALTY_RADIUS {
             continue;
         }
         // GetIdentityPerTurnPerCitizen replaces the capital's extra
@@ -317,6 +360,7 @@ fn pressure_for_owner(
         }
         let factor = (10 - dist) * 256 / 10;
         raw = raw * i64::from(factor) / 256;
+        previous = raw;
         if foreign {
             result.foreign += raw;
             credit(other, raw, Origin::Citizen(source.plot));
@@ -561,12 +605,7 @@ pub(crate) fn settle(
             totals[player.index()] += amount;
             if amount > 0 && !city.identity.accumulated.iter().any(|&(p, _)| p == player) {
                 let rank = match origin {
-                    Origin::Citizen(plot) => state
-                        .board()
-                        .geometry()
-                        .neighborhood(city.plot, LOYALTY_RADIUS as u16)
-                        .position(|q| q == plot)
-                        .unwrap(),
+                    Origin::Citizen(plot) => source_rank(state, city, plot),
                     Origin::Governor => usize::MAX - 1,
                     Origin::Work => usize::MAX,
                 };
@@ -645,4 +684,40 @@ pub(crate) fn transfer_target(state: &GameState, city: &City) -> Option<Rebellio
 pub fn settle_city_loyalty(world: &mut WorldMut<'_>, id: CityId) -> bool {
     let yields = opening(world.state(), id);
     settle(world, id, yields).is_some()
+}
+
+#[test]
+fn free_city_repeats_preceding_population_pressure_against_a_city_state() {
+    use crate::state::Board;
+    use c6_core::{GovernmentKind, PlotId};
+    use c6_rules::Terrain;
+
+    let mut state = GameState::new(
+        Board::new(20, 20, false, Terrain::Grassland),
+        Default::default(),
+    );
+    let mut rt = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut rt);
+    let [major, minor, free] = [
+        PlayerKind::Major,
+        PlayerKind::CityState,
+        PlayerKind::FreeCities,
+    ]
+    .map(|kind| w.add_player(String::new(), kind, GovernmentKind::Chiefdom));
+    w.set_met(major, minor);
+    // Both sources are four tiles away. Insert them in reverse scan order.
+    let mut add = |owner, x: u32, y: u32, population| {
+        let mut city = City::new(owner, PlotId::new(x + 20 * y), 1);
+        city.population = population;
+        city.territory.push(city.plot);
+        w.insert_city(city)
+    };
+    let target = add(minor, 10, 9, 3);
+    add(free, 7, 7, 5);
+    add(major, 9, 13, 3);
+    let state = w.state();
+    let p = pressure(state, state.cities().get(target).unwrap());
+    assert_eq!(p.domestic, 3 * 512);
+    assert_eq!(p.foreign, 2 * 3 * 2 * 153);
+    assert_eq!(p.delta(), -500);
 }
