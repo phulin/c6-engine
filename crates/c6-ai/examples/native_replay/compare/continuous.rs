@@ -44,7 +44,7 @@ struct Run {
     controller: Arc<Recorded>,
     pending: Option<(u64, Subject)>,
     delayed_orders: HashMap<UnitId, i32>,
-    displaced_moves: BTreeSet<UnitId>,
+    displaced_orders: HashMap<UnitId, &'static str>,
 }
 
 impl Run {
@@ -208,28 +208,32 @@ impl Run {
             format!("{e:?} for {p:?}, obligations {:?}", self.sim.obligations(p)).into()
         })
     }
-    // Amani and war declarations can expel units. Windows logs the
-    // resulting MoveTo cancellations inside the diplomatic action.
+    // Windows reports the expelled unit's cancellation separately, after
+    // the diplomatic action has already relocated it and cleared the order.
     fn issue_with_expulsions(&mut self, actor: PlayerId, command: Command) -> Result<()> {
-        let moving: Vec<_> = self
+        use c6_sim::state::UnitOperation::*;
+        let orders: Vec<_> = self
             .sim
             .state()
             .units()
             .iter()
+            .filter(|(_, u)| u.owner == actor)
             .filter_map(|(id, u)| {
-                (u.owner == actor
-                    && matches!(
-                        u.orders.kind(),
-                        Some(c6_sim::state::UnitOperation::MoveTo { .. })
-                    ))
-                .then_some((id, u.plot))
+                let clear = match u.orders.kind()? {
+                    MoveTo { .. } => "cancel_move",
+                    Fortify => "cancel_fortify",
+                    Swap { .. } => "cancel_swap",
+                    Improve { .. } => "cancel_build_improvement",
+                    _ => return None,
+                };
+                Some((id, u.plot, clear))
             })
             .collect();
         self.issue(actor, command)?;
-        self.displaced_moves
-            .extend(moving.into_iter().filter_map(|(id, from)| {
+        self.displaced_orders
+            .extend(orders.into_iter().filter_map(|(id, from, clear)| {
                 let u = self.sim.state().units().get(id)?;
-                (u.plot != from && !u.has_pending_operation()).then_some(id)
+                (u.plot != from && !u.has_pending_operation()).then_some((id, clear))
             }));
         Ok(())
     }
@@ -238,7 +242,7 @@ impl Run {
         if actor == seat(63) {
             self.finish_raids(actor);
         }
-        self.displaced_moves.clear();
+        self.displaced_orders.clear();
         // A delayed unit can retain an unstarted order until the roster
         // is swept. No cancel request is required (59, 1908923).
         self.delayed_orders.clear();
@@ -1418,10 +1422,13 @@ impl Run {
                     .units
                     .get(&(actor, a.unit.ok_or("missing unit")?))
                     .ok_or("unknown cancellation")?;
-                if name == "cancel_move"
-                    && (self.delayed_orders.get(&unit) == Some(&19)
-                        || self.displaced_moves.remove(&unit))
-                {
+                if let Some(expected) = self.displaced_orders.remove(&unit) {
+                    if name != expected {
+                        return Err(format!("expulsion expected {expected}, got {name}").into());
+                    }
+                    return Ok(());
+                }
+                if name == "cancel_move" && self.delayed_orders.get(&unit) == Some(&19) {
                     self.delayed_orders.remove(&unit);
                     return Ok(());
                 }
@@ -1767,7 +1774,7 @@ impl Run {
                         self.units.insert((actor, partner), found);
                     }
                 }
-                self.displaced_moves.remove(&id);
+                self.displaced_orders.remove(&id);
                 // Homeland names bands directly. The recording includes the
                 // name draws but omits the localized string.
                 if a.type_key.as_deref() == Some("UNITOPERATION_TOURISM_BOMB")
@@ -2056,7 +2063,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
         works: HashMap::new(),
         pending: None,
         delayed_orders: HashMap::new(),
-        displaced_moves: BTreeSet::new(),
+        displaced_orders: HashMap::new(),
         schedule: Default::default(),
         running_raids: None,
         spies: HashMap::new(),
