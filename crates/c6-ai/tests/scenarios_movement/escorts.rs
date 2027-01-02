@@ -771,3 +771,23 @@ fn parked_ship_gets_a_fresh_formation_after_a_shared_move_flag() {
     assert_eq!(boat.movement, MovementPoints::from_whole(3));
     assert!(sim.state().units().get(land).unwrap().has_moved);
 }
+
+#[test]
+fn naval_escort_crosses_a_coastal_city_without_disembarking() {
+    let (sim, ship) = scenario(&[PlayerKind::Major; 2], |w| {
+        for x in [3, 5] {
+            w.set_terrain(plot(x), Terrain::Coast, false);
+        }
+        found(w, A, 4);
+        found(w, B, 19);
+        let ship = spawn(w, A, UnitKind::Galley, 3);
+        let admiral = spawn(w, A, UnitKind::GreatAdmiral, 3);
+        w.link_escort(ship, admiral);
+        ship
+    });
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    let mut nav = view.spatial_queries(Default::default());
+    let path = nav.route(ship, plot(5)).unwrap();
+    assert_eq!(path[0].plot, plot(4));
+    assert_eq!(path.last().unwrap().turn, 0);
+}
