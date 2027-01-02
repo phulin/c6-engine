@@ -1193,7 +1193,8 @@ impl WorldMut<'_> {
             self.state.player_trade(owner);
         }
         self.state.refresh_crossings(plot);
-        if self.rules().wonder(kind).bridge {
+        let wonder = self.rules().wonder(kind);
+        if wonder.bridge || wonder.canal {
             self.state.trade_tile_changed(plot);
         }
         self.land_use_changed(plot, true);
