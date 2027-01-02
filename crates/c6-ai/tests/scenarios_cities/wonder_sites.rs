@@ -318,6 +318,7 @@ fn panama_completes_both_connections_but_a_loser_removes_only_local_sites() {
         w.set_terrain(plot(6), Terrain::Grassland, true);
         assert!(!legal(w.state(), home, k, 5));
         w.set_terrain(plot(6), Terrain::Grassland, false);
+        w.set_resource(plot(4), ResourceKind::Wheat);
         w.set_resource(plot(6), ResourceKind::Wheat);
         assert!(!legal(w.state(), home, k, 5));
         w.grant_tech(
@@ -332,7 +333,8 @@ fn panama_completes_both_connections_but_a_loser_removes_only_local_sites() {
     });
     set(&mut sim, home, site(k, 5));
     let s = sim.state();
-    assert_eq!(s.board().resource(plot(6)), None);
+    assert_eq!(s.board().resource(plot(4)), None);
+    assert_eq!(s.board().resource(plot(6)), Some(ResourceKind::Wheat));
     for (x, city) in [(4, home), (6, neighbor)] {
         let d = s
             .districts()
