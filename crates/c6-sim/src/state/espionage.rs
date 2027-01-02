@@ -52,6 +52,9 @@ pub struct Spy {
     pub promotions: c6_core::BitMask192,
     #[serde(default)]
     pub choices: c6_core::BitMask192,
+    /// Proposals made on unit creation before travel restores the spy's XP.
+    #[serde(default)]
+    pub reserved_choices: c6_core::BitMask192,
     pub station: Option<Station>,
     pub captured_by: Option<PlayerId>,
 }

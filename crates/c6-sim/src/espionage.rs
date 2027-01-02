@@ -355,7 +355,15 @@ fn return_captive(world: &mut WorldMut<'_>, owner: PlayerId, index: usize) {
     let returning = player.espionage.spies[index].unwrap();
     let active_ai =
         world.state().active_player() == owner && player.computer_difficulty().is_some();
-    restore_promotions(world, owner, returning);
+    let returning = restore_promotions(
+        world,
+        owner,
+        Spy {
+            choices: Default::default(),
+            reserved_choices: Default::default(),
+            ..returning
+        },
+    );
     world.post_spy(
         owner,
         index,
@@ -365,7 +373,6 @@ fn return_captive(world: &mut WorldMut<'_>, owner: PlayerId, index: usize) {
             // only during its controller's active turn.
             moves_spent: active_ai,
             pending_travel: false,
-            choices: Default::default(),
             station: Some(Station {
                 city: capital,
                 owner,
@@ -473,31 +480,39 @@ fn reward(world: &mut WorldMut<'_>, actor: PlayerId, s: Station, job: Assignment
 /// The roster excludes off-map records. A travelling agent is restored at
 /// its destination and a captive when released by the holding player.
 pub(crate) fn promote_roster(world: &mut WorldMut<'_>, actor: PlayerId) {
-    let Some(kind) = world
-        .rules()
-        .units
-        .iter()
-        .find(|u| u.flags.spy && u.earns_experience())
-        .map(|u| u.kind)
-    else {
+    if !world.rules().unit(UnitKind::Spy).earns_experience() {
         return;
-    };
+    }
     let eligible: Vec<_> = world
         .state()
         .players()
         .get(actor)
         .unwrap()
         .spies_in_slot_order()
-        .filter_map(|(i, spy)| (spy.choices.count() == 0).then_some(usize::from(i)))
+        .filter_map(|(i, spy)| {
+            (spy.rank < 3 && spy.choices.count() == 0).then_some((usize::from(i), *spy))
+        })
         .collect();
-    for index in eligible {
-        let choices = progression::choices::spy(world, actor, kind);
-        world.set_spy_choices(actor, index, choices);
+    for (index, mut spy) in eligible {
+        offer_promotion(world, actor, &mut spy);
+        world.post_spy(actor, index, Some(spy));
     }
 }
 
-/// AddReturningSpy grants existing promotions without replacing a pending offer.
-fn restore_promotions(world: &mut WorldMut<'_>, owner: PlayerId, spy: Spy) {
+fn restore_promotions(world: &mut WorldMut<'_>, owner: PlayerId, mut spy: Spy) -> Spy {
+    // AddReturningSpy creates a new unit before restoring XP and transferring
+    // pending proposals. A free promotion rolls even if the restored level
+    // leaves the spy unable to spend those choices until a later mission.
+    let mut ctx = modifiers::Evaluation::for_player(world.state(), owner);
+    ctx.target = Some(UnitKind::Spy);
+    if ctx.has_flag(c6_rules::RuleFlag::FreePromotion) {
+        let choices = progression::choices::spy(world, owner, UnitKind::Spy);
+        if spy.choices.count() == 0 {
+            spy.reserved_choices.union_with(&choices);
+        } else {
+            spy.choices.union_with(&choices);
+        }
+    }
     for p in spy.promotions.iter_ones() {
         let promotion = c6_core::PromotionKind::new(p as u16);
         progression::choices::selected(world, owner, promotion);
@@ -511,6 +526,7 @@ fn restore_promotions(world: &mut WorldMut<'_>, owner: PlayerId, spy: Spy) {
             );
         }
     }
+    spy
 }
 
 /// PlayerDefeated destroys spies on the map and OnPlayerDestroyed
@@ -557,7 +573,11 @@ pub(crate) fn defeated(world: &mut WorldMut<'_>, defeated: PlayerId) {
 
 fn offer_promotion(world: &mut WorldMut<'_>, actor: PlayerId, spy: &mut Spy) {
     if spy.rank < 3 && spy.choices.count() == 0 {
-        spy.choices = progression::choices::spy(world, actor, UnitKind::Spy);
+        spy.choices = if spy.reserved_choices.count() == 0 {
+            progression::choices::spy(world, actor, UnitKind::Spy)
+        } else {
+            std::mem::take(&mut spy.reserved_choices)
+        };
     }
 }
 
@@ -620,7 +640,7 @@ pub(crate) fn return_spies(world: &mut WorldMut<'_>, actor: PlayerId) {
                 .get(actor)
                 .map_or(CityId::NONE, |p| p.capital);
             if capital.is_some() {
-                restore_promotions(world, actor, spy);
+                let mut spy = restore_promotions(world, actor, spy);
                 world.learn_spy_fact(
                     actor,
                     capital,
@@ -628,26 +648,22 @@ pub(crate) fn return_spies(world: &mut WorldMut<'_>, actor: PlayerId) {
                         citizen: spy.citizen,
                     },
                 );
-            }
-            if capital.is_some() {
-                world.set_spy_station(
-                    actor,
-                    index,
-                    Some(Station {
-                        city: capital,
-                        owner: actor,
-                        assignment: None,
-                    }),
-                );
+                spy.station = Some(Station {
+                    city: capital,
+                    owner: actor,
+                    assignment: None,
+                });
+                world.post_spy(actor, index, Some(spy));
             } else {
                 world.remove_spy(actor, index);
             }
             continue;
         };
-        restore_promotions(world, actor, spy);
+        let mut spy = restore_promotions(world, actor, spy);
         s.city = city;
         s.assignment = None;
-        world.set_spy_station(actor, index, Some(s));
+        spy.station = Some(s);
+        world.post_spy(actor, index, Some(spy));
     }
 }
 
