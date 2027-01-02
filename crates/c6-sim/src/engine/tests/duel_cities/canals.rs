@@ -116,6 +116,8 @@ fn queued_panama_claims_the_swapped_tile_only_at_activation_and_finishes_both_di
     let (mut sim, city, port, _) = stage(false);
     sim.world_mut().grant_tech(ROME, TechKind::Mining);
     sim.world_mut().set_feature(row(40), Feature::Woods);
+    sim.world_mut().grant_tech(ROME, TechKind::Pottery);
+    sim.world_mut().set_resource(row(38), ResourceKind::Wheat);
     check_access(&sim, city, false);
     sim.execute(ROME, build(city, canal(36))).unwrap();
     assert_eq!(credit(&mut sim, city, 1234), None);
@@ -145,6 +147,7 @@ fn queued_panama_claims_the_swapped_tile_only_at_activation_and_finishes_both_di
     .unwrap();
     let s = sim.state();
     assert_eq!(s.board().feature(row(40)), Feature::Woods);
+    assert_eq!(s.board().resource(row(38)), Some(ResourceKind::Wheat));
     let site = s.board().wonder_site(row(39)).unwrap();
     assert_eq!(
         site.connections,

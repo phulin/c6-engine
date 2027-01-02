@@ -131,14 +131,17 @@ pub(super) fn clear_site(
         return;
     };
     // Panama's connecting districts are placed before the wonder is
-    // water. PreCreateDistrict only clears a feature on a legal site.
-    if clear.feature
-        && !state
-            .board()
-            .district(plot)
-            .and_then(|id| state.districts().get(id))
-            .is_some_and(|d| d.kind == DistrictKind::Canal && !canal(state, d.kind, plot, None))
+    // water. PreCreateDistrict gates both clearing and harvesting on
+    // CanHaveDistrict before the new connection exists.
+    if state
+        .board()
+        .district(plot)
+        .and_then(|id| state.districts().get(id))
+        .is_some_and(|d| d.kind == DistrictKind::Canal && !canal(state, d.kind, plot, None))
     {
+        return;
+    }
+    if clear.feature {
         world.set_feature(plot, Feature::None);
     }
     if clear.resource {
