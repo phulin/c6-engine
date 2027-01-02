@@ -124,7 +124,10 @@ impl crate::WorldMut<'_> {
                     // Placement checks hostile civilians even at a tunnel
                     // exit the mover cannot see. Pathfinding still cannot
                     // route around that hidden occupant.
-                    return if visible {
+                    // The first cached step already passed UpdatePathCache.
+                    // A failed placement ends MoveTo instead of generating
+                    // another path around the occupant (Windows 75, 1757883).
+                    return if visible && !segment.is_empty() {
                         Transition::Replan
                     } else {
                         Transition::Interrupted
