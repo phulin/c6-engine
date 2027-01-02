@@ -1074,7 +1074,17 @@ impl WorldMut<'_> {
             return;
         };
         let previous = std::mem::replace(&mut p.center_arrival, value);
-        for city in std::mem::take(&mut p.retained_garrisons) {
+        let retained = std::mem::take(&mut p.retained_garrisons);
+        // Only a running Retainers requirement receives OnUnitMoved.
+        // A newly slotted card tests district defenders, even if an
+        // Apostle entered the city earlier (Windows 65, turn 223).
+        if let Some(u) = self.state.units.get(value)
+            && p.has_policy_effects(PolicyKind::Retainers)
+            && let Some(city) = self.state.board.city_owner(u.plot)
+        {
+            p.retained_garrisons.push(city);
+        }
+        for city in retained {
             self.state.retainer_changed(city);
         }
         for unit in [previous, value] {
