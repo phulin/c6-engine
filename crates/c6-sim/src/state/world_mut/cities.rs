@@ -1483,6 +1483,17 @@ impl WorldMut<'_> {
             self.retain_adjacency(plot, previous.kind, previous.active);
         }
         if damaged {
+            // Pillaging a Campus detaches Mitla's +15% even while the
+            // suzerain stays the same. The two Q8 adjustments are +38, -39.
+            if (kind == DistrictKind::Campus
+                || self.rules().district(kind).replaces == Some(DistrictKind::Campus))
+                && let Some(c) = self.state.cities.get(city)
+                && self
+                    .state
+                    .has_city_state_bonus(c.owner, c6_rules::CityState::Mitla)
+            {
+                self.adjust_city_growth_rounding(city, -1);
+            }
             self.pillage_incident(plot);
         }
         preserve(self, Edit::District(plot));

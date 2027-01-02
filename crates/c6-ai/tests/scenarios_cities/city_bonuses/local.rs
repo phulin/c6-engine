@@ -119,6 +119,12 @@ fn mitla_and_muscat_require_functioning_districts() {
         assert_eq!(output(w), (a + 1, g));
         w.set_district_pillaged(market, true);
         assert_eq!(output(w), (a, g));
+        let rounding = |w: &WorldMut<'_>| w.state().cities().get(home).unwrap().growth_rounding_q8;
+        assert_eq!(rounding(w), -1);
+        w.set_district_pillaged(campus, false);
+        w.set_district_pillaged(campus, true);
+        w.set_district_pillaged(campus, true);
+        assert_eq!(rounding(w), -2);
     });
 }
 
