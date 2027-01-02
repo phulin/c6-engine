@@ -783,6 +783,7 @@ pub struct City {
     /// The free Monument's modifiers survive CopyBuildings until the
     /// first pillage or removal. Repairs attach only the ordinary copy.
     pub trajan_monument: bool,
+    pub revival_palace: bool,
     /// Whole gold still owed against this city's future income.
     pub siphoned_gold: i32,
     #[serde(default)]
@@ -948,6 +949,7 @@ impl City {
         Self {
             ownership_generation: 0,
             trajan_monument: false,
+            revival_palace: false,
             siphoned_gold: 0,
             works: Vec::new(),
             venues: Vec::new(),

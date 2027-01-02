@@ -1015,8 +1015,12 @@ impl WorldMut<'_> {
         liberator: PlayerId,
         recipient: PlayerId,
     ) {
+        // Cities::Create and CityLiberated both add the returning
+        // capital's Palace. Its inner defense modifier attaches twice.
+        let revived = !self.state.players.get(recipient).unwrap().alive;
         self.update_city(id, |c| {
             c.hp = hp;
+            c.revival_palace = revived;
             c.identity.liberator = Some(liberator);
             c.owner_before_occupation = Some(recipient);
         });

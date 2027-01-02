@@ -195,6 +195,13 @@ fn liberation_only_reinstates_the_returning_teams_comparisons_across_repeated_lo
         .unwrap();
         assert!(sim.state().victory().is_none());
         s = checkpoint(sim.state()).snapshot();
+        let defense = crate::combat::evaluate_city_defense(&s, city);
+        sim.world_mut()
+            .remove_city_building(city, c6_core::BuildingKind::Palace);
+        assert_eq!(
+            defense - crate::combat::evaluate_city_defense(sim.state(), city),
+            6
+        );
         let mut w = s.world_mut(&mut context);
         w.transfer_city(other, survivor);
         w.transfer_city(substitute, BOLOGNA);

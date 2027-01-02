@@ -630,6 +630,9 @@ impl WorldMut<'_> {
             return;
         };
         if city.buildings.remove(kind.index()) {
+            if kind == BuildingKind::Palace {
+                city.revival_palace = false;
+            }
             city.pending_renewables
                 .retain(|&s| s != RenewableSource::Building(kind));
             city.building_plots.retain(|&(k, _)| k != kind);

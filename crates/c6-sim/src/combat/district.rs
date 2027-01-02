@@ -136,6 +136,9 @@ pub(super) fn defenses(state: &crate::state::GameState, target: CombatTarget) ->
         bonus += state.most_envoys(city.owner);
     }
     bonus += ctx.sum_i32(TargetKind::City, Channel::CombatStrength);
+    if city.revival_palace && city.has_operating_building(c6_core::BuildingKind::Palace) {
+        bonus += 3;
+    }
     let percent = i32::from(max_hp - hp) * 100 / i32::from(max_hp);
     // The damage modifier uses GetGarrisonedUnit, independently of
     // the non-air selection for the base rating.
