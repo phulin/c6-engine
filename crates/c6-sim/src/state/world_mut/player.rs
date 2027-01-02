@@ -26,7 +26,7 @@ impl WorldMut<'_> {
         if bonus != c6_rules::great_people::actions::Legacy::MilitaryProduction {
             p.facts.gp_bonuses.insert(bonus as usize);
             if bonus.applies_to_city() {
-                p.building_legacies
+                p.city_legacy_sources
                     .push((bonus, source.unwrap_or(c6_core::DistrictId::NONE)));
             }
         }

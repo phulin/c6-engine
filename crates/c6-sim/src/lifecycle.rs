@@ -125,7 +125,7 @@ pub(crate) fn create_city(
         .is_some_and(|p| !p.settled_continents.contains(&continent));
     let player = world.state().players().get(actor).unwrap();
     let mut city_legacies = c6_core::BitMask64::EMPTY;
-    for &(bonus, source) in &player.building_legacies {
+    for &(bonus, source) in &player.city_legacy_sources {
         if source.is_none()
             || world.state().districts().get(source).is_some_and(|d| {
                 world

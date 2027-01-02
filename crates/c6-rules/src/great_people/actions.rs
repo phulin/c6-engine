@@ -59,6 +59,8 @@ impl Legacy {
                 | AdditionalWorkshopCulture
                 | FactoryProduction
                 | AdditionalFactoryProduction
+                | NavalRangedProduction
+                | RaiderProduction
                 | MilitaryProduction
         )
     }

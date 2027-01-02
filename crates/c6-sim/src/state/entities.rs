@@ -196,9 +196,9 @@ pub struct Player {
     pub(in crate::state) facts: PlayerFacts,
     #[serde(default)]
     pub village_history: VillageHistory,
-    /// Permanent building changes attach to the activation district.
+    /// Sources still granting Great Person effects to newly founded cities.
     #[serde(default)]
-    pub building_legacies: Vec<(c6_rules::great_people::actions::Legacy, DistrictId)>,
+    pub city_legacy_sources: Vec<(c6_rules::great_people::actions::Legacy, DistrictId)>,
     pub post_boosts: BitMask64,
     /// Original construction events, including wonders and transient project buildings.
     pub buildings_constructed: u32,
@@ -504,7 +504,7 @@ impl super::GameState {
             espionage: Default::default(),
             promotion_history: Vec::new(),
             village_history: VillageHistory::default(),
-            building_legacies: Vec::new(),
+            city_legacy_sources: Vec::new(),
             post_boosts: BitMask64::EMPTY,
             buildings_constructed: 0,
             wonders_constructed: 0,

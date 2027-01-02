@@ -1484,12 +1484,12 @@ impl WorldMut<'_> {
         }
         if damaged {
             // The district loses its attached Great Person modifier. The
-            // building changes already granted to cities are permanent,
+            // changes already granted to cities are permanent,
             // but repairing the district does not recreate the attachment.
             if let Some(c) = self.state.cities.get(city)
                 && let Some(p) = self.state.players.get_mut(c.owner)
             {
-                p.building_legacies
+                p.city_legacy_sources
                     .retain(|&(_, source)| source != previous.id);
             }
             // Pillaging a Campus detaches Mitla's +15% even while the
