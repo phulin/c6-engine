@@ -74,6 +74,7 @@ impl crate::WorldMut<'_> {
             // (68, 1659637), then update the path with the new sight.
             if !segment.is_empty()
                 && (waypoint.unseen
+                    || steps.first().is_some_and(|end| end.unseen)
                     || waypoint.tunnel && !observer.visible.contains(waypoint.plot.index()))
             {
                 return Transition::Advance(SegmentEnd::Transit);
