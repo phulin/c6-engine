@@ -352,7 +352,6 @@ impl Run {
                 // cleanup. Even a one-turn trip returns with a new unit ID.
                 if !self.agent(seat(u.owner), slot).unwrap().on_map() {
                     off_map += 1;
-                    self.spies.remove(&(seat(u.owner), u.id));
                 }
             } else {
                 let id = self.sample(u, u.unit_key.as_str())?;
@@ -1009,10 +1008,27 @@ impl Run {
                     Ok(())
                 }
                 "activate" if a.step == 0 => Ok(()),
-                "activate" => self
-                    .sim
-                    .activate_selected()
-                    .map_err(|e| format!("{e:?}").into()),
+                "activate" => {
+                    // A terminal checkpoint can still contain the same departed
+                    // spy as the previous save. Retire its handle before arrivals.
+                    let agents = &self
+                        .sim
+                        .state()
+                        .players()
+                        .get(actor)
+                        .unwrap()
+                        .espionage
+                        .spies;
+                    self.spies.retain(|&(p, _), slot| {
+                        p != actor
+                            || agents
+                                .get(usize::from(*slot))
+                                .is_some_and(|a| a.is_some_and(|s| s.on_map()))
+                    });
+                    self.sim
+                        .activate_selected()
+                        .map_err(|e| format!("{e:?}").into())
+                }
                 "controller" if actor == seat(63) => self.raids(actor),
                 "controller" | "ready" => Ok(()),
                 "deactivate" => self.end(actor),
