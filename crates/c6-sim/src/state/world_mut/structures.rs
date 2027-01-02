@@ -130,6 +130,28 @@ impl WorldMut<'_> {
         } else {
             self.state.regional_power(city);
         }
+        // A Dam or Aqueduct protects even distant worked plots before
+        // growth on its completion turn (Windows 64, turn 187).
+        if [old, current].iter().any(|d| {
+            matches!(
+                d.role,
+                c6_rules::DistrictRole::Dam | c6_rules::DistrictRole::Aqueduct
+            )
+        }) {
+            let affected: Vec<_> = self
+                .state
+                .climate
+                .disasters
+                .droughts
+                .iter()
+                .filter(|d| d.active)
+                .flat_map(|d| d.plots)
+                .filter(|&p| self.board().city_owner(p) == Some(city))
+                .collect();
+            if !affected.is_empty() {
+                self.state.weather_yields(&affected);
+            }
+        }
         self.state.refresh_nearby_yields(plot);
         self.state.refresh_city_trade(city);
         if self.board().resource(plot).is_some()
