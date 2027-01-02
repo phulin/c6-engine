@@ -184,6 +184,7 @@ impl WorldMut<'_> {
 
     pub fn set_city_identity(&mut self, id: CityId, identity: CityIdentity) {
         self.update_city(id, |city| city.identity = identity);
+        self.state.update_loyalty_pressure(id);
     }
 
     pub fn set_city_worked_plots(&mut self, id: CityId, plots: Vec<PlotId>) {
@@ -989,6 +990,7 @@ impl WorldMut<'_> {
                 c.identity.rejected.remove(player.index());
             }
         });
+        self.state.update_loyalty_pressure(id);
     }
     pub fn add_city_trading_bonus(&mut self, id: CityId, amount: u8) {
         self.update_city(id, |c| {
@@ -1049,6 +1051,7 @@ impl WorldMut<'_> {
             c.identity.rejected.insert(player.index());
             c.identity.accumulated.retain(|&(p, _)| p != player);
         });
+        self.state.update_loyalty_pressure(id);
     }
 
     pub fn change_city_industry_rounding(&mut self, id: CityId, military: bool, amount: i32) {
@@ -1097,6 +1100,7 @@ impl WorldMut<'_> {
         } else {
             Vec::new()
         };
+        self.state.update_loyalty_pressure(id);
         self.state.refresh_workers(id);
         self.state
             .city_effects_changed(&[id], c6_rules::modifier::CityChange::Religion);
@@ -1155,6 +1159,7 @@ impl WorldMut<'_> {
             c.overflow_fraction = 0;
             c.production_overflow = 0;
             c.production_salvage = 0;
+            self.state.update_loyalty_pressure(id);
             self.state.loyalty_modifiers(id, old, loyalty);
         }
         self.state.owned_yields(&[id]);
@@ -1215,6 +1220,7 @@ impl WorldMut<'_> {
             }
             c.identity.gifted_from = None;
         });
+        self.state.update_loyalty_pressure(id);
     }
     pub fn set_city_occupation_state(&mut self, id: CityId, previous: PlayerId, occupied: bool) {
         self.update_city(id, |c| {

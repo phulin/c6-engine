@@ -1,6 +1,7 @@
 //! Snapshot-local indexes. Clones share computed entries until the first edit.
 mod supply;
 use super::GameState;
+use crate::diplomacy::loyalty::{LoyaltyPressure, PressureSource};
 use crate::economy::{self, envoys, regional};
 use crate::movement::navigation::LiveMap;
 use c6_core::{BitMask64, BitSet, CityId, EntityId, PlayerId, PlotId, UnitId};
@@ -117,6 +118,7 @@ pub(crate) struct Derived {
     work_areas: Vec<WorkArea>,
     pub(crate) renewable_sites: Vec<Vec<PlotId>>,
     war_targets: Vec<WarTarget>,
+    pub(crate) loyalty: Vec<LoyaltyPressure>,
     pub(crate) neighbors: Vec<Vec<(CityId, u32)>>,
     pub(crate) supply: Vec<Arc<supply::Inventory>>,
     deposits: Arc<std::collections::BTreeMap<PlotId, (PlayerId, c6_core::ResourceKind)>>,
@@ -707,6 +709,7 @@ impl GameState {
     }
 
     pub(super) fn queue_changed(&mut self, id: CityId) {
+        self.update_loyalty_pressure(id);
         let Some(c) = self.cities().get(id) else {
             return;
         };
@@ -803,6 +806,7 @@ impl GameState {
     }
 
     pub(super) fn works_changed(&mut self, id: CityId) {
+        self.update_loyalty_pressure(id);
         let Some(city) = self.cities().get(id) else {
             return;
         };
@@ -885,8 +889,10 @@ impl GameState {
     }
 
     pub(super) fn unlink_city(&mut self, id: CityId) {
+        self.update_loyalty_pressure(id);
         self.regional_source(id);
         let d = self.derived_mut();
+        d.loyalty[id.index()] = Default::default();
         d.floods.remove_origin(id);
         d.work_areas[id.index()] = WorkArea::default();
         d.renewable_sites[id.index()].clear();
@@ -939,6 +945,43 @@ impl GameState {
         }
     }
 
+    pub(super) fn update_loyalty_pressure(&mut self, id: CityId) {
+        let next = self.cities().get(id).map(|c| PressureSource::of(self, c));
+        let Some(row) = self.derived().loyalty.get(id.index()) else {
+            return;
+        };
+        if row.outgoing == next {
+            return;
+        }
+        let d = self.derived_mut();
+        let old = std::mem::replace(&mut d.loyalty[id.index()].outgoing, next);
+        for &(target, distance) in &d.neighbors[id.index()] {
+            d.loyalty[target.index()].change(old, next, distance);
+        }
+    }
+
+    pub(super) fn empire_pressure(&mut self, owner: PlayerId) {
+        let Some(p) = self.players().get(owner) else {
+            return;
+        };
+        for id in p.cities.clone() {
+            self.update_loyalty_pressure(id);
+        }
+    }
+
+    pub(super) fn capital_pressure(&mut self, owner: PlayerId, old: CityId, new: CityId) {
+        if old == new {
+            return;
+        }
+        if old.is_none() || new.is_none() {
+            // A player with no capital loses the age bonus in every city.
+            self.empire_pressure(owner);
+        } else {
+            self.update_loyalty_pressure(old);
+            self.update_loyalty_pressure(new);
+        }
+    }
+
     pub(super) fn link_city(&mut self, id: CityId) {
         self.size_cities();
         let city = self.cities().get(id).unwrap();
@@ -946,10 +989,13 @@ impl GameState {
         let d = self.derived_mut();
         for &(other, distance) in &nearby {
             d.neighbors[other.index()].push((id, distance));
+            let source = d.loyalty[other.index()].outgoing;
+            d.loyalty[id.index()].change(None, source, distance);
         }
         // The new center has yet to be assigned on the board.
         nearby.push((id, 0));
         d.neighbors[id.index()] = nearby;
+        self.update_loyalty_pressure(id);
     }
 
     fn size_cities(&mut self) {
@@ -976,6 +1022,7 @@ impl GameState {
         d.providers.resize_with(count, Vec::new);
         d.recipients.resize_with(count, Vec::new);
         d.neighbors.resize_with(count, Vec::new);
+        d.loyalty.resize_with(count, Default::default);
         d.frontiers.resize_with(count, Vec::new);
     }
 
@@ -1083,6 +1130,7 @@ impl GameState {
                 .map(|c| crate::diplomacy::loyalty::nearby(self, c))
                 .unwrap_or_default();
             self.derived_mut().neighbors[i] = neighbors;
+            self.update_loyalty_pressure(id);
             self.war_sites_changed(id);
         }
     }

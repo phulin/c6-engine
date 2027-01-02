@@ -98,12 +98,134 @@ pub(crate) enum Rebellion {
     Join(PlayerId),
 }
 
+#[derive(Default, Clone)]
+pub(crate) struct LoyaltyPressure {
+    pub(crate) outgoing: Option<PressureSource>,
+    incoming: Vec<Contribution>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct PressureSource {
+    player: PlayerId,
+    strength: i64,
+    works: i32,
+}
+
+impl PressureSource {
+    pub(crate) fn of(state: &GameState, source: &City) -> Self {
+        let other = source.owner;
+        let p = state.players().get(other).unwrap();
+        // GetIdentityPerTurnPerCitizen replaces the capital's extra
+        // pressure with this city's only when the owner has a capital.
+        // A surviving empire can lose its palace to direct destruction.
+        let age = match p.ages.age {
+            _ if p.capital.is_none() => 0,
+            Age::Normal => 0,
+            Age::Dark => -ONE / 2,
+            Age::Golden | Age::Heroic => ONE / 2,
+        };
+        let project = match source.active_order().map(|order| order.item) {
+            Some(crate::state::ProductionItem::Project(kind)) => {
+                i32::from(state.rules().project(kind).citizen_pressure_q8)
+            }
+            _ => 0,
+        };
+        let strength = ONE
+            + ONE * state.congress().nuclear_pressure(other)
+            + age
+            + i32::from(p.capital == source.id) * ONE
+            + project;
+        Self {
+            player: other,
+            strength: i64::from(strength.max(0)) * i64::from(source.population),
+            works: if source.identity.rejected.contains(other.index()) {
+                0
+            } else {
+                source.works.len() as i32
+            },
+        }
+    }
+
+    fn at(self, distance: u32, dominant: bool) -> i64 {
+        // Dominance and distance round separately for each source.
+        let raw = if dominant {
+            self.strength * 125 / 100
+        } else {
+            self.strength
+        };
+        raw * i64::from((LOYALTY_RADIUS + 1 - distance) * 256 / (LOYALTY_RADIUS + 1)) / 256
+    }
+}
+
+#[derive(Default, Clone)]
+struct Contribution {
+    player: PlayerId,
+    cities: i32,
+    normal: i64,
+    dominant: i64,
+    works: i32,
+}
+
+impl LoyaltyPressure {
+    pub(crate) fn change(
+        &mut self,
+        old: Option<PressureSource>,
+        next: Option<PressureSource>,
+        distance: u32,
+    ) {
+        if let Some(old) = old {
+            let i = self
+                .incoming
+                .iter()
+                .position(|r| r.player == old.player)
+                .unwrap();
+            let row = &mut self.incoming[i];
+            row.normal -= old.at(distance, false);
+            row.dominant -= old.at(distance, true);
+            row.works -= old.works;
+            // Growth, projects and age changes keep the same owner slot.
+            if let Some(new) = next
+                && new.player == old.player
+            {
+                row.add(new, distance);
+                return;
+            }
+            row.cities -= 1;
+            // A zero-strength Free City still repeats the preceding pressure.
+            if row.cities == 0 {
+                self.incoming.swap_remove(i);
+            }
+        }
+        if let Some(new) = next {
+            if let Some(row) = self.incoming.iter_mut().find(|r| r.player == new.player) {
+                row.cities += 1;
+                row.add(new, distance);
+            } else {
+                let mut row = Contribution {
+                    player: new.player,
+                    cities: 1,
+                    ..Default::default()
+                };
+                row.add(new, distance);
+                self.incoming.push(row);
+            }
+        }
+    }
+}
+
+impl Contribution {
+    fn add(&mut self, source: PressureSource, distance: u32) {
+        self.normal += source.at(distance, false);
+        self.dominant += source.at(distance, true);
+        self.works += source.works;
+    }
+}
+
 #[derive(Default)]
 struct Pressure {
     domestic: i64,
     foreign: i64,
     direct: i32,
-    friendly: i32,
 }
 
 impl Pressure {
@@ -130,20 +252,19 @@ enum Origin {
 }
 
 fn pressure(state: &GameState, city: &City) -> Pressure {
-    pressure_for_owner(state, city, city.owner, |_, _, _| {})
+    pressure_for_owner(state, city, city.owner, None)
 }
 
 /// The captured source still supplies its original age, population and
 /// capital modifiers, but counts on the captor's side of the ratio.
 pub fn captured_identity_pressure_q8(state: &GameState, city: &City, captor: PlayerId) -> i32 {
-    pressure_for_owner(state, city, captor, |_, _, _| {}).delta()
+    pressure_for_owner(state, city, captor, None).delta()
 }
 
 pub(crate) fn nearby(state: &GameState, city: &City) -> Vec<(CityId, u32)> {
     let geom = state.board().geometry();
-    let mut centers = state.centers_near(city.plot, (LOYALTY_RADIUS + 1) as u16);
-    centers.sort_unstable();
-    centers
+    state
+        .centers_near(city.plot, (LOYALTY_RADIUS + 1) as u16)
         .into_iter()
         .map(|id| {
             let source = state.cities().get(id).unwrap();
@@ -165,9 +286,14 @@ fn pressure_for_owner(
     state: &GameState,
     city: &City,
     owner: PlayerId,
-    mut credit: impl FnMut(PlayerId, i64, Origin),
+    mut sources: Option<&mut dyn FnMut(PlayerId, i64, Origin)>,
 ) -> Pressure {
-    let rules = state.rules();
+    let totals_only = sources.is_none();
+    let mut credit = |id, raw, origin| {
+        if let Some(record) = &mut sources {
+            record(id, raw, origin);
+        }
+    };
     let liberator = city.identity.liberator.filter(|_| owner == city.owner);
     let mut result = Pressure::default();
     let exempt = state.players().get(owner).and_then(|us| {
@@ -200,7 +326,6 @@ fn pressure_for_owner(
         let mut apply = |raw| {
             if id == owner {
                 result.direct += raw;
-                result.friendly += raw;
             } else {
                 result.direct -= raw;
                 credit(id, i64::from(raw), Origin::Governor);
@@ -239,43 +364,83 @@ fn pressure_for_owner(
         }
     }
 
-    let hypothetical;
-    let neighbors = if state
-        .cities()
-        .get(city.id)
-        .is_some_and(|c| c.plot == city.plot)
-    {
-        &state.derived().neighbors[city.id.index()]
-    } else {
-        hypothetical = nearby(state, city);
-        &hypothetical
+    let destination = state.board().owner(city.plot);
+    let dominant = |other, p: &crate::state::Player| {
+        other != city.owner
+            && destination
+                .is_some_and(|id| id != other && p.tourism.dominant_over.contains(id.index()))
     };
-    // Windows XP2 (0x113c26) leaves the previous source's population
-    // pressure in the slot when a Free City influences a city-state.
-    // Only this combination needs IterateNeighbors order for the ratio.
-    let mut ordered;
     let minor = state
         .players()
         .get(owner)
         .is_some_and(|p| p.kind == PlayerKind::CityState);
-    let neighbors = if minor
-        && neighbors.iter().any(|&(id, _)| {
-            let other = state.cities().get(id).unwrap().owner;
-            state
-                .players()
-                .get(other)
-                .is_some_and(|p| p.kind == PlayerKind::FreeCities)
-        }) {
-        ordered = neighbors.clone();
-        ordered.sort_by_cached_key(|&(id, _)| {
-            source_rank(state, city, state.cities().get(id).unwrap().plot)
-        });
-        &ordered
+    let eligible = |other, p: &crate::state::Player| {
+        p.alive
+            && team != Some(p.team)
+            && exempt != Some(other)
+            && liberator != Some(other)
+            && ((minor && p.kind == PlayerKind::FreeCities)
+                || (p.kind == PlayerKind::Major && state.diplomacy().has_met(other, owner)))
+            && state.diplomacy().get(owner, other).alliance_kind != Some(Alliance::Cultural)
+    };
+    let live = state
+        .cities()
+        .get(city.id)
+        .is_some_and(|c| c.plot == city.plot);
+    let free = |id| {
+        state
+            .players()
+            .get(id)
+            .is_some_and(|p| p.kind == PlayerKind::FreeCities)
+    };
+    // Windows XP2 (0x113c26) repeats the preceding source for a Free City
+    // influencing a city-state. That ratio depends on IterateNeighbors order.
+    let incoming = live.then(|| &state.derived().loyalty[city.id.index()].incoming);
+    let ordered_minor = minor && incoming.is_some_and(|rows| rows.iter().any(|r| free(r.player)));
+    if let Some(incoming) = incoming
+        && totals_only
+        && owner == city.owner
+        && !ordered_minor
+    {
+        for row in incoming {
+            let other = row.player;
+            let rejected = city.identity.rejected.contains(other.index());
+            if other == owner {
+                if !rejected {
+                    result.domestic += row.normal;
+                }
+                continue;
+            }
+            let p = state.players().get(other).unwrap();
+            if !eligible(other, p) {
+                continue;
+            }
+            if row.works != 0
+                && Evaluation::for_player(state, other).has_flag(RuleFlag::CourtOfLove)
+            {
+                result.direct -= row.works * ONE;
+            }
+            if !rejected {
+                result.foreign += if dominant(other, p) {
+                    row.dominant
+                } else {
+                    row.normal
+                };
+            }
+        }
+        return result;
+    }
+
+    // Capture previews regroup the center only. Claimants need individual
+    // source credits, including the first contributing plot in native order.
+    let ordered;
+    let neighbors = if live && !ordered_minor {
+        &state.derived().neighbors[city.id.index()]
     } else {
-        neighbors
+        ordered = nearby(state, city);
+        &ordered
     };
     let mut previous = 0;
-    let destination = state.board().owner(city.plot);
     for &(id, dist) in neighbors {
         let source = state.cities().get(id).unwrap();
         let other = source.owner;
@@ -285,15 +450,7 @@ fn pressure_for_owner(
         let captured = id == city.id && other != owner;
         let foreign = other != owner && !captured;
         let reuse = foreign && minor && p.kind == PlayerKind::FreeCities;
-        if foreign
-            && ((!reuse
-                && (p.kind != PlayerKind::Major || !state.diplomacy().has_met(other, owner)))
-                || !p.alive
-                || team == Some(p.team)
-                || exempt == Some(other)
-                || liberator == Some(other)
-                || state.diplomacy().get(owner, other).alliance_kind == Some(Alliance::Cultural))
-        {
+        if foreign && !eligible(other, p) {
             continue;
         }
         let rejected = city
@@ -320,47 +477,11 @@ fn pressure_for_owner(
             result.foreign += previous;
             continue;
         }
-        previous = 0;
-        if dist > LOYALTY_RADIUS {
-            continue;
-        }
-        // GetIdentityPerTurnPerCitizen replaces the capital's extra
-        // pressure with this city's only when the owner has a capital.
-        // A surviving empire can lose its palace to direct destruction.
-        let age = match p.ages.age {
-            _ if p.capital.is_none() => 0,
-            Age::Normal => 0,
-            Age::Dark => -ONE / 2,
-            Age::Golden | Age::Heroic => ONE / 2,
-        };
-        let project = match source.active_order().map(|order| order.item) {
-            Some(crate::state::ProductionItem::Project(kind)) => {
-                i32::from(rules.project(kind).citizen_pressure_q8)
-            }
-            _ => 0,
-        };
-        let strength = ONE
-            + ONE * state.congress().nuclear_pressure(other)
-            + age
-            + i32::from(p.capital == id) * ONE
-            + project;
-        let mut raw = i64::from(strength) * i64::from(source.population);
-        // The preview reassigns the target only for grouping sources.
-        // Dominance still checks the actual owner of the destination plot.
-        if other != city.owner
-            && destination
-                .is_some_and(|id| id != other && p.tourism.dominant_over.contains(id.index()))
-        {
-            raw = raw * 125 / 100;
-        }
-        // A failed nuclear emergency can outweigh a Dark Age city's
-        // pressure. XP2 discards nonpositive sources before distance.
-        if raw <= 0 {
-            continue;
-        }
-        let factor = (10 - dist) * 256 / 10;
-        raw = raw * i64::from(factor) / 256;
+        let raw = PressureSource::of(state, source).at(dist, dominant(other, p));
         previous = raw;
+        if raw == 0 {
+            continue;
+        }
         if foreign {
             result.foreign += raw;
             credit(other, raw, Origin::Citizen(source.plot));
@@ -601,17 +722,22 @@ pub(crate) fn settle(
     // protected. A guarantee restores only the missing balance.
     let mut newcomers = Vec::new();
     let pressure = if free {
-        pressure_for_owner(state, city, city.owner, |player, amount, origin| {
-            totals[player.index()] += amount;
-            if amount > 0 && !city.identity.accumulated.iter().any(|&(p, _)| p == player) {
-                let rank = match origin {
-                    Origin::Citizen(plot) => source_rank(state, city, plot),
-                    Origin::Governor => usize::MAX - 1,
-                    Origin::Work => usize::MAX,
-                };
-                newcomers.push((rank, player));
-            }
-        })
+        pressure_for_owner(
+            state,
+            city,
+            city.owner,
+            Some(&mut |player, amount, origin| {
+                totals[player.index()] += amount;
+                if amount > 0 && !city.identity.accumulated.iter().any(|&(p, _)| p == player) {
+                    let rank = match origin {
+                        Origin::Citizen(plot) => source_rank(state, city, plot),
+                        Origin::Governor => usize::MAX - 1,
+                        Origin::Work => usize::MAX,
+                    };
+                    newcomers.push((rank, player));
+                }
+            }),
+        )
     } else if floor == 100 {
         Pressure::default()
     } else {
@@ -655,9 +781,14 @@ pub(crate) fn transfer_target(state: &GameState, city: &City) -> Option<Rebellio
         return winner(city).map(Rebellion::Join);
     }
     let mut totals = [0; 64];
-    pressure_for_owner(state, city, city.owner, |player, amount, _| {
-        totals[player.index()] += amount;
-    });
+    pressure_for_owner(
+        state,
+        city,
+        city.owner,
+        Some(&mut |player, amount, _| {
+            totals[player.index()] += amount;
+        }),
+    );
     // Direct accessions use this turn's strongest source, in player order.
     let mut most = 0;
     let mut target = Rebellion::Free;

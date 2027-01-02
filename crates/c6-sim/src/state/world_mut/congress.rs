@@ -630,7 +630,16 @@ impl WorldMut<'_> {
     pub fn add_emergency_reward(&mut self, reward: EmergencyReward) {
         let target = reward.key.target;
         let gold = !reward.success && reward.key.kind == EmergencyKind::CityState;
+        let mut nuclear = BitMask64::EMPTY;
+        if !reward.success && reward.key.kind == EmergencyKind::Nuclear {
+            for member in &reward.members {
+                nuclear.insert(member.player.index());
+            }
+        }
         self.state.congress.emergency_rewards.push(reward);
+        for player in nuclear.iter_ones() {
+            self.state.empire_pressure(PlayerId::from_index(player));
+        }
         if gold {
             self.state.reprice_routes(|a, b| {
                 a.id == target && b.kind == crate::state::PlayerKind::CityState

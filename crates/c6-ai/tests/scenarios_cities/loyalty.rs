@@ -63,6 +63,91 @@ fn pressure_requires_contact_and_interpolates_in_fixed_point() {
 }
 
 #[test]
+fn pressure_rounds_each_city_before_combining_an_owners_contributions() {
+    use c6_sim::diplomacy::loyalty::identity_pressure_q8;
+    use c6_sim::state::{ProductionItem, ProductionOrder};
+
+    let (sim, (target, capital, outpost)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let target = found(w, A, 10);
+        let capital = found(w, B, 6);
+        let outpost = found(w, B, 14);
+        w.set_met(A, B);
+        (target, capital, outpost)
+    });
+    let mut state = sim.snapshot();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let rate = |s: &GameState| identity_pressure_q8(s, s.cities().get(target).unwrap());
+    w.set_age(B, c6_rules::Age::Golden);
+    assert_eq!(rate(w.state()), -480);
+    // At distance four, dominance gives 478 + 286 = 764. Applying
+    // dominance to the rounded total gives 763 and a rate of -1240.
+    w.set_tourism_dominance(B, A, true);
+    assert_eq!(rate(w.state()), -1260);
+    w.set_city_population(outpost, 2);
+    assert_eq!(rate(w.state()), -2680);
+    w.set_city_population(outpost, 1);
+    w.append_city_order(
+        outpost,
+        ProductionOrder {
+            item: ProductionItem::Project(c6_core::ProjectKind::BreadAndCircuses),
+            cost: 2500,
+            progress: 0,
+            fraction: 0,
+        },
+    );
+    assert_eq!(rate(w.state()), -2220);
+    w.clear_city_queue(outpost);
+    assert_eq!(rate(w.state()), -1260);
+    w.set_capital(B, CityId::NONE);
+    assert_eq!(rate(w.state()), 860);
+    w.set_capital(B, capital);
+    w.transfer_city(outpost, A);
+    assert_eq!(rate(w.state()), 1000);
+    w.remove_city(outpost).unwrap();
+    assert_eq!(rate(w.state()), 180);
+}
+
+#[test]
+fn court_of_love_reaches_the_zero_population_ring() {
+    use c6_sim::diplomacy::loyalty::identity_pressure_q8;
+    use c6_sim::state::works::{Slot, Venue, Work};
+    let (sim, (target, palace)) = scenario(&[PlayerKind::Major; 2], |w| {
+        w.set_leader(B, Some(c6_rules::Leader::EleanorFrance));
+        w.set_met(A, B);
+        (found(w, A, 2), found(w, B, 12))
+    });
+    let mut state = sim.snapshot();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let rate = |s: &GameState| identity_pressure_q8(s, s.cities().get(target).unwrap());
+    let slot = Slot {
+        city: palace,
+        venue: Venue::Building(BuildingKind::Palace),
+        index: 0,
+    };
+    w.add_city_work(
+        palace,
+        Work {
+            slot,
+            kind: c6_rules::WorkKind::Relic,
+            relic: Some(0),
+            creator: UnitId::NONE,
+            authorship: None,
+            artifact: None,
+            movable_on: 0,
+        },
+    );
+    assert_eq!(rate(w.state()), 19 * 256);
+    w.set_city_rejected_independence(palace, B, true);
+    assert_eq!(rate(w.state()), 20 * 256);
+    w.set_city_rejected_independence(palace, B, false);
+    assert_eq!(rate(w.state()), 19 * 256);
+    w.remove_work(slot).unwrap();
+    assert_eq!(rate(w.state()), 20 * 256);
+}
+
+#[test]
 fn garrisons_only_add_granted_bonuses_and_the_cap_is_on_population() {
     for (policy, occupation, bonus) in [
         (None, false, 0),

@@ -152,6 +152,7 @@ impl WorldMut<'_> {
         old_population: u16,
         before: Option<ReligionId>,
     ) {
+        self.state.update_loyalty_pressure(id);
         let city = self.state.cities.get(id).unwrap();
         if city.majority_religion() != before {
             self.pressure_changed(id, before);

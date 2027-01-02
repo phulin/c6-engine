@@ -686,9 +686,10 @@ impl WorldMut<'_> {
             return;
         };
         let original = player.original_capital;
-        player.facts.capital = to;
+        let old = std::mem::replace(&mut player.facts.capital, to);
         player.original_capital = to;
         player.home_continent = Some(self.state.board.continent(city.plot));
+        self.state.capital_pressure(owner, old, to);
         self.state.envoy_thresholds(owner);
         // Capital and home-continent tests use the current seat during income calculation.
         self.empire_income(owner);

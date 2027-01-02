@@ -253,6 +253,7 @@ impl WorldMut<'_> {
             if p.leader == Some(Leader::LadySixSky) && old != city {
                 self.state.player_output(player);
             }
+            self.state.capital_pressure(player, old, city);
             self.state.envoy_thresholds(player);
             for id in [old, city] {
                 if id.is_some() {
@@ -282,6 +283,7 @@ impl WorldMut<'_> {
     }
 
     fn age_bonuses(&mut self, player: PlayerId) {
+        self.state.empire_pressure(player);
         self.empire_effects_changed(player, CityChange::Age);
         self.empire_income(player);
         self.state.player_trade(player);

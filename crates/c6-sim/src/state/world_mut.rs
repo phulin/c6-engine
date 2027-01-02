@@ -517,6 +517,7 @@ impl<'a> WorldMut<'a> {
                 }
             }
         }
+        self.state.update_loyalty_pressure(id);
         self.attached_resources(territory);
         self.update_open_air_museums(owner, Some(id), Some(plot));
         self.state.envoy_thresholds(owner);
@@ -667,6 +668,7 @@ impl<'a> WorldMut<'a> {
         // Emergency implements ICityInterface. OnCityDestroyed detaches
         // its rewards on transfer as well as on razing (Windows 55, T263).
         let mut gold = c6_core::BitMask64::EMPTY;
+        let mut nuclear = BitMask64::EMPTY;
         self.state.congress.emergency_rewards.retain(|r| {
             if r.source_city != Some(city_id) {
                 return true;
@@ -674,14 +676,23 @@ impl<'a> WorldMut<'a> {
             if !r.success && r.key.kind == crate::state::congress::EmergencyKind::CityState {
                 gold.insert(r.key.target.index());
             }
+            if !r.success && r.key.kind == crate::state::congress::EmergencyKind::Nuclear {
+                for member in &r.members {
+                    nuclear.insert(member.player.index());
+                }
+            }
             false
         });
+        for player in nuclear.iter_ones() {
+            self.state.empire_pressure(PlayerId::from_index(player));
+        }
         if gold != c6_core::BitMask64::EMPTY {
             self.state.reprice_routes(|a, b| {
                 gold.contains(a.id.index()) && b.kind == crate::state::PlayerKind::CityState
             });
         }
         if let Some(p) = self.state.players.get_mut(owner) {
+            let old = p.facts.capital;
             p.detach_city(city_id);
             p.luxury_allocations.retain(|&(id, _)| id != city_id);
             if p.facts.capital == city_id {
@@ -709,6 +720,8 @@ impl<'a> WorldMut<'a> {
                 .governors
                 .sites
                 .retain(|&(_, city, _)| city != city_id);
+            let new = p.facts.capital;
+            self.state.capital_pressure(owner, old, new);
         }
         // A captured or razed city also loses every visiting ambassador.
         let mut visitors = BitMask64::EMPTY;
@@ -825,6 +838,7 @@ impl<'a> WorldMut<'a> {
         if old_owner == new_owner {
             return;
         }
+        self.state.update_loyalty_pressure(city_id);
         crate::diplomacy::statements::register_regions(self, new_owner, plot);
         self.state.diplomacy.forget_war_city(city_id);
         self.state.war_sites_changed(city_id);
@@ -891,6 +905,7 @@ impl<'a> WorldMut<'a> {
                 }
             }
         }
+        self.state.update_loyalty_pressure(city_id);
         // This city alone changes leader, government, policies and local grants.
         self.state.city_tables(city_id);
         self.city_membership_changed(new_owner, Some(city_id), buildings, &wonders);
