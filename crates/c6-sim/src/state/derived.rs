@@ -1040,21 +1040,36 @@ impl GameState {
         let city = self.cities().get(id).unwrap();
         let mut nearby = crate::diplomacy::loyalty::nearby(self, city);
         let owner = city.owner;
+        let plot = city.plot;
         for &link in &nearby {
             let other = link.city;
-            let side = Side::between(self, self.cities().get(other).unwrap().owner, owner);
+            let center = self.cities().get(other).unwrap();
+            let side = Side::between(self, center.owner, owner);
+            // Keep both directions in IterateNeighbors order for Free City
+            // claimants and city-state pressure. Only ties need a ring walk.
+            let slot = self.derived().neighbors[other.index()].partition_point(|n| {
+                if n.distance != link.distance {
+                    return n.distance < link.distance;
+                }
+                let prior = self.cities().get(n.city).unwrap().plot;
+                self.board()
+                    .geometry()
+                    .neighborhood(center.plot, u16::from(link.distance))
+                    .find(|&p| p == plot || p == prior)
+                    == Some(prior)
+            });
             let reverse = Neighbor {
                 city: id,
                 side,
                 ..link
             };
             let d = self.derived_mut();
-            d.neighbors[other.index()].push(reverse);
+            d.neighbors[other.index()].insert(slot, reverse);
             let source = d.loyalty[other.index()].outgoing;
             d.loyalty[id.index()].change(reverse, None, source);
         }
         // The new center has yet to be assigned on the board.
-        nearby.push(Neighbor::new(id, 0, Side::Domestic));
+        nearby.insert(0, Neighbor::new(id, 0, Side::Domestic));
         self.derived_mut().neighbors[id.index()] = nearby;
         self.update_loyalty_pressure(id);
     }

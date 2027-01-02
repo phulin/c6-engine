@@ -280,10 +280,21 @@ impl Pressure {
 
 // Free Cities append new claimants in source order. City sources use
 // IterateNeighbors, then governors and Great Works each use player order.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
 enum Origin {
-    Citizen(c6_core::PlotId),
+    Citizen(usize),
     Governor,
     Work,
+}
+
+fn exempt_host(state: &GameState, owner: PlayerId) -> Option<PlayerId> {
+    let us = state.players().get(owner)?;
+    let posting = us.governor_assignments[GovernorKind::Ibrahim as usize];
+    if !us.has_established_promotion(posting, c6_rules::GovernorPromotion::GrandVisier) {
+        return None;
+    }
+    let host = state.cities().get(posting)?.owner;
+    (host != owner).then_some(host)
 }
 
 fn pressure(state: &GameState, city: &City) -> Pressure {
@@ -293,10 +304,7 @@ fn pressure(state: &GameState, city: &City) -> Pressure {
         && city.identity.rejected.0 == 0
         && city.identity.liberator.is_none()
         && state.board().owner(city.plot) == Some(city.owner)
-        && state
-            .players()
-            .get(city.owner)
-            .is_some_and(|p| p.governor_assignments[GovernorKind::Ibrahim as usize].is_none())
+        && exempt_host(state, city.owner).is_none()
     {
         let mut result = row.incoming;
         if state.derived().effects.pressure_governors.0 != 0 {
@@ -327,15 +335,6 @@ pub(crate) fn nearby(state: &GameState, city: &City) -> Vec<Neighbor> {
             )
         })
         .collect()
-}
-
-fn source_rank(state: &GameState, city: &City, plot: c6_core::PlotId) -> usize {
-    state
-        .board()
-        .geometry()
-        .neighborhood(city.plot, (LOYALTY_RADIUS + 1) as u16)
-        .position(|p| p == plot)
-        .unwrap()
 }
 
 fn governor_pressure(
@@ -424,53 +423,29 @@ fn pressure_for_owner(
     };
     let liberator = city.identity.liberator.filter(|_| owner == city.owner);
     let mut result = Pressure::default();
-    let exempt = state.players().get(owner).and_then(|us| {
-        let posting = us.governor_assignments[GovernorKind::Ibrahim as usize];
-        let host = state.cities().get(posting)?.owner;
-        (host != owner
-            && us.has_established_promotion(posting, c6_rules::GovernorPromotion::GrandVisier))
-        .then_some(host)
-    });
+    let exempt = exempt_host(state, owner);
     result.direct = governor_pressure(state, city, owner, exempt, liberator, &mut credit);
-    let team = state.team_of(owner);
     let destination = state.board().owner(city.plot);
     let dominant = |other, p: &crate::state::Player| {
         other != city.owner
             && destination
                 .is_some_and(|id| id != other && p.tourism.dominant_over.contains(id.index()))
     };
-    let minor = state
-        .players()
-        .get(owner)
-        .is_some_and(|p| p.kind == PlayerKind::CityState);
-    let eligible = |other, p: &crate::state::Player| {
-        p.alive
-            && team != Some(p.team)
-            && exempt != Some(other)
-            && liberator != Some(other)
-            && ((minor && p.kind == PlayerKind::FreeCities)
-                || (p.kind == PlayerKind::Major && state.diplomacy().has_met(other, owner)))
-            && state.diplomacy().get(owner, other).alliance_kind != Some(Alliance::Cultural)
-    };
     let live = state
         .cities()
         .get(city.id)
         .is_some_and(|c| c.plot == city.plot);
-    // Windows XP2 (0x113c26) repeats the preceding source for a Free City
-    // influencing a city-state. That ratio depends on IterateNeighbors order.
-    let ordered_minor = minor
-        && (!live || owner != city.owner || state.derived().loyalty[city.id.index()].repeats != 0);
     // Capture previews regroup the center only. Claimants need individual
     // source credits, including the first contributing plot in native order.
     let ordered;
-    let neighbors = if live && !ordered_minor {
+    let neighbors = if live {
         &state.derived().neighbors[city.id.index()]
     } else {
         ordered = nearby(state, city);
         &ordered
     };
     let mut previous = 0;
-    for &link in neighbors {
+    for (rank, &link) in neighbors.iter().enumerate() {
         let id = link.city;
         let source = state.cities().get(id).unwrap();
         let other = source.owner;
@@ -479,8 +454,11 @@ fn pressure_for_owner(
         };
         let captured = id == city.id && other != owner;
         let foreign = other != owner && !captured;
-        let reuse = foreign && minor && p.kind == PlayerKind::FreeCities;
-        if foreign && !eligible(other, p) {
+        if foreign
+            && (exempt == Some(other)
+                || liberator == Some(other)
+                || Side::between(state, other, owner) == Side::Neither)
+        {
             continue;
         }
         let rejected = city
@@ -489,7 +467,7 @@ fn pressure_for_owner(
             .contains(if captured { owner } else { other }.index());
         // Great Works contribute directly and include the outer ring where
         // the citizen distance multiplier has already reached zero.
-        let contribution = PressureSource::of(state, source);
+        let contribution = state.derived().loyalty[id.index()].outgoing.unwrap();
         if foreign && contribution.works != 0 {
             let works = contribution.works;
             result.direct -= works;
@@ -500,7 +478,9 @@ fn pressure_for_owner(
         if rejected {
             continue;
         }
-        if reuse {
+        // Windows XP2 (0x113c26) repeats the preceding source for a Free
+        // City influencing a city-state, including a zero in the outer ring.
+        if foreign && p.kind == PlayerKind::FreeCities {
             result.foreign += previous;
             continue;
         }
@@ -511,7 +491,7 @@ fn pressure_for_owner(
         }
         if foreign {
             result.foreign += raw;
-            credit(other, raw, Origin::Citizen(source.plot));
+            credit(other, raw, Origin::Citizen(rank));
         } else {
             result.domestic += raw;
         }
@@ -756,12 +736,7 @@ pub(crate) fn settle(
             Some(&mut |player, amount, origin| {
                 totals[player.index()] += amount;
                 if amount > 0 && !city.identity.accumulated.iter().any(|&(p, _)| p == player) {
-                    let rank = match origin {
-                        Origin::Citizen(plot) => source_rank(state, city, plot),
-                        Origin::Governor => usize::MAX - 1,
-                        Origin::Work => usize::MAX,
-                    };
-                    newcomers.push((rank, player));
+                    newcomers.push((origin, player));
                 }
             }),
         )
@@ -905,6 +880,14 @@ fn pressure_links_follow_growth_diplomacy_and_city_replacement() {
     };
     let check = |s: &GameState| {
         for (id, c) in s.cities().iter() {
+            assert!(s.derived().loyalty[id.index()].outgoing == Some(PressureSource::of(s, c)));
+            let ordered = nearby(s, c);
+            assert!(
+                s.derived().neighbors[id.index()]
+                    .iter()
+                    .map(|n| n.city)
+                    .eq(ordered.iter().map(|n| n.city))
+            );
             // Compare raw contributions before the ratio clamps at +/-20.
             assert_eq!(
                 s.derived().loyalty[id.index()].incoming,
