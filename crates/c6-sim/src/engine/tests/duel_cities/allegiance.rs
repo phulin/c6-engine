@@ -363,6 +363,19 @@ fn forced_deactivation_resolves_unhandled_accessions_in_slot_order() {
                 .rebelled_from
                 .is_none()
         );
+        // Windows 76, 1253424. A computer can issue further unit orders
+        // after keeping the conquest, before end-turn accession cleanup.
+        let mut after = state.clone();
+        ownership::resolve(
+            &mut after.world_mut(&mut context),
+            first,
+            CaptureDisposition::Keep,
+        );
+        assert_eq!(
+            after.pending_capture().map(|c| c.city),
+            human.then_some(second)
+        );
+        let mut w = state.world_mut(&mut context);
         w.set_city_identity_gifted_from(first, Some(CHINA));
         let mut sim = checkpoint(w.state());
         sim.execute(ROME, Command::ForceEndTurn).unwrap();

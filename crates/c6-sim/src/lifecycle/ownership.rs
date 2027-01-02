@@ -311,7 +311,18 @@ pub(crate) fn resolve(world: &mut WorldMut<'_>, city: CityId, choice: CaptureDis
     let actor = world.state().cities().get(city).unwrap().owner;
     apply_disposition(world, city, actor, choice);
     world.set_pending_capture(None);
-    queue_accession(world, actor);
+    // An off-turn defection is cleared at the end of a computer turn.
+    // Resolving a conquest must not present it as a new controller choice.
+    if world
+        .state()
+        .players()
+        .get(actor)
+        .unwrap()
+        .human_difficulty
+        .is_some()
+    {
+        queue_accession(world, actor);
+    }
 }
 
 fn apply_disposition(
