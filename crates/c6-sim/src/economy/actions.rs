@@ -363,6 +363,11 @@ pub(super) fn prepare_plunder(
         }
         let imp = rules.improvement(imp);
         (PillageTarget::Improvement, imp.plunder, imp.plunder_amount)
+    } else if b.has_camp(plot)
+        && state.clan_claim_counter().is_none()
+        && !b.is_improvement_pillaged(plot)
+    {
+        (PillageTarget::Improvement, PlunderKind::None, 0)
     } else {
         let id = b.district(plot).ok_or("nothing pillageable on plot")?;
         let d = state.districts().get(id).ok_or("unknown district")?;
@@ -451,7 +456,10 @@ pub(crate) fn unit_pillage(
     let unit = s.units().get(unit).unwrap();
     let (actor, kind) = (unit.owner, unit.kind);
     let payload = match target {
-        PillageTarget::Improvement => Pillaged::Improvement(s.board().improvement(plot).unwrap()),
+        PillageTarget::Improvement => s
+            .board()
+            .improvement(plot)
+            .map_or(Pillaged::Camp, Pillaged::Improvement),
         PillageTarget::District(id) => Pillaged::District(s.districts().get(id).unwrap().kind),
         PillageTarget::Building(_, kind) => Pillaged::Building(kind),
     };

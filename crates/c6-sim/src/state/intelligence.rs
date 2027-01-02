@@ -64,6 +64,7 @@ pub struct Contact {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Pillaged {
+    Camp,
     Improvement(ImprovementKind),
     District(DistrictKind),
     Building(BuildingKind),
