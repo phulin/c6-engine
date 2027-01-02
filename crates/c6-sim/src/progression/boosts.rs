@@ -105,7 +105,9 @@ pub(crate) fn met(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
     w.sample_friendly_meetings(a);
     w.sample_friendly_meetings(b);
     super::ages::exploration::contact(w, a, b);
-    crate::diplomacy::quests::met(w, a, b);
+    // Quest selection precedes boosts. Political Philosophy can enact
+    // Diplomatic League before the first envoy is granted (69, 245148).
+    let contact = crate::diplomacy::quests::first_contact(w, a, b);
     crate::diplomacy::statements::met(w, a, b);
     for (owner, other) in [(a, b), (b, a)] {
         let s = w.state();
@@ -142,6 +144,9 @@ pub(crate) fn met(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
         {
             boost_civic(w, owner, def.city_states);
         }
+    }
+    if let Some((actor, minor)) = contact {
+        crate::diplomacy::quests::influence_on_contact(w, actor, minor);
     }
 }
 

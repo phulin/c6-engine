@@ -13,7 +13,11 @@ fn capital(s: &GameState, minor: PlayerId) -> Option<&City> {
     s.cities().get(s.players().get(minor)?.capital)
 }
 
-pub(crate) fn met(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
+pub(crate) fn first_contact(
+    w: &mut WorldMut<'_>,
+    a: PlayerId,
+    b: PlayerId,
+) -> Option<(PlayerId, PlayerId)> {
     for (actor, minor) in [(a, b), (b, a)] {
         let s = w.state();
         if !s
@@ -27,27 +31,28 @@ pub(crate) fn met(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
         {
             continue;
         }
-        // The game quest manager subscribes before player influence.
-        // The survey can introduce a third player and the free envoy
-        // can convert this capital, completing the new assignment.
         selection::assign(w, actor, minor);
-        if let Some(c) = capital(w.state(), minor) {
-            crate::visibility::reveal_capital(w, actor, c.plot);
-        }
-        let s = w.state();
-        if s.effective_envoys(actor, minor) == 0
-            && !s.players().iter().any(|(other, p)| {
-                other != actor
-                    && p.alive
-                    && p.kind == PlayerKind::Major
-                    && s.diplomacy().has_met(other, minor)
-            })
-        {
-            super::give_free_envoy(w, actor, minor);
-        }
-        super::war::on_minor_contact(w, actor, minor);
-        return;
+        return Some((actor, minor));
     }
+    None
+}
+
+pub(crate) fn influence_on_contact(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId) {
+    if let Some(c) = capital(w.state(), minor) {
+        crate::visibility::reveal_capital(w, actor, c.plot);
+    }
+    let s = w.state();
+    if s.effective_envoys(actor, minor) == 0
+        && !s.players().iter().any(|(other, p)| {
+            other != actor
+                && p.alive
+                && p.kind == PlayerKind::Major
+                && s.diplomacy().has_met(other, minor)
+        })
+    {
+        super::give_free_envoy(w, actor, minor);
+    }
+    super::war::on_minor_contact(w, actor, minor);
 }
 
 pub(crate) fn refresh(w: &mut WorldMut<'_>) {
