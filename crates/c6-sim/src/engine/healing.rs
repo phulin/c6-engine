@@ -148,14 +148,31 @@ pub(crate) fn rate(state: &crate::state::GameState, u: &Unit) -> i16 {
     }
     let base: i16 = match (def.domain, ground) {
         (Domain::Sea, Territory::Friendly) => {
-            // PlotUnitCityHasDistrictSameOwner uses the entire owning city's territory.
-            let bonus = b
-                .city_owner(u.plot)
-                .filter(|_| b.owner(u.plot) == Some(u.owner))
-                .map_or(0, |city| {
-                    Evaluation::for_city(state, city)
-                        .sum_i32(TargetKind::City, Channel::FriendlyNavalHealing)
-                });
+            // A functioning Cothon grants the player one bonus. The
+            // receiving city only needs a completed Cothon, even pillaged
+            // (Districts::HasDistrict, Windows 74, 1793532).
+            let bonus =
+                b.city_owner(u.plot)
+                    .filter(|_| b.owner(u.plot) == Some(u.owner))
+                    .and_then(|id| state.cities().get(id))
+                    .filter(|city| {
+                        city.districts.iter().any(|&id| {
+                            state.districts().get(id).is_some_and(|d| {
+                                d.completed && d.kind == c6_core::DistrictKind::Cothon
+                            })
+                        })
+                    })
+                    .and_then(|_| state.players().get(u.owner))
+                    .and_then(|p| {
+                        p.cities
+                            .iter()
+                            .map(|&id| {
+                                Evaluation::for_city(state, id)
+                                    .sum_i32(TargetKind::City, Channel::FriendlyNavalHealing)
+                            })
+                            .find(|&n| n != 0)
+                    })
+                    .unwrap_or(0);
             20 + bonus as i16
         }
         (Domain::Sea, Territory::Neutral) => {
