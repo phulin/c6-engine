@@ -31,7 +31,7 @@ fn grouped_totals_match_flat_queue_through_waits_and_decreases() {
                 parent: NONE,
                 known: score,
                 total: score,
-                water_stop: false,
+                no_refill: false,
                 retry: u8::MAX,
             };
             let wait = !remaining.is_zero();
