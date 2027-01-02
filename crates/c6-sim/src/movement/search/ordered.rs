@@ -917,6 +917,11 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                                 // shore. The first unknown step may have been land
                                 // even when the last one was water (Windows 53, 490015).
                                 edge.from = q.nav.beyond(p);
+                                // The direction of a portal crossing uses the real
+                                // departure river, even beyond the revealed frontier.
+                                if dir == 6 {
+                                    edge.portal_river = edge.from.portal_river(q.geom, p, to);
+                                }
                                 if q.profile.lead.domain == c6_rules::Domain::Land {
                                     departure.embarked = edge.from.water() && !edge.from.land();
                                     if departure.embarked
