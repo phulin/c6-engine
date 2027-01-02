@@ -43,8 +43,7 @@ struct Run {
     works: HashMap<u32, WorkIdentity>,
     controller: Arc<Recorded>,
     pending: Option<(u64, Subject)>,
-    delayed_moves: BTreeSet<UnitId>,
-    departed_moves: BTreeSet<UnitId>,
+    delayed_orders: HashMap<UnitId, i32>,
     displaced_moves: BTreeSet<UnitId>,
 }
 
@@ -208,11 +207,10 @@ impl Run {
         if actor == seat(63) {
             self.finish_raids(actor);
         }
-        self.departed_moves.clear();
         self.displaced_moves.clear();
         // A delayed unit can retain an unstarted order until the roster
         // is swept. No cancel request is required (59, 1908923).
-        self.delayed_moves.clear();
+        self.delayed_orders.clear();
         // Windows records changes, but keeping the current government
         // after a civic unlock emits no order (56, Divine Right, turn 130).
         if self
@@ -1371,10 +1369,10 @@ impl Run {
                     .get(&(actor, a.unit.ok_or("missing unit")?))
                     .ok_or("unknown cancellation")?;
                 if name == "cancel_move"
-                    && (self.delayed_moves.remove(&unit)
-                        || self.departed_moves.remove(&unit)
+                    && (self.delayed_orders.get(&unit) == Some(&19)
                         || self.displaced_moves.remove(&unit))
                 {
+                    self.delayed_orders.remove(&unit);
                     return Ok(());
                 }
                 if a.phase.as_deref() == Some("opening") {
@@ -1733,20 +1731,19 @@ impl Run {
                         before,
                         a.unit_key.as_deref().ok_or("unit key")?,
                     )?;
-                    let inherited = self.departed_moves.remove(&id);
-                    let replacing = self.delayed_moves.remove(&id) || inherited;
-                    if before.queue.ok_or("missing queue")? != u32::from(replacing)
-                        || before.front.ok_or("missing front")? != if replacing { 19 } else { -1 }
+                    let prior = self.delayed_orders.remove(&id);
+                    if before.queue.ok_or("missing queue")? != u32::from(prior.is_some())
+                        || before.front.ok_or("missing front")? != prior.unwrap_or(-1)
                     {
                         return Err("unexpected prior order on a delayed unit".into());
                     }
                     let mut expected: crate::archive::Unit =
                         rkyv::Deserialize::deserialize(before, &mut rkyv::Infallible).unwrap();
-                    if inherited {
+                    if prior.is_some() {
                         expected.activity = "6b25012e".into();
                     }
                     if before.moves == 0 {
-                        self.delayed_moves.insert(id);
+                        self.delayed_orders.insert(id, 19);
                         expected.queue = Some(1);
                         expected.front = Some(19);
                     } else {
@@ -1776,14 +1773,20 @@ impl Run {
                         _ => None,
                     };
                     if let Some(unit) = departing
-                        && self.sim.state().units().get(unit).is_some_and(|u| {
-                            matches!(
-                                u.orders.kind(),
-                                Some(c6_sim::state::UnitOperation::MoveTo { .. })
-                            )
-                        })
+                        && let Some(u) = self.sim.state().units().get(unit)
                     {
-                        self.departed_moves.insert(unit);
+                        use c6_sim::state::UnitOperation;
+                        // A consumed reinforcement can still have a pending
+                        // coastal raid when Tactical replaces it with MoveTo.
+                        match u.orders.kind() {
+                            Some(UnitOperation::MoveTo { .. }) => {
+                                self.delayed_orders.insert(unit, 19);
+                            }
+                            Some(UnitOperation::CoastalRaid { .. }) => {
+                                self.delayed_orders.insert(unit, 22);
+                            }
+                            _ => {}
+                        }
                     }
                     self.issue(actor, order)?;
                     None
@@ -1981,8 +1984,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
         cities: HashMap::new(),
         works: HashMap::new(),
         pending: None,
-        delayed_moves: BTreeSet::new(),
-        departed_moves: BTreeSet::new(),
+        delayed_orders: HashMap::new(),
         displaced_moves: BTreeSet::new(),
         schedule: Default::default(),
         running_raids: None,
