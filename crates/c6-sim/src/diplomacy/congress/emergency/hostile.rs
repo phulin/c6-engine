@@ -346,7 +346,7 @@ pub(super) fn reward(
         record(w, key.target, Moment::EmergencyTarget);
     }
     let source_city = match key.kind {
-        Kind::Military | Kind::CityState => w
+        Kind::Military | Kind::CityState | Kind::Religious => w
             .state()
             .congress()
             .emergency(key)
@@ -377,7 +377,7 @@ pub(crate) fn envoy_gold(s: &GameState, actor: PlayerId) -> i64 {
 }
 
 // EmergencyCities keeps observing new settlements after the incident
-// expires. Only the new target city becomes a source. Transfers are ignored.
+// expires, until the disputed holy city changes hands or is destroyed.
 pub(crate) fn founded(w: &mut WorldMut<'_>, owner: PlayerId, city: CityId) {
     for i in 0..w.state().congress().emergency_rewards.len() {
         let reward = &w.state().congress().emergency_rewards[i];
