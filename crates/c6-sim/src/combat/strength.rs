@@ -180,7 +180,10 @@ pub fn evaluate_unit_strength(
         attacker_plot,
         defender_plot,
         StrengthRole::Primary,
-    ) + 128)
+        None,
+    )
+    .unwrap_or_default()
+        + 128)
         >> 8
 }
 
@@ -265,8 +268,10 @@ pub(super) fn player_strength(
     ctx.sum_i32(TargetKind::Player, Channel::CombatStrength)
 }
 
-// A support comparison has no target plot in XP2. Positional support and
-// local city air defense only enter the subsequent damage calculation.
+/// A supporting aircraft or battery defends the target plot from its
+/// actual position. Only the projected primary defender changes plots.
+// CalculateUnitVsUnitDamage skips the roll only for an absent base
+// weapon. Modifiers can reduce an armed unit's final rating to zero.
 pub(super) fn unit_strength_q8(
     state: &crate::state::GameState,
     unit_id: UnitId,
@@ -276,38 +281,11 @@ pub(super) fn unit_strength_q8(
     attacker_plot: PlotId,
     defender_plot: PlotId,
     role: StrengthRole,
-) -> i32 {
-    observed_strength_q8(
-        state,
-        unit_id,
-        attacking,
-        method,
-        opponent,
-        attacker_plot,
-        defender_plot,
-        role,
-        None,
-    )
-}
-
-/// A supporting aircraft or battery defends the target plot from its
-/// actual position. Only the projected primary defender changes plots.
-pub(super) fn observed_strength_q8(
-    state: &crate::state::GameState,
-    unit_id: UnitId,
-    attacking: bool,
-    method: AttackMode,
-    opponent: Option<CombatTarget>,
-    attacker_plot: PlotId,
-    defender_plot: PlotId,
-    role: StrengthRole,
     projection: Option<air::Projection>,
-) -> i32 {
+) -> Option<i32> {
     let rules = state.rules();
 
-    let Some(unit) = state.units().get(unit_id) else {
-        return 0;
-    };
+    let unit = state.units().get(unit_id)?;
     let def = rules.unit(unit.kind);
 
     let embarked = unit.embarked;
@@ -420,16 +398,18 @@ pub(super) fn observed_strength_q8(
                             .is_some_and(|p| p.religion != other.religion)
                     })
             });
-        return theology::strength_q8(
-            state,
-            unit,
-            attacker_plot,
-            defender_plot,
-            attacking,
-            observer,
-            opp_owner,
-        ) + 256 * (player_bonus + 10 * i32::from(alliance))
-            - wound_q8(state, unit, i32::from(Unit::MAX_HP - unit.hp));
+        return Some(
+            theology::strength_q8(
+                state,
+                unit,
+                attacker_plot,
+                defender_plot,
+                attacking,
+                observer,
+                opp_owner,
+            ) + 256 * (player_bonus + 10 * i32::from(alliance))
+                - wound_q8(state, unit, i32::from(Unit::MAX_HP - unit.hp)),
+        );
     }
 
     // 1. Base strength for this role.
@@ -467,7 +447,7 @@ pub(super) fn observed_strength_q8(
         base
     };
     if base <= 0 {
-        return 0;
+        return None;
     }
 
     let base = if anti_air {
@@ -502,7 +482,7 @@ pub(super) fn observed_strength_q8(
         wound_q8(state, unit, i32::from(Unit::MAX_HP - unit.hp))
     };
     if !attacking && opp_is_site && embarked && !def.flags.fights_embarked {
-        return (base - fuel) * 256 - wounds;
+        return Some((base - fuel) * 256 - wounds);
     }
     let mut total = base + player_bonus - fuel;
     // Both unit and district overloads use the working city of the
@@ -756,7 +736,7 @@ pub(super) fn observed_strength_q8(
             if role != StrengthRole::SupportComparison {
                 fractional += air::support_bonus(state, unit, defender_plot, projection);
             }
-            return total * 256 + fractional;
+            return Some(total * 256 + fractional);
         }
         // Defending terrain, feature, fort, fortification, and river crossing.
         // GetTerrainBonus reads the defending plot regardless of domain.
@@ -809,7 +789,7 @@ pub(super) fn observed_strength_q8(
 
     // CalculateDamage receives the signed sum of the base weapon and
     // modifiers. A fuel deficit can exceed the entire weapon rating.
-    total * 256 + fractional
+    Some(total * 256 + fractional)
 }
 
 /// Intrinsic district ratings, including the fractional garrison

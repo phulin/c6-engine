@@ -196,7 +196,7 @@ pub(in crate::combat) fn select(
             && projection.is_none_or(|p| p.observes(state, u))
     };
     let score = |u: &Unit| {
-        strength::observed_strength_q8(
+        strength::unit_strength_q8(
             state,
             u.id,
             false,
@@ -207,6 +207,7 @@ pub(in crate::combat) fn select(
             strength::StrengthRole::SupportComparison,
             projection,
         )
+        .unwrap_or_default()
     };
     // GetBestAntiAir prefers the target hex, even to a stronger neighbor.
     // Test the arriving formation there, after any stationary occupants.

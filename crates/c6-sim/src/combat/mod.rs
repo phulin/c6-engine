@@ -442,8 +442,9 @@ fn simulate_units(
         attacker.plot,
         plan.target_plot,
         role,
+        None,
     );
-    let atk_str = (attack + 128) >> 8;
+    let atk_str = (attack.unwrap_or_default() + 128) >> 8;
 
     let defender = state.units().get(def_id).unwrap();
     let def_def = rules.unit(defender.kind);
@@ -473,16 +474,20 @@ fn simulate_units(
         attacker.plot,
         plan.target_plot,
         role,
+        None,
     );
-    let def_str = (defense + 128) >> 8;
-    // CalculateUnitVsUnitDamage has a no-draw branch for zero strength.
+    let def_str = (defense.unwrap_or_default() + 128) >> 8;
     // Melee alone overrides the damage dealt to support after the exchange.
-    let mut strike = |from, to| {
-        if to == 0 {
-            CIVILIAN_DAMAGE
-        } else {
-            damage::damage_q8(from, to, roll(), i32::from(Unit::MAX_HP), 0)
-        }
+    let mut strike = |from: Option<i32>, to: Option<i32>| {
+        to.map_or(CIVILIAN_DAMAGE, |rating| {
+            damage::damage_q8(
+                from.unwrap_or_default(),
+                rating,
+                roll(),
+                i32::from(Unit::MAX_HP),
+                0,
+            )
+        })
     };
     let mut def_dmg = strike(attack, defense);
     let mut atk_dmg =

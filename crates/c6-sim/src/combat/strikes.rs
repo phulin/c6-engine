@@ -231,7 +231,9 @@ fn numbers(
         projected.map_or(strength::StrengthRole::Primary, |_| {
             strength::StrengthRole::Projected(defender.owner)
         }),
-    );
+        None,
+    )
+    .unwrap_or_default();
     CombatForecast {
         capture: None,
         pillaged: false,

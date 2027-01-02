@@ -61,7 +61,7 @@ pub(in crate::combat) fn support_exchange(
         ..Default::default()
     };
     let strength = |id, attacking, method, target| {
-        strength::observed_strength_q8(
+        strength::unit_strength_q8(
             state,
             id,
             attacking,
@@ -77,6 +77,7 @@ pub(in crate::combat) fn support_exchange(
             },
             projection,
         )
+        .unwrap_or_default()
     };
     let defense = |id, method| strength(id, false, method, CombatTarget::Unit(plane.id));
     let hit = |a, b, r| damage_q8(a, b, r, 100, 0);
@@ -164,7 +165,7 @@ pub(super) fn simulate_for(
         );
     }
     let strength = |id, attacking, method, target| {
-        strength::observed_strength_q8(
+        strength::unit_strength_q8(
             state,
             id,
             attacking,
@@ -177,6 +178,7 @@ pub(super) fn simulate_for(
             }),
             projection,
         )
+        .unwrap_or_default()
     };
     let defense = |id, method| strength(id, false, method, CombatTarget::Unit(plane.id));
     let hit = |a, b, r| damage_q8(a, b, r, 100, 0);

@@ -277,7 +277,9 @@ pub(super) fn simulate(
         u.plot,
         plan.target_plot,
         strength::StrengthRole::Primary,
-    );
+        None,
+    )
+    .unwrap_or_default();
     let mut defense = site.against(state, u.owner);
     if melee
         && super::river_defense(state, plan.target_plot, u.plot)

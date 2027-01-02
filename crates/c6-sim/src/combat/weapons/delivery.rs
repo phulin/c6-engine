@@ -120,7 +120,7 @@ fn simulate(
         let (origin, attack) = match source {
             CombatTarget::Unit(uid) => {
                 let origin = unit.unwrap().plot;
-                let attack = strength::observed_strength_q8(
+                let attack = strength::unit_strength_q8(
                     state,
                     uid,
                     true,
@@ -130,7 +130,8 @@ fn simulate(
                     target,
                     strength::StrengthRole::AgainstBattery,
                     projection,
-                );
+                )
+                .unwrap_or_default();
                 (origin, attack)
             }
             CombatTarget::Location(_) | CombatTarget::District(_) => {
@@ -141,7 +142,7 @@ fn simulate(
                 (city.plot, 256 * strength::city_strike_strength(state, cid))
             }
         };
-        let defense = strength::observed_strength_q8(
+        let defense = strength::unit_strength_q8(
             state,
             id,
             false,
@@ -151,7 +152,8 @@ fn simulate(
             target,
             strength::StrengthRole::MissileDefense,
             projection,
-        );
+        )
+        .unwrap_or_default();
         let damage = if attack == 0 {
             65
         } else {
