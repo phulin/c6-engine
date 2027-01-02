@@ -63,7 +63,12 @@ pub(super) fn reward(world: &mut WorldMut<'_>, city: CityId, kind: WonderKind, p
                             .is_ok()
                         })
                         .min_by_key(|b| (b.cost, b.collection_index));
-                    if let Some(b) = chosen {
+                    // GrantFreeCheapestBuilding passes the center as the explicit
+                    // location. PreCreateBuilding checks that location only after
+                    // selection. An incompatible winner gets no second choice.
+                    if let Some(b) =
+                        chosen.filter(|b| b.district == c6_core::DistrictKind::CityCenter)
+                    {
                         super::construction::finish_building_grant(
                             world,
                             id,
