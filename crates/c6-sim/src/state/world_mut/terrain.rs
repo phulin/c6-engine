@@ -10,6 +10,9 @@ impl WorldMut<'_> {
         let i = plot.index();
         let old = self.state.board.terrain[i];
         let changed = old != terrain || self.board().is_hills(plot) != hills;
+        if changed && self.state.cities.slot_count() > 0 {
+            self.state.board.initialize_appeal(plot, 1);
+        }
         if old != terrain {
             self.state.board.terrain[i] = terrain;
             self.state.terrain_changed(plot);
@@ -120,6 +123,9 @@ impl WorldMut<'_> {
             self.observe_land_use(owner, removals, 0);
         }
         let old = self.state.board.feature(plot);
+        if old != feature && self.state.cities.slot_count() > 0 {
+            self.state.board.initialize_appeal(plot, 1);
+        }
         // Terrain::Builder removes improvements listed for the outgoing
         // feature before placing its successor, including wildfire stages.
         if old != feature && old != Feature::None {

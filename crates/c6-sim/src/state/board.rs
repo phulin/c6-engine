@@ -179,6 +179,9 @@ pub struct Board {
     /// CityPlots sets the center's domains when it acquires the plot.
     /// A canal can grant sea access later. Flooding a neighbor cannot.
     pub(in crate::state) sea_centers: BitSet,
+    /// Owned plots read the native appeal field, initially zero even on
+    /// mountains. Annexation alone does not evaluate a distant plot.
+    pub(crate) appeal_initialized: BitSet,
     /// Plot appeal held until a tile update or citizen reassignment.
     pub(in crate::state) recorded_appeal: Vec<(PlotId, i32)>,
     pub(in crate::state) wonder_sites: Vec<WonderSite>,
@@ -226,6 +229,12 @@ pub struct Board {
 }
 
 impl Board {
+    pub(in crate::state) fn initialize_appeal(&mut self, center: PlotId, radius: u16) {
+        for plot in self.geometry.neighborhood(center, radius) {
+            self.appeal_initialized.insert(plot.index());
+        }
+    }
+
     pub fn new(width: u16, height: u16, wrap_x: bool, default_terrain: Terrain) -> Self {
         let geometry = HexGeometry::new(width, height, wrap_x);
         let n = geometry.plot_count();
@@ -255,6 +264,7 @@ impl Board {
             annexed_power: Vec::new(),
             retained_artemis: Vec::new(),
             sea_centers: BitSet::new(n),
+            appeal_initialized: BitSet::new(n),
             recorded_appeal: Vec::new(),
             wonder_sites: Vec::new(),
             damaged_wonders: Vec::new(),

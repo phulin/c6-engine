@@ -26,10 +26,12 @@ pub(crate) fn forestry(state: &GameState, plot: PlotId) -> bool {
 }
 
 pub fn appeal(state: &GameState, plot: PlotId) -> i32 {
-    if state.board().owner(plot).is_some() {
+    if state.board().owner(plot).is_none() {
+        calculate_appeal(state, plot)
+    } else if state.board().appeal_initialized.contains(plot.index()) {
         state.tile(plot).appeal
     } else {
-        calculate_appeal(state, plot)
+        0
     }
 }
 pub(crate) fn calculate_appeal(state: &GameState, plot: PlotId) -> i32 {

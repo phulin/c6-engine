@@ -108,6 +108,7 @@ impl WorldMut<'_> {
     }
 
     pub(super) fn district_site_changed(&mut self, city: CityId, plot: PlotId, kind: DistrictKind) {
+        self.state.board.initialize_appeal(plot, 1);
         self.state
             .city_effects_changed(&[city], CityChange::District(kind));
         let r = self.rules();
@@ -389,6 +390,7 @@ impl WorldMut<'_> {
     }
 
     fn improvement_changed(&mut self, plot: PlotId, previous: ImprovementKind) {
+        self.state.board.initialize_appeal(plot, 1);
         self.extraction_changed(plot);
         if let Some(owner) = self.board().owner(plot) {
             crate::diplomacy::agendas::luxuries_changed(self, &[owner]);
@@ -1175,6 +1177,7 @@ impl WorldMut<'_> {
     }
 
     fn wonder_changed(&mut self, id: CityId, kind: WonderKind, plot: PlotId) {
+        self.state.board.initialize_appeal(plot, 1);
         use c6_rules::{Channel, TargetKind};
         if let Some(c) = self.state.cities.get(id) {
             let owner = c.owner;

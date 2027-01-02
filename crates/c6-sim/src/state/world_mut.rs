@@ -482,6 +482,8 @@ impl<'a> WorldMut<'a> {
         let plot = city.plot;
         let territory = city.territory.clone();
         let inserted = self.state.cities.insert(city);
+        // TryAssignAllWorkers updates every neighbor of the working disk.
+        self.state.board.initialize_appeal(plot, 4);
         self.state.board.set_center_domains(plot);
         self.state.link_city(id);
         debug_assert_eq!(id, inserted);
