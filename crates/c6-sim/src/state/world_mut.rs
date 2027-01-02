@@ -563,6 +563,16 @@ impl<'a> WorldMut<'a> {
         }
     }
 
+    // UnitNearReligiousCity listens to movement, conquest and conversion.
+    // Razing alone leaves the last attachment on stationary units.
+    fn preserve_city_religious_sites(&mut self, city: CityId) {
+        if let Some(c) = self.state.cities.get(city) {
+            for plot in c.territory.clone() {
+                self.preserve_religious_site(plot);
+            }
+        }
+    }
+
     fn preserve_religious_site(&mut self, plot: PlotId) {
         let city = self.state.plot_faith(plot);
         let units: Vec<_> = self.state.units_at(plot).collect();
@@ -746,9 +756,7 @@ impl<'a> WorldMut<'a> {
     /// annexes the first ring and then restores earlier purchases.
     pub fn begin_city_replacement(&mut self, city_id: CityId, new_owner: PlayerId) {
         self.disconnect_city_supply(city_id);
-        for plot in self.state.cities.get(city_id).unwrap().territory.clone() {
-            self.preserve_religious_site(plot);
-        }
+        self.preserve_city_religious_sites(city_id);
         self.assign_territory(city_id, new_owner, true);
     }
 
@@ -920,6 +928,7 @@ impl<'a> WorldMut<'a> {
         {
             self.artemis_amenities(plot, true);
         }
+        self.preserve_city_religious_sites(city_id);
         let city = self.state.cities.remove(city_id)?;
         // Recalling traders during detachment can already query loyalty.
         self.state.unlink_city(city_id);
