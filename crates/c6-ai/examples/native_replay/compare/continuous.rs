@@ -57,16 +57,21 @@ impl Run {
         if let Some(&id) = self.cities.get(&(actor, local)) {
             return Ok(id);
         }
-        let mut new = self
+        // A player can acquire several cities before the next save.
+        // Match the owner-local allocation serial and recycled slot.
+        let owner = self
             .sim
             .state()
-            .cities()
+            .players()
+            .get(actor)
+            .ok_or("missing owner")?;
+        let handle = ((local >> 16) as u16, (local & 0xffff) as usize);
+        let id = owner
+            .cities
             .iter()
-            .filter(|(id, c)| c.owner == actor && !self.cities.values().any(|v| v == id));
-        let (id, _) = new.next().ok_or("missing city")?;
-        if new.next().is_some() {
-            return Err("ambiguous city".into());
-        }
+            .copied()
+            .find(|&id| owner.local_city_id(id) == Some(handle))
+            .ok_or_else(|| format!("missing city {actor:?}/{local}"))?;
         self.cities.insert((actor, local), id);
         Ok(id)
     }

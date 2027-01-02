@@ -253,6 +253,29 @@ impl Recorded {
                     .map_err(|e| format!("{actor:?} requesting {kind:?} from {target:?}: {e:?}"))?;
             }
         }
+        // Free Cities have no government or policy AI. Removing a wonder
+        // slot still re-enacts NO_GOVERNMENT (63, 1805244). Adding one
+        // produces no input.
+        if signal == Signal::GovernmentSlotsChanged
+            && actions
+                .state()
+                .players()
+                .get(actor)
+                .is_some_and(|p| p.kind == c6_sim::state::PlayerKind::FreeCities)
+        {
+            let mut t = self.tape.lock().unwrap();
+            t.skip_observations(&self.data.events);
+            if let Some(row) = self.data.events.get(t.source.start)
+                && row.name.as_deref() == Some("government")
+                && row.owner.as_ref().copied().map(seat) == Some(actor)
+            {
+                if row.turn != actions.state().turn() || row.choice != Some(-1) {
+                    return Err(format!("unexpected Free Cities government at {row}").into());
+                }
+                t.source.next();
+            }
+            return Ok(());
+        }
         let mut begin = self.input()?;
         // Losing a slot wonder can re-enact the current government before
         // the policy review (53, 1804883). Layout::rebuild already restored
