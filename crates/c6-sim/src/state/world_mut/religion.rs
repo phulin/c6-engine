@@ -24,6 +24,10 @@ impl WorldMut<'_> {
         }
         let founder = religion.founder;
         self.empire_effects_changed(founder, CityChange::Religion);
+        // Religious Convert also inherits the majority faith's unit enhancers.
+        if kind == BeliefKind::Enhancer {
+            self.refresh_shared_belief(id);
+        }
         if kind == BeliefKind::Founder {
             self.state.envoy_thresholds(founder);
             self.refresh_shared_belief(id);
@@ -59,8 +63,7 @@ impl WorldMut<'_> {
             })
             .collect();
         for owner in owners {
-            self.state
-                .player_effects_changed(owner, CityChange::Religion);
+            self.empire_effects_changed(owner, CityChange::Religion);
             self.state.envoy_thresholds(owner);
         }
     }
@@ -96,8 +99,7 @@ impl WorldMut<'_> {
                 .get(owner)
                 .is_some_and(|p| p.leader == Some(c6_rules::Leader::Mvemba))
             {
-                self.state
-                    .player_effects_changed(owner, CityChange::Religion);
+                self.empire_effects_changed(owner, CityChange::Religion);
                 self.state.envoy_thresholds(owner);
             }
             self.state.city_effects_changed(&[id], CityChange::Religion);

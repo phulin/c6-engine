@@ -528,8 +528,7 @@ impl<'a> WorldMut<'a> {
                 self.state.refresh_privileges(owner);
             }
             if mvemba {
-                self.state
-                    .player_effects_changed(owner, c6_rules::modifier::CityChange::Religion);
+                self.empire_effects_changed(owner, c6_rules::modifier::CityChange::Religion);
             }
             for i in self.state.cities.get(id).unwrap().buildings.iter_ones() {
                 let b = &self.rules().buildings[i];
