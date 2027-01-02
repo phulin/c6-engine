@@ -59,8 +59,12 @@ fn projections(out: &mut String, rows: &[&CompiledModifier]) {
             && m.def.predicate == Predicate::CityPowered
             && let ModifierOp::AddYields(y) = m.def.op
         {
-            let boost = |v| if v > 0 { "extra" } else { "0" };
-            writeln!(powered,"if c.has_operating_building(c6_core::BuildingKind::{k:?}){{total+=Yields::whole({},{},{},{},{},{});}}",boost(y.food),boost(y.production),boost(y.gold),boost(y.science),boost(y.culture),boost(y.faith)).unwrap();
+            writeln!(
+                powered,
+                "if c.has_operating_building(c6_core::BuildingKind::{k:?}){{total+={};}}",
+                powered_change(y)
+            )
+            .unwrap();
         }
     }
     writeln!(out,"
@@ -346,4 +350,17 @@ fn contribution(m: &CompiledModifier) -> Option<String> {
         (Channel::TourismFlat, PerCoastalWonder(n)) => format!("coastal+={n};"),
         _ => return None,
     })
+}
+
+pub(super) fn powered_change(y: c6_core::Yields) -> String {
+    let boost = |v| if v > 0 { "extra" } else { "0" };
+    format!(
+        "Yields::whole({},{},{},{},{},{})",
+        boost(y.food),
+        boost(y.production),
+        boost(y.gold),
+        boost(y.science),
+        boost(y.culture),
+        boost(y.faith)
+    )
 }

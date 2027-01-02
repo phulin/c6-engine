@@ -20,6 +20,12 @@ pub(super) fn emit(out: &mut String, rows: &[&CompiledModifier]) {
     let mut building = BTreeMap::<String, String>::new();
     let mut preview = String::new();
     let mut movement = String::new();
+    let mut power_traits = String::new();
+    for m in rows {
+        if let ModifierOp::PoweredBuildingBonus(n) = m.def.op {
+            writeln!(power_traits, "if {}{{extra+={n};}}", trait_owner(m.source)).unwrap();
+        }
+    }
     for &m in rows {
         let d = &m.def;
         if d.target == TargetKind::Unit
@@ -72,7 +78,9 @@ pub(super) fn emit(out: &mut String, rows: &[&CompiledModifier]) {
                 .entry(format!("c6_core::BuildingKind::{k:?}"))
                 .or_default();
             if d.predicate == CityPowered {
-                writeln!(part, "powered+={y:?};").unwrap();
+                // ApplyYieldModifiers multiplies the civilization's powered
+                // yield change along with the building's own yield.
+                writeln!(part, "powered+={y:?};if let Some(p)=self.player{{let mut extra=0;{power_traits}powered+={};}}",reads::powered_change(y)).unwrap();
             } else {
                 writeln!(
                     part,
