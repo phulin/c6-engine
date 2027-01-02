@@ -43,6 +43,9 @@ pub(super) fn output(d: &District, ctx: Evaluation) -> (Yields, Yields) {
             * ctx.sum_i32(TargetKind::City, Channel::ScienceAdjacencyProductionPercent);
     }
     // Direct district yield changes are separate from mirrored and scaled adjacency.
+    if d.kind == c6_core::DistrictKind::Mbanza {
+        adj += Yields::whole(2, 0, 4, 0, 0, 0);
+    }
     adj += ctx.sum_yields(TargetKind::City, Channel::DistrictYieldFlat);
     (raw, adj)
 }

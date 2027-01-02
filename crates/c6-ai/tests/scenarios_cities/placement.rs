@@ -480,6 +480,9 @@ fn forest_required_for_mbanza_survives_placement_and_more_can_be_built() {
         w.set_feature(plot(3), Feature::Rainforest);
         assert!(legal(w, city, kind, 3));
         complete(w, city, kind, 3);
+        let id = w.state().board().district(plot(3)).unwrap();
+        let output = c6_sim::economy::district_output(w.state(), id).unwrap();
+        assert_eq!((output.food, output.gold), (200, 400));
         assert_eq!(w.state().board().feature(plot(3)), Feature::Rainforest);
         w.set_feature(plot(1), Feature::Woods);
         assert!(legal(w, city, kind, 1));
