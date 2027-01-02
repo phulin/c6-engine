@@ -65,9 +65,11 @@ pub(super) fn mission_allowed(
             && !state.board().is_impassable(plot);
     }
     // Recruit Partisans checks duplicates only when listing destinations.
-    // Breach Dam has no such exclusion.
-    if !matches!(mission, Mission::BreachDam | Mission::RecruitPartisans)
-        && underway.any(|m| m == mission)
+    // Breach Dam and Siphon Funds admit concurrent starts.
+    if !matches!(
+        mission,
+        Mission::BreachDam | Mission::RecruitPartisans | Mission::SiphonFunds
+    ) && underway.any(|m| m == mission)
     {
         return false;
     }
