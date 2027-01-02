@@ -563,19 +563,21 @@ fn a_builder_can_stop_in_a_city_with_an_admiral() {
 // Windows 54, 509384. The first search crosses a hidden mountain.
 // Retargeting that stop during UpdatePathCache fails before it is revealed.
 #[test]
-fn projected_movement_checks_a_hidden_mountain_only_as_a_destination() {
-    let mut state = tactical_board();
-    let mut context = crate::SimRuntime::setup();
-    let mut w = state.world_mut(&mut context);
-    let actor = PlayerId::new(0);
-    let mountain = PlotId::new(54);
-    w.set_terrain(mountain, Terrain::Mountain, false);
-    let unit = spawn_unit(&mut w, actor, UnitKind::Missionary, PlotId::new(49), None);
-    crate::visibility::refresh_all(&mut w);
-    let mut q = SpatialQueries::new(w.state(), actor);
-    let path = q.ordered(unit, PlotId::new(55), Policy::PROJECTED).unwrap();
-    assert!(path.iter().any(|step| step.plot == mountain));
-    assert!(q.ordered(unit, mountain, Policy::PROJECTED).is_none());
+fn projected_movement_checks_hidden_terrain_only_as_a_destination() {
+    for terrain in [Terrain::Mountain, Terrain::Coast, Terrain::Ocean] {
+        let mut state = tactical_board();
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
+        let actor = PlayerId::new(0);
+        let hidden = PlotId::new(54);
+        w.set_terrain(hidden, terrain, false);
+        let unit = spawn_unit(&mut w, actor, UnitKind::Missionary, PlotId::new(49), None);
+        crate::visibility::refresh_all(&mut w);
+        let mut q = SpatialQueries::new(w.state(), actor);
+        let path = q.ordered(unit, PlotId::new(55), Policy::PROJECTED).unwrap();
+        assert!(path.iter().any(|step| step.plot == hidden));
+        assert!(q.ordered(unit, hidden, Policy::PROJECTED).is_none());
+    }
 }
 
 // Standard seed 45, 74147. The only route to the frontier passes

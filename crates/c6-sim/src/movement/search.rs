@@ -997,8 +997,14 @@ pub(super) fn run<const SINGLE: bool>(
         // If denied, UpdatePathCache retries the original destination.
         let owner = state.board().owner(goal);
         let closed = !super::can_enter_territory(state, u.owner, owner);
-        if nav.beyond(goal).blocked()
-            || profile.moving_members().any(|m| m.denied_by(closed, owner))
+        let tile = nav.beyond(goal);
+        if tile.blocked()
+            || profile.moving_members().any(|m| {
+                m.denied_by(closed, owner)
+                    || !m.ocean && state.board().terrain(goal) == c6_rules::Terrain::Ocean
+                    || !m.can_embark && m.embarked_at(tile)
+                    || m.domain == c6_rules::Domain::Sea && !tile.sea()
+            })
         {
             return false;
         }
