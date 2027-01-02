@@ -124,6 +124,7 @@ pub fn condition(p: &Predicate) -> String {
         FounderWorshipBuilding => "self.founder_worship_building().unwrap_or(false)".into(),
         HasWorshipBuilding => "self.has_worship_building().unwrap_or(false)".into(),
         FoundedByAnotherPlayer => "self.founded_by_another_player().unwrap_or(false)".into(),
+        AcquiredCity => "self.city.is_some_and(|c| c.ownership_generation != 0)".into(),
         FoundedCoastalHomeContinent => {
             "self.founded_coastal_home_continent().unwrap_or(false)".into()
         }

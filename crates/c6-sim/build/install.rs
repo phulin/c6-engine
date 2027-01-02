@@ -116,7 +116,7 @@ impl Initial {
         }
         if !buildings.is_empty() {
             writeln!(out,"if let Some(c)=self.city{{
-                for i in c.modifier_buildings(p).iter_ones(){{
+                for i in c.buildings.iter_ones(){{
                     let k=self.state.rules().buildings[i].kind;
                     if !c.pillaged_buildings.contains(i) && self.state.rules().content.building_enabled(k){{match k{{{buildings}_=>{{}}}}}}
                 }}

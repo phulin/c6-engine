@@ -189,10 +189,9 @@ impl<'a> Evaluation<'a> {
                     .get(id)
                     .is_some_and(|c| c.has_operating_building(kind))
             }),
-            ModifierSource::Building(kind) => self.city.is_some_and(|c| {
-                c.modifier_buildings(player).contains(kind.index())
-                    && !c.pillaged_buildings.contains(kind.index())
-            }),
+            ModifierSource::Building(kind) => {
+                self.city.is_some_and(|c| c.has_operating_building(kind))
+            }
             ModifierSource::District(kind) => self.city.is_some_and(|c| {
                 c.districts.iter().any(|&did| {
                     state
