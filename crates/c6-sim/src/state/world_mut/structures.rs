@@ -1180,7 +1180,7 @@ impl WorldMut<'_> {
     fn wonder_changed(&mut self, id: CityId, kind: WonderKind, plot: PlotId) {
         if matches!(
             kind,
-            WonderKind::HalicarnassusMausoleum | WonderKind::StBasilsCathedral
+            WonderKind::HalicarnassusMausoleum | WonderKind::StBasilsCathedral | WonderKind::Petra
         ) {
             self.state
                 .board

@@ -93,22 +93,33 @@ impl WorldMut<'_> {
         {
             self.state.board.retained_tundra.push(plot);
         }
-        // Existing coast grants stay off and existing tundra grants
-        // stay on until reattachment (Windows 69, turns 441 and 456).
-        for wonder in [
-            WonderKind::HalicarnassusMausoleum,
-            WonderKind::StBasilsCathedral,
-        ] {
-            if let Some(city) = self.state.operating_wonder_city(wonder)
-                && self.state.board.city_owner(plot) == Some(city)
-                && (wonder != WonderKind::StBasilsCathedral
-                    || self.state.board.terrain(plot) == c6_rules::Terrain::Tundra)
-            {
-                self.state
-                    .board
-                    .pre_flood_effects
-                    .push((plot, ModifierSource::Wonder(wonder)));
+        // The terrain test keeps its result until reattachment. Save
+        // the active land grants before the tile turns into coast
+        // (Windows 68, T416 and 69, T456).
+        if let Some(owner) = self.state.board.owner(plot) {
+            let mut ctx = crate::modifiers::Evaluation::for_player(self.state, owner);
+            ctx.plot = Some(plot);
+            let land = ctx
+                .matching(c6_rules::TargetKind::Plot, c6_rules::Channel::YieldFlat)
+                .find(|m| {
+                    matches!(
+                        m.source,
+                        ModifierSource::Wonder(WonderKind::Petra | WonderKind::StBasilsCathedral)
+                    )
+                })
+                .map(|m| m.source);
+            if let Some(source) = land {
+                self.state.board.pre_flood_effects.push((plot, source));
             }
+        }
+        let mausoleum = WonderKind::HalicarnassusMausoleum;
+        if let Some(city) = self.state.operating_wonder_city(mausoleum)
+            && self.state.board.city_owner(plot) == Some(city)
+        {
+            self.state
+                .board
+                .pre_flood_effects
+                .push((plot, ModifierSource::Wonder(mausoleum)));
         }
         let b = &mut self.state.board;
         b.flooded.remove(plot.index());

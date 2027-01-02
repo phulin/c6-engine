@@ -67,8 +67,10 @@ fn key(m: &CompiledModifier) -> String {
 fn requirements(m: &CompiledModifier) -> String {
     let d = &m.def;
     let mut check = conditions::condition(&d.predicate);
-    if m.source == ModifierSource::Wonder(c6_core::WonderKind::StBasilsCathedral)
-        && d.target == TargetKind::Plot
+    if matches!(
+        m.source,
+        ModifierSource::Wonder(c6_core::WonderKind::StBasilsCathedral | c6_core::WonderKind::Petra)
+    ) && d.target == TargetKind::Plot
     {
         let source = source(m.source);
         check = format!(
