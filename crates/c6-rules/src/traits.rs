@@ -532,7 +532,23 @@ pub(crate) fn populate(def: &mut LeaderDef) {
         ],
         C::Maori => vec![
             ModifierDef::flag(crate::RuleFlag::OceanAccess, Always),
-            effect(Unit, EmbarkedMovement, Always, Add(2)),
+            // ABILITY_MANA targets tagged land units. Neither Great
+            // Prophets nor Great Engineers carry CLASS_LANDCIVILIAN.
+            effect(
+                Unit,
+                EmbarkedMovement,
+                All(vec![
+                    UnitDomain(crate::Domain::Land),
+                    Not(Box::new(Any(vec![
+                        UnitType(UnitKind::GreatProphet),
+                        UnitType(UnitKind::GreatEngineer),
+                        UnitType(UnitKind::WarriorMonk),
+                        UnitType(UnitKind::GiantDeathRobot),
+                        UnitType(UnitKind::Spy),
+                    ]))),
+                ]),
+                Add(2),
+            ),
             ModifierDef::flag(crate::RuleFlag::ExcludeGreatPerson, GpClass(G::Writer)),
             crate::ModifierDef::flag(crate::RuleFlag::PreventResourceHarvest, Always),
             plot(
