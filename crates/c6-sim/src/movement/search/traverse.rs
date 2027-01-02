@@ -283,6 +283,10 @@ impl Query<'_> {
             && !self.goal.is_some_and(|goal| {
                 self.nav
                     .destination_exempts(self.geom, &self.profile, to, water, goal)
+                    // IsSlowedByZOC checks the live stack even in fog.
+                    // A full approach cannot bypass the target's control.
+                    && !(order.state.has_any_unit(to)
+                        && order.stacked(self.profile.formations, to))
             });
         let lock = slowed && !frontier && !self.planning();
         // Between two unrevealed plots CalculateMovementPoints uses a

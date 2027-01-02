@@ -4,7 +4,7 @@
 use super::*;
 use crate::movement::navigation::PlotFlags;
 impl Projection<'_> {
-    fn stacked(&self, mask: u16, p: PlotId) -> bool {
+    pub(super) fn stacked(&self, mask: u16, p: PlotId) -> bool {
         let mut occupants = crate::movement::profile::Occupants::default();
         for u in self
             .state
