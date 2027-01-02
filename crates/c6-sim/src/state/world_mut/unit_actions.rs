@@ -76,18 +76,18 @@ impl WorldMut<'_> {
             if u.movement != value
                 && let Some(g) = self.state.unit_grants.get_mut(id.index())
             {
-                g.embarked_after_finish = false;
+                g.pending_sea_domain = false;
             }
             u.movement = value;
         }
     }
 
-    // InitUnit finishes moves before SetEmbarked. The unit is at sea,
-    // but the formation prices crossings as land until SyncMovesRemaining
-    // updates its attributes (Windows 53, 1785786).
-    pub(crate) fn embark_reinforcement(&mut self, id: UnitId) {
+    // Placement and InitUnit set embarkation before movement is debited.
+    // The formation retains its land domain until SyncMovesRemaining,
+    // including when a displacement costs no moves (Windows 73, 1414872).
+    pub(crate) fn embark_before_move_sync(&mut self, id: UnitId) {
         self.set_unit_embarked(id, true);
-        self.grants(id).unwrap().embarked_after_finish = true;
+        self.grants(id).unwrap().pending_sea_domain = true;
     }
 
     pub fn begin_unit_turn(
@@ -99,7 +99,7 @@ impl WorldMut<'_> {
     ) {
         if let Some(u) = self.state.units.get_mut(id) {
             if let Some(g) = self.state.unit_grants.get_mut(id.index()) {
-                g.embarked_after_finish = false;
+                g.pending_sea_domain = false;
                 g.move_issued_this_turn = false;
             }
             u.movement = movement;
@@ -161,6 +161,11 @@ impl WorldMut<'_> {
         exhaust: bool,
     ) {
         if let Some(u) = self.state.units.get_mut(id) {
+            if u.embarked
+                && let Some(g) = self.state.unit_grants.get_mut(id.index())
+            {
+                g.pending_sea_domain = false;
+            }
             u.moved_into_zoc = triggers_zoc && charge_formation;
             if exhaust || cost >= u.movement {
                 u.movement = MovementPoints::ZERO;

@@ -64,7 +64,11 @@ pub(super) fn change_domain(w: &mut WorldMut<'_>, id: UnitId, from: PlotId, emba
     let u = w.state().units().get(id).unwrap();
     if u.embarked != embarked {
         let cap = super::profile::Allowance::placement(w.state(), u, from, embarked);
-        w.set_unit_embarked(id, embarked);
+        if embarked {
+            w.embark_before_move_sync(id);
+        } else {
+            w.set_unit_embarked(id, false);
+        }
         w.set_unit_movement(id, w.unit(id).movement.min(cap));
     }
 }

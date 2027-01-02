@@ -514,9 +514,18 @@ impl Member {
             religion: u.religion,
             combat: def.is_combat(),
             projects_attack: def.is_combat() || def.flags.theological_attack,
-            ranged_dominant: def.ranged.max(def.bombard) > def.melee,
+            // IsValidLocation compares against GetCombat(false), including
+            // the era-based defense of the actual embarked unit.
+            ranged_dominant: if u.embarked && def.ranged.max(def.bombard) > 0 {
+                use crate::combat::weapon_strength;
+                use c6_rules::AttackMode::*;
+                weapon_strength(s, u, Ranged).max(weapon_strength(s, u, Bombard))
+                    > weapon_strength(s, u, Melee)
+            } else {
+                def.ranged.max(def.bombard) > def.melee
+            },
             started_embarked: u.embarked,
-            formation_domain: if u.embarked && !s.unit_grants(u.id).embarked_after_finish {
+            formation_domain: if u.embarked && !s.unit_grants(u.id).pending_sea_domain {
                 Domain::Sea
             } else {
                 def.domain

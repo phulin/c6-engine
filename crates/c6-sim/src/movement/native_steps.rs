@@ -2626,6 +2626,28 @@ fn ocean_access_does_not_replace_a_shallow_embarkation_site() {
     assert!(evaluate_step(w.state(), unit, from, ocean, false, false).is_ok());
 }
 
+// Windows 72, 1417167. Equal embarked and bombard strengths allow
+// projecting through an unseen hostile district.
+#[test]
+fn embarked_catapult_uses_current_era_defense_for_district_entry() {
+    let mut state = tactical_board();
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let actor = PlayerId::new(0);
+    let coast = PlotId::new(52);
+    w.set_terrain(coast, Terrain::Coast, false);
+    let unit = spawn_unit(&mut w, actor, UnitKind::Catapult, coast, None);
+    w.set_unit_embarked(unit, true);
+    for (era, ranged) in [
+        (c6_rules::Era::Renaissance, true),
+        (c6_rules::Era::Industrial, false),
+    ] {
+        w.set_era(actor, era);
+        let member = profile::Member::resolve(w.state(), w.unit(unit)).unwrap();
+        assert_eq!(member.ranged_dominant, ranged);
+    }
+}
+
 #[test]
 fn embarked_builder_leaves_claimed_water_without_a_landing_surcharge() {
     // Standard 47, 134039 and 51, 179496. Compare the unclaimed

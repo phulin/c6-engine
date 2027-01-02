@@ -89,7 +89,7 @@ pub(crate) fn change(
     // Placement embarks it afterwards, so the final FinishMoves does
     // not resync its formation domain (Windows 71, 1259078).
     if w.unit(new).embarked {
-        w.embark_reinforcement(new);
+        w.embark_before_move_sync(new);
     }
     Some(new)
 }

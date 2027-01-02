@@ -216,7 +216,7 @@ pub(super) fn reinforce(
         w.set_unit_xp(new, w.unit(new).xp_for_next_level());
     }
     if embarked {
-        w.embark_reinforcement(new);
+        w.embark_before_move_sync(new);
     }
     crate::combat::history::trained(w, new);
     economy::construction::record_training(w, owner, def.kind);
@@ -285,7 +285,7 @@ pub(super) fn reinforce_districts(
             && !w.state().board().submerged_land_domain.contains(plot.index())
             && crate::movement::can_embark(w.state(), unit)
         {
-            w.embark_reinforcement(unit);
+            w.embark_before_move_sync(unit);
         }
         crate::progression::unit_created(w, unit);
         crate::combat::history::trained(w, unit);
