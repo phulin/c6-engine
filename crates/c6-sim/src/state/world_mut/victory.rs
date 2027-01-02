@@ -44,7 +44,13 @@ impl WorldMut<'_> {
         if !self.state.players().get(id).is_some_and(|p| p.alive) {
             return;
         }
+        // Defeat can end a rate adjustment without changing any envoy
+        // counts. Keep the fractional remainder of the detached effect.
+        let rates = crate::diplomacy::influence::rate_bonuses(self.state());
         self.set_alive(id, false);
+        for (minor, kind, prior) in rates {
+            crate::diplomacy::influence::retract_lost(self, minor, kind, prior);
+        }
         // Only invasion trees have a bound enemy. External termination
         // bypasses both Spawn Change reset nodes.
         for t in self.state.tribes.iter_mut() {
