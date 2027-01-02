@@ -208,6 +208,32 @@ impl Run {
             format!("{e:?} for {p:?}, obligations {:?}", self.sim.obligations(p)).into()
         })
     }
+    // Amani and war declarations can expel units. Windows logs the
+    // resulting MoveTo cancellations inside the diplomatic action.
+    fn issue_with_expulsions(&mut self, actor: PlayerId, command: Command) -> Result<()> {
+        let moving: Vec<_> = self
+            .sim
+            .state()
+            .units()
+            .iter()
+            .filter_map(|(id, u)| {
+                (u.owner == actor
+                    && matches!(
+                        u.orders.kind(),
+                        Some(c6_sim::state::UnitOperation::MoveTo { .. })
+                    ))
+                .then_some((id, u.plot))
+            })
+            .collect();
+        self.issue(actor, command)?;
+        self.displaced_moves
+            .extend(moving.into_iter().filter_map(|(id, from)| {
+                let u = self.sim.state().units().get(id)?;
+                (u.plot != from && !u.has_pending_operation()).then_some(id)
+            }));
+        Ok(())
+    }
+
     fn end(&mut self, actor: PlayerId) -> Result<()> {
         if actor == seat(63) {
             self.finish_raids(actor);
@@ -1045,29 +1071,7 @@ impl Run {
             let (governor, call) = crate::governors::resolve(&self.sim, &self.cities, kind, a)?;
             match call {
                 Call::Issue(order) => {
-                    // Moving Amani can change a patron and expel units. The
-                    // recording includes the resulting automatic queue clears.
-                    let moving: Vec<_> = s
-                        .units()
-                        .iter()
-                        .filter_map(|(id, u)| {
-                            (u.owner == actor
-                                && matches!(
-                                    u.orders.kind(),
-                                    Some(c6_sim::state::UnitOperation::MoveTo { .. })
-                                ))
-                            .then_some(id)
-                        })
-                        .collect();
-                    self.issue(actor, Command::Progression(order))?;
-                    self.displaced_moves
-                        .extend(moving.into_iter().filter(|&id| {
-                            self.sim
-                                .state()
-                                .units()
-                                .get(id)
-                                .is_some_and(|u| !u.has_pending_operation())
-                        }));
+                    self.issue_with_expulsions(actor, Command::Progression(order))?
                 }
                 Call::Check(field, expected, actual) if actual != expected => {
                     return Err(
@@ -1481,7 +1485,7 @@ impl Run {
                     -1420171028 => Ideological,
                     other => return Err(format!("unsupported war cause {other}").into()),
                 };
-                self.issue(
+                self.issue_with_expulsions(
                     actor,
                     Command::Diplomacy(DiplomacyOrder::DeclareWarWithCause { target, cause }),
                 )
