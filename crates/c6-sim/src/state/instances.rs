@@ -185,6 +185,21 @@ impl Player {
             })
     }
 
+    /// GetList includes the internal district created when a wonder is placed.
+    pub(crate) fn district_plots<'a>(
+        &'a self,
+        state: &'a GameState,
+    ) -> impl Iterator<Item = PlotId> + 'a {
+        self.instances
+            .districts
+            .iter()
+            .filter_map(|slot| match *slot {
+                DistrictSlot::Regular(id) => Some(state.districts().get(id)?.plot),
+                DistrictSlot::Wonder(plot) => Some(plot),
+                DistrictSlot::Vacant => None,
+            })
+    }
+
     pub fn district_slot(&self, id: DistrictId) -> Option<usize> {
         self.instances
             .districts

@@ -150,15 +150,13 @@ pub(crate) fn retreat(state: &GameState, unit: &Unit, exclude: Option<CityId>) -
     state
         .players()
         .get(unit.owner)?
-        .districts_in_slot_order()
-        .filter_map(|id| state.districts().get(id))
-        .filter(|d| {
-            Some(d.city) != exclude
-                && d.plot != unit.plot
-                && board.owner(d.plot) == Some(unit.owner)
-                && (sea || state.city_at_plot(d.plot).is_some())
-                && super::placement::valid_at(state, unit, d.plot)
+        .district_plots(state)
+        .filter(|&plot| {
+            plot != unit.plot
+                && board.owner(plot) == Some(unit.owner)
+                && (exclude.is_none() || board.city_owner(plot) != exclude)
+                && (sea || state.city_at_plot(plot).is_some())
+                && super::placement::valid_at(state, unit, plot)
         })
-        .min_by_key(|d| board.geometry().distance(unit.plot, d.plot))
-        .map(|d| d.plot)
+        .min_by_key(|&plot| board.geometry().distance(unit.plot, plot))
 }
