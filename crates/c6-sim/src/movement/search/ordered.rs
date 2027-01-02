@@ -11,6 +11,14 @@ impl Projection<'_> {
             .units_at(p)
             .filter_map(|id| self.state.units().get(id))
         {
+            // Same-faith religious units count toward the stop penalty even
+            // when a MoveTo path may pass through them (Windows 59, 814156).
+            if mask & c6_rules::UnitDef::RELIGIOUS != 0
+                && self.state.rules().unit(u.kind).stack_bit() == c6_rules::UnitDef::RELIGIOUS
+                && crate::movement::orders::friendly_slot(self.state, self.u, u)
+            {
+                return true;
+            }
             occupants.add(
                 self.state.rules().unit(u.kind),
                 u.owner == self.u.owner,
