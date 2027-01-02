@@ -612,15 +612,7 @@ impl crate::WorldMut<'_> {
             .last()
             .is_some_and(|p| p.unseen && p.turn <= self.state().turn())
         {
-            let stop = steps
-                .iter()
-                .find(|p| p.turn <= self.state().turn())
-                .unwrap()
-                .plot;
-            steps.clear();
-            if stop != destination {
-                self.route_to(cursor, stop, order, steps);
-            }
+            self.route_to_turn_stop(cursor, destination, order, steps);
         }
         if steps.is_empty() {
             // A rejected live step may reveal a nearby obstacle. Refresh
@@ -636,16 +628,34 @@ impl crate::WorldMut<'_> {
             // On a fresh order or after consuming an intermediate path,
             // Update's first check built the route. Movement then asks
             // for this turn's stop (Windows 55, 1753497 and 1884366).
-            if new_path
-                && second_check
-                && steps
-                    .last()
-                    .is_some_and(|p| p.unseen && p.turn > self.state().turn())
-            {
-                self.wait_at_origin(cursor, steps);
+            if new_path && second_check && steps.last().is_some_and(|p| p.unseen) {
+                self.route_to_turn_stop(cursor, destination, order, steps);
+                if steps.is_empty() {
+                    self.route_to(cursor, destination, order, steps);
+                }
             }
         }
         false
+    }
+
+    // Movement::MoveTo checks the cache again before the first step.
+    // A stop reached with moves left can reveal a better onward path.
+    fn route_to_turn_stop(
+        &mut self,
+        cursor: &Unit,
+        destination: PlotId,
+        order: MovementPolicy<'static>,
+        steps: &mut Vec<Waypoint>,
+    ) {
+        let Some(stop) = steps.iter().find(|p| p.turn <= self.state().turn()) else {
+            self.wait_at_origin(cursor, steps);
+            return;
+        };
+        let plot = stop.plot;
+        steps.clear();
+        if plot != destination {
+            self.route_to(cursor, plot, order, steps);
+        }
     }
 
     fn wait_at_origin(&self, cursor: &Unit, steps: &mut Vec<Waypoint>) {

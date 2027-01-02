@@ -384,6 +384,7 @@ impl Exemptions {
     const WOODS: u8 = 8;
     const SHORES: u8 = 16;
     const TERRAIN: u8 = 32;
+    const CROSS_SHORE: u8 = 64;
 
     fn has(self, property: u8) -> bool {
         self.0 & property != 0
@@ -394,6 +395,11 @@ impl Exemptions {
         let mut shared = 0;
         for m in members {
             all &= m.exemptions.0;
+            // Formation::UpdateAttributes ORs embarkation for crossing a
+            // shore. Placement still checks each member on open water.
+            if m.can_embark {
+                shared |= Self::CROSS_SHORE;
+            }
             if m.shares {
                 shared |= m.exemptions.0;
             }
@@ -597,7 +603,10 @@ impl Member {
             // flooded tiles only the destination domain matters, so a Scout
             // can cross sunken land but cannot leave it (55, 1698966/1699080).
             Domain::Land
-                if !self.can_embark && (next_embarked || from.water() != to.water())
+                if !self.can_embark
+                    && (next_embarked
+                        || from.water() != to.water()
+                            && !self.exemptions.has(Exemptions::CROSS_SHORE))
                     || transition && next_embarked && edge.offshore =>
             {
                 return Err(MoveError::CannotEmbark);
@@ -1123,7 +1132,7 @@ impl UnitMoveProfile {
             })
     }
     pub fn can_land_from_frontier(&self, to: TileNav, dir: usize) -> bool {
-        self.moving_members().all(|m| m.can_embark)
+        self.exemptions.has(Exemptions::CROSS_SHORE)
             && (to.city()
                 || to.cliffs & (1 << ((dir + 3) % 6)) == 0
                 || self.exemptions.has(Exemptions::CLIFFS))
