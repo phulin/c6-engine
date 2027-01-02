@@ -13,6 +13,7 @@ typedef enum {
     CITY_OP,
     BUILD,
     REMOVE,
+    POP,
     CLEAR,
     PLAYER_OP,
     TURN,
@@ -74,6 +75,7 @@ static const Site sites[] = {
     {0x14010, "city_operation", CITY_OP},
     {0xf4d70, "production", BUILD},
     {0x1032d0, "production_remove", REMOVE},
+    {0x1014c0, "production_pop", POP},
     {0xfb9b0, "production_clear", CLEAR},
     {0x30d330, "player_operation", PLAYER_OP},
     {0x5ca80, "activate", TURN},
@@ -207,6 +209,11 @@ static void observe(const Site *s, CONTEXT *r) {
     void *a = (void *)r->Rcx, *b = (void *)r->Rdx, *c = (void *)r->R8, *d = (void *)r->R9;
     int arg = (int)r->Rdx, extra = (int)r->R8, mode = (int)r->R9;
     Family k = s->kind;
+    // CityBuild::UpdateWorkingContract can drop a failed request with
+    // PopFront, which emits no queue-cleared event. Exclude the simulation's
+    // own pops during completion, upgrades and production bans.
+    if (k == POP && *(uintptr_t *)r->Rsp != (uintptr_t)core + 0x3eaa95)
+        return;
     if (k == TECH_REVIEW || k == RELIGION_CREATED || k == BELIEF_EARNED) {
         int owner = I(PTR(a, 0x98), 0xd8);
         fprintf(origins, "{\"event_index\":%u,\"name\":\"%s\",\"owner\":%d", index_, s->name, owner);

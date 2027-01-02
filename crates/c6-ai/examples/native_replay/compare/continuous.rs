@@ -1581,13 +1581,21 @@ impl Run {
             ),
             "slot_policy" | "government" => self.issue(actor, policy_command(s, actor, a)?),
             "deal" => self.deal(actor, a),
-            "production_clear" => {
+            "production_pop" | "production_clear" => {
                 let city = self.city(
                     actor,
                     a.operation()?.city.ok_or("missing city")?.try_into()?,
                 )?;
                 let s = self.sim.state();
-                for index in (0..s.cities().get(city).ok_or("lost city")?.queue.len()).rev() {
+                // A contract can finish before UpdateWorkingContract runs.
+                // PopFront on an empty queue is then a no-op.
+                let len = s.cities().get(city).ok_or("lost city")?.queue.len();
+                let count = if name == "production_pop" {
+                    len.min(1)
+                } else {
+                    len
+                };
+                for index in (0..count).rev() {
                     self.issue(
                         actor,
                         Command::City(CityOrder::CancelProduction { city, index }),
