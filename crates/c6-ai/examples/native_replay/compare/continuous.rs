@@ -326,8 +326,16 @@ impl Run {
                 if u.x == -9999 && u.y == -9999 {
                     let owner = seat(u.owner);
                     let local = u.id;
-                    if let Some(&slot) = self.spies.get(&(owner, local))
-                        && self.agent(owner, slot).is_none()
+                    if self
+                        .sim
+                        .state()
+                        .players()
+                        .get(owner)
+                        .is_some_and(|p| !p.alive)
+                        || self
+                            .spies
+                            .get(&(owner, local))
+                            .is_some_and(|&slot| self.agent(owner, slot).is_none())
                     {
                         // The mission killed the agent. Its off-map unit
                         // survives in the old slot until end-turn cleanup.
@@ -337,8 +345,12 @@ impl Run {
                     }
                 }
                 let slot = self.bind_spy(u)?;
-                // A live spy with no location still occupies a roster slot.
-                off_map += usize::from(!self.agent(seat(u.owner), slot).unwrap().on_map());
+                // Travel leaves the departing unit in this roster until
+                // cleanup. Even a one-turn trip returns with a new unit ID.
+                if !self.agent(seat(u.owner), slot).unwrap().on_map() {
+                    off_map += 1;
+                    self.spies.remove(&(seat(u.owner), u.id));
+                }
             } else {
                 let id = self.sample(u, u.unit_key.as_str())?;
                 if !roster.insert(id) {
