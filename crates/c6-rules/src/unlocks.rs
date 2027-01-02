@@ -62,6 +62,11 @@ impl UnlockIndex {
         for m in modifiers {
             index.research_predicates(&m.def.predicate, m);
         }
+        // Château counts adjacent wonders directly in the plot yield calculation.
+        index.insert(Some(TechKind::Flight), None, |row| {
+            row.improvement_yields
+                .insert(c6_core::ImprovementKind::Chateau.index());
+        });
         for d in r.available_improvements() {
             for req in d
                 .bonus_yields
