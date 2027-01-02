@@ -674,7 +674,7 @@ pub(crate) fn relic_slot(
             if rank < best {
                 best = rank;
                 nearest = Some(Slot {
-                    index: slot.index % slots,
+                    index: slot.index % capacity(rules, city, venue),
                     ..slot
                 });
             }
