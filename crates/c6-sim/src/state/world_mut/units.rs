@@ -274,7 +274,18 @@ impl WorldMut<'_> {
     fn remove_from_play(&mut self, id: UnitId, delayed: bool) -> Option<Unit> {
         self.break_escort(id);
         self.clear_displacement(id);
-        self.state.units.get(id)?;
+        let u = self.state.units.get(id)?;
+        // Consuming the last attacker to enter the center does not send
+        // OnUnitMoved. Its Retainers grant survives until the next move.
+        if delayed
+            && let Some(p) = self.state.players.get(u.owner)
+            && p.center_arrival == id
+            && p.has_policy_effects(c6_core::PolicyKind::Retainers)
+            && let Some((city, c)) = self.state.city_at_plot(u.plot)
+            && c.owner == u.owner
+        {
+            self.retain_garrison(u.owner, city);
+        }
         self.guru_departure(id, true);
         let unit = self.state.units.remove(id)?;
         self.state.unlink_unit(id, unit.plot);
