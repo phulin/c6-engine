@@ -153,7 +153,7 @@ fn campus_scientists_and_power_scale_before_bologna_at_both_thresholds() {
                 Legacy::Universities,
                 Legacy::Laboratories,
             ] {
-                w.retire_person(A, legacy);
+                w.retire_person(A, legacy, None);
             }
             w.set_city_population(city, population);
             w.set_city_luxury_amenities(city, 6);
@@ -320,7 +320,7 @@ fn kilwa_applies_after_scientist_policy_and_envoy_grants_and_follows_the_order()
             },
         );
         w.complete_wonder(r.suzerainty_wonder.unwrap(), home, plot(2));
-        w.retire_person(A, Legacy::Libraries);
+        w.retire_person(A, Legacy::Libraries, None);
         cards(w, &["rationalism"]);
         w.set_city_population(home, 15);
         w.set_city_luxury_amenities(home, 6);
@@ -617,10 +617,10 @@ fn building_legacies_reach_new_foundations_but_reset_on_every_transfer() {
             Legacy::WorkshopCulture,
             Legacy::FactoryProduction,
         ] {
-            w.retire_person(A, legacy);
+            w.retire_person(A, legacy, None);
         }
         let new = found(w, A, 11);
-        w.retire_person(B, Legacy::Universities);
+        w.retire_person(B, Legacy::Universities, None);
         let output = |w: &WorldMut<'_>, city, k| {
             economy::building_output(w.state(), city, k).unwrap() - r.building(k).yields
         };
@@ -638,8 +638,8 @@ fn building_legacies_reach_new_foundations_but_reset_on_every_transfer() {
         assert_eq!(output(w, old, BuildingKind::Workshop).culture, 0);
         assert_eq!(output(w, old, BuildingKind::Factory).production, 0);
         // A second Mausoleum activation adds one new copy to both cities.
-        w.retire_person(A, Legacy::AdditionalWorkshopCulture);
-        w.retire_person(A, Legacy::AdditionalFactoryProduction);
+        w.retire_person(A, Legacy::AdditionalWorkshopCulture, None);
+        w.retire_person(A, Legacy::AdditionalFactoryProduction, None);
         (old, new)
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();

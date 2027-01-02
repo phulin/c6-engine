@@ -436,7 +436,7 @@ fn korolev_scales_incoming_overflow_and_grant_once_before_finishing() {
     let (mut sim, city, unit) = setup("sergei_korolev", Some(Spaceport), |w, c| {
         w.grant_tech(A, r.project(ProjectKind::Exoplanet).prereq_tech.unwrap());
         w.set_space_stage(A, 3);
-        w.retire_person(A, Legacy::RocketEngineering);
+        w.retire_person(A, Legacy::RocketEngineering, None);
         w.set_city_production_overflow_stored(c, 100);
     });
     sim.execute(

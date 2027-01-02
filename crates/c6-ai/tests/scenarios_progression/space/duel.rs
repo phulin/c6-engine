@@ -84,7 +84,7 @@ fn setup() -> (Simulator, CityId, PlotId) {
         Legacy::SpaceEngineering,
         Legacy::RocketEngineering,
     ] {
-        w.retire_person(A, bonus);
+        w.retire_person(A, bonus, None);
     }
     great_people::initialize(&mut w);
     for key in ["sergei_korolev", "carl_sagan"] {

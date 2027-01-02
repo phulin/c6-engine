@@ -123,6 +123,22 @@ pub(crate) fn create_city(
         .players()
         .get(actor)
         .is_some_and(|p| !p.settled_continents.contains(&continent));
+    // Pillaging the source district suspends new grants. Changes
+    // already applied to existing buildings are permanent.
+    let player = world.state().players().get(actor).unwrap();
+    let mut city_legacies = player.gp_bonuses;
+    for &(bonus, source) in &player.building_legacies {
+        if world.state().districts().get(source).is_none_or(|d| {
+            d.pillaged
+                || world
+                    .state()
+                    .cities()
+                    .get(d.city)
+                    .is_none_or(|c| c.owner != actor)
+        }) {
+            city_legacies.remove(bonus as usize);
+        }
+    }
     let city_id = world.insert_city(City {
         is_original_capital: is_first_city,
         first_city_at_founding,
@@ -131,7 +147,7 @@ pub(crate) fn create_city(
         outer_max_hp: outer,
         strikes_remaining: u8::from(outer > 0),
         territory,
-        city_legacies: world.state().players().get(actor).unwrap().gp_bonuses,
+        city_legacies,
         ..City::new(actor, plot, world.state().turn())
     });
 

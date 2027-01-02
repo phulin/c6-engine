@@ -474,7 +474,7 @@ impl Activation {
                             } else {
                                 legacy
                             };
-                            w.retire_person(actor, bonus);
+                            w.retire_person(actor, bonus, w.state().board().district(plot));
                         }
                         Technologies(n) => progression::grant_random_technologies(w, actor, n),
                         Relic => progression::works::relic(

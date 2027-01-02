@@ -402,7 +402,7 @@ fn scaled_offer_and_nobel_grant_and_science_victory_fraction() {
                 w.set_city_orbital_speed(city, 1);
                 found(w, C, 20);
                 c6_sim::progression::great_people::initialize(w);
-                w.retire_person(C, Legacy::FreePersonPoints);
+                w.retire_person(C, Legacy::FreePersonPoints, None);
                 w.set_space_stage(B, 4);
                 w.set_expedition_distance(B, target - 1);
             },
