@@ -270,6 +270,27 @@ fn process(
     w.set_promise(requester, target, kind, status);
 }
 
+// Diplomatic::OnHasMet evaluates both sides immediately. A settlement
+// may have triggered an incursion before the two leaders ever met.
+pub(crate) fn met(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
+    if !partners(w.state(), a, b) {
+        return;
+    }
+    let (first, second) = (a.min(b), a.max(b));
+    for (owner, other) in [(first, second), (second, first)] {
+        if w.state()
+            .diplomacy()
+            .warnings()
+            .iter()
+            .any(|&(from, to, _, status)| {
+                from == owner && to == other && status.incursion.is_some()
+            })
+        {
+            w.react(owner, crate::runtime::Signal::ReviewPromises);
+        }
+    }
+}
+
 pub(crate) fn start(w: &mut WorldMut<'_>, requester: PlayerId) {
     let turn = w.state().turn();
     for i in 0..w.state().diplomacy().warnings().len() {

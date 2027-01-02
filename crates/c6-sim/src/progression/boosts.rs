@@ -106,6 +106,7 @@ pub(crate) fn met(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
     w.sample_friendly_meetings(b);
     super::ages::exploration::contact(w, a, b);
     crate::diplomacy::quests::met(w, a, b);
+    crate::diplomacy::statements::met(w, a, b);
     for (owner, other) in [(a, b), (b, a)] {
         let s = w.state();
         let Some(p) = s.players().get(owner) else {
