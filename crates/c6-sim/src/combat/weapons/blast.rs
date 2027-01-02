@@ -215,7 +215,6 @@ pub(super) fn detonate(w: &mut WorldMut<'_>, actor: PlayerId, strike: Strike) {
                 w.cities().get(id).unwrap().population - count,
             );
         }
-        economy::reassign_citizens(w, id);
     }
     for target in targets {
         let id = match target {
