@@ -200,7 +200,10 @@ pub(crate) fn grant_at_origin(
         eligible_to_heal: false,
         religion: unit_religion,
     };
-    let unit = world.spawn_unit(recruit);
+    // Units::Create dispatches OnUnitCreated before Placement::Set.
+    // A training quest can redistribute luxuries before Retainers sees
+    // the new garrison.
+    let unit = world.spawn_unplaced(recruit);
     let mut training = c6_rules::training::TrainingFlags::default();
     if let Some(c) = world.state().cities().get(city_id) {
         if let Some(player) = world.state().players().get(owner)
@@ -241,6 +244,7 @@ pub(crate) fn grant_at_origin(
         world.merge_unit_training(unit, training);
     }
     crate::progression::unit_created(world, unit);
+    world.place_recruit(unit, spawn_plot, false);
     crate::combat::formations::set_rank(world, unit, rank);
     crate::progression::archaeology::assign(world, city_id, kind, unit);
     crate::movement::placement::finish_placement(world, unit);
