@@ -898,7 +898,10 @@ impl Allowance {
             view.observer(),
             crate::progression::great_people::military::Bonus::Movement,
         );
+        // A departed Guru can leave a stationary neighbor's movement
+        // grant in place. Combat proposals test adjacency afresh.
         let commander = commander
+            || (aura_origin == u.plot && state.unit_grants(u.id).retained_guidance)
             || crate::progression::religion::guru::guided_in(
                 state,
                 u,

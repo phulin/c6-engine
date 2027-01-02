@@ -99,7 +99,6 @@ pub(crate) fn observed_sources<'a>(
     })
 }
 pub(crate) fn guided_in(s: &GameState, u: &Unit, plot: PlotId, observer: Option<PlayerId>) -> bool {
-    (plot == u.plot && s.unit_grants(u.id).retained_guidance)
-        || observed_sources(s, u, observer)
-            .any(|p| p.is_none_or(|p| s.board().geometry().distance(p, plot) <= 1))
+    observed_sources(s, u, observer)
+        .any(|p| p.is_none_or(|p| s.board().geometry().distance(p, plot) <= 1))
 }

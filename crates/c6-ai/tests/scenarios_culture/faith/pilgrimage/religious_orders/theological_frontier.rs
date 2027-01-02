@@ -228,3 +228,28 @@ fn winning_pressure_finishes_after_a_loss_converts_qin_and_only_an_advance_grant
         );
     }
 }
+
+#[test]
+fn a_spent_guru_leaves_movement_but_no_strength_for_the_next_debate() {
+    let (mut sim, (apostle, guide)) = position(|w, _, _, ours, _| {
+        let apostle = religious(w, A, UnitKind::Apostle, SITE, ours, 100);
+        let guide = religious(w, A, UnitKind::Guru, EAST, ours, 100);
+        let other = religious(w, A, UnitKind::Guru, PlotId::new(495), ours, 100);
+        for id in [guide, other] {
+            w.add_unit_training(id, Training::GuruGuidance);
+        }
+        (apostle, guide)
+    });
+    let bonus = |s: &c6_sim::state::GameState| {
+        c6_sim::modifiers::unit_bonus(
+            s,
+            s.units().get(apostle).unwrap(),
+            c6_rules::Channel::TheologicalStrength,
+        )
+    };
+    let moves = c6_sim::movement::max_movement(sim.state(), apostle);
+    assert_eq!(bonus(sim.state()), 5);
+    sim.world_mut().remove_unit(guide);
+    assert_eq!(c6_sim::movement::max_movement(sim.state(), apostle), moves);
+    assert_eq!(bonus(sim.state()), 0);
+}
