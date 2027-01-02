@@ -82,6 +82,12 @@ impl crate::WorldMut<'_> {
                 ..
             } = unit.orders
             {
+                // A friendly stack can put the first attack within reach.
+                // Resume Update on that stack before entering the target,
+                // including support units ordinary placement could overrun.
+                if !segment.is_empty() && mode == MoveMode::Attack && to == destination {
+                    return Transition::Advance(SegmentEnd::Transit);
+                }
                 let visible = observer.visible.contains(to.index());
                 if visible
                     && observer.human_difficulty.is_none()

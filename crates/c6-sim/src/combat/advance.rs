@@ -127,7 +127,7 @@ pub(super) fn civilian(
             .geometry()
             .is_adjacent(w.unit(attacker).plot, to)
         {
-            movement::prepare_step(w.state(), owner, attacker, to)
+            movement::prepare_directed_step(w.state(), owner, attacker, to, true)
         } else {
             movement::infrastructure::crossing(w.state(), owner, attacker, to)
         }

@@ -417,12 +417,12 @@ mod swap;
 pub use swap::prepare_swap;
 pub(crate) use swap::{start_swap, swap_partner};
 
-fn prepare_directed_step(
+pub(crate) fn prepare_directed_step(
     state: &crate::state::GameState,
     actor: PlayerId,
     unit_id: UnitId,
     to: PlotId,
-    swapping: bool,
+    capture: bool,
 ) -> Result<StepPlan, MoveError> {
     let unit = state.units().get(unit_id).ok_or(MoveError::UnknownUnit)?;
     if unit.owner != actor {
@@ -431,9 +431,13 @@ fn prepare_directed_step(
     if unit.plot == to {
         return Err(MoveError::NotAdjacent);
     }
+    // AttackInto resolves before the ordinary ZoC movement stop.
     let mut cursor = Cursor::new(state, *unit)?;
+    if capture && cursor.current.moved_into_zoc {
+        cursor.current = escorts::balance_in(state, *unit, NavView::Actual)?;
+    }
     cursor.select(state, to)?;
-    prepare_from(state, &cursor, to, swapping, false)
+    prepare_from(state, &cursor, to, false, false)
 }
 
 pub(crate) fn prepare_from(
