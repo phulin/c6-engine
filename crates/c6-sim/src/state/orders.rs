@@ -167,9 +167,9 @@ impl UnitOrders {
     pub const fn active(kind: UnitOperation) -> Self {
         Self {
             activity: match kind {
-                UnitOperation::MoveTo { .. } | UnitOperation::EstablishTradeRoute { .. } => {
-                    Activity::Operation
-                }
+                UnitOperation::MoveTo { .. }
+                | UnitOperation::Fortify
+                | UnitOperation::EstablishTradeRoute { .. } => Activity::Operation,
                 _ => Activity::Awake,
             },
             operation: Some(Operation::Active(kind)),
