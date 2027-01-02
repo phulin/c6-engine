@@ -83,11 +83,12 @@ impl Projection<'_> {
         let district = edge.guarded == Some(true);
         // Rival religious units are defenders even in peacetime. The
         // projected path may cross them after turn one (Windows 53, 854395).
-        let theology = profile.lead.stack == c6_rules::UnitDef::RELIGIOUS
-            && edge.occupants.foreign_religious()
+        let religious = profile.lead.stack == c6_rules::UnitDef::RELIGIOUS
+            && edge.occupants.foreign_religious();
+        let transit = self.policy.ignore_future && q.goal != Some(to);
+        let theology = religious
             && (self.can_attack() && q.goal == Some(to)
-                || self.policy.ignore_future
-                    && q.goal != Some(to)
+                || transit
                     && self.state.units_at(to).any(|id| {
                         self.state.units().get(id).is_some_and(|u| {
                             u.owner != self.u.owner
@@ -97,6 +98,11 @@ impl Projection<'_> {
                         })
                     }));
         if !district && !theology && !edge.occupants.enemy(profile.formations) {
+            // A peaceful Apostle of the same faith occupies a stop but
+            // is not a rival for PathValid (Windows 59, 483026).
+            if religious && transit {
+                edge.occupants.allow_religious_transit();
+            }
             return Some(false);
         }
         // TestAttackInto can fail against an exposed civilian. MoveTo
@@ -111,8 +117,11 @@ impl Projection<'_> {
         }
         // IsValidLocation with ALLOW_ATTACK still rejects a ranged-
         // dominant member at a defensible site and embarked duels.
+        // PathDestValid already checked district access. An Apostle
+        // can project a later arrival at a hostile city (58, 1090354).
         if !(q.planning()
-            || self.policy.ignore_future && q.goal != Some(to)
+            || transit
+            || district && self.policy.ignore_future
             || self.can_attack() && q.goal == Some(to))
             || !profile.moving_members().any(|m| m.projects_attack)
             || profile.moving_members().any(|m| {

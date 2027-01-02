@@ -3011,3 +3011,46 @@ fn a_stationary_apostle_retains_guidance_when_the_adjacent_guru_dies() {
     w.move_unit(apostle, PlotId::new(50));
     assert_eq!(max_movement(w.state(), apostle), Mp::from_whole(4));
 }
+
+// Windows 59, 483026. England passes Kongo's Apostle on the way south.
+#[test]
+fn a_missionary_can_pass_but_not_stop_on_a_foreign_apostle_of_its_faith() {
+    let mut state = tactical_board();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let actor = PlayerId::new(0);
+    let [start, via, goal] = [49, 50, 51].map(PlotId::new);
+    let unit = spawn_unit(&mut w, actor, UnitKind::Missionary, start, None);
+    let apostle = spawn_unit(&mut w, PlayerId::new(2), UnitKind::Apostle, via, None);
+    for id in [unit, apostle] {
+        w.set_unit_religion(id, Some(c6_core::ReligionId::new(0)));
+    }
+    crate::visibility::survey_world(&mut w, actor);
+    w.set_plot_visible(actor, via, true);
+    let mut q = SpatialQueries::new(w.state(), actor);
+    assert!(q.ordered(unit, via, Policy::PROJECTED).is_none());
+    let path = q.ordered(unit, goal, Policy::PROJECTED).unwrap();
+    assert_eq!(path[0].plot, via);
+    assert!(!path[0].can_stop);
+    assert_eq!(path[1].plot, goal);
+}
+
+// Windows 58, 1090354. Russia has just declared war on Hungary.
+#[test]
+fn an_apostle_can_project_a_later_arrival_in_a_hostile_city() {
+    let mut state = tactical_board();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let actor = PlayerId::new(0);
+    let enemy = PlayerId::new(2);
+    let [start, goal] = [49, 56].map(PlotId::new);
+    let settler = spawn_unit(&mut w, enemy, UnitKind::Settler, goal, None);
+    crate::lifecycle::apply_found_city(&mut w, enemy, settler, goal, String::new());
+    w.set_war(actor, enemy, true);
+    let apostle = spawn_unit(&mut w, actor, UnitKind::Apostle, start, None);
+    crate::visibility::survey_world(&mut w, actor);
+    w.set_plot_visible(actor, goal, true);
+    let mut q = SpatialQueries::new(w.state(), actor);
+    let path = q.ordered(apostle, goal, Policy::PROJECTED).unwrap();
+    assert!(path.last().unwrap().turn > 0);
+}

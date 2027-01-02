@@ -194,15 +194,15 @@ impl Query<'_> {
             return None;
         }
         let embarked = if split { !edge.from.land() } else { a.embarked };
+        let mut after_first = false;
+        if let Some(policy) = &self.projection {
+            after_first = policy.project_blockers(self, active, a, to, &mut edge)?;
+        }
         let can_stop = self.planning()
             || self.projection.is_some_and(|m| m.policy.ignore_stacking)
             || !edge.occupants.conflict(active.formations);
         if !can_stop && self.projection.is_none() && self.goal == Some(to) {
             return None;
-        }
-        let mut after_first = false;
-        if let Some(policy) = &self.projection {
-            after_first = policy.project_blockers(self, active, a, to, &mut edge)?;
         }
         let step = if tunnel
             && self.projection.is_some_and(|order| {
