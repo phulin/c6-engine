@@ -993,14 +993,12 @@ pub(super) fn run<const SINGLE: bool>(
             .get(u.owner)
             .is_some_and(|p| p.human_difficulty.is_none())
     {
-        // Placement checks the actual owner's entry bans even when a band
-        // hasn't discovered the border at its proposed stop.
+        // Placement checks live borders even for a fogged turn stop.
+        // If denied, UpdatePathCache retries the original destination.
+        let owner = state.board().owner(goal);
+        let closed = !super::can_enter_territory(state, u.owner, owner);
         if nav.beyond(goal).blocked()
-            || state.board().owner(goal).is_some_and(|owner| {
-                profile
-                    .moving_members()
-                    .any(|m| m.blocked_by.contains(owner.index()))
-            })
+            || profile.moving_members().any(|m| m.denied_by(closed, owner))
         {
             return false;
         }
