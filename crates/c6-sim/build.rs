@@ -67,7 +67,12 @@ fn key(m: &CompiledModifier) -> String {
 fn requirements(m: &CompiledModifier) -> String {
     let d = &m.def;
     let mut check = conditions::condition(&d.predicate);
-    if let ModifierSource::Building(k) = m.source {
+    if matches!(
+        m.source,
+        ModifierSource::Building(_)
+            | ModifierSource::Wonder(c6_core::WonderKind::HalicarnassusMausoleum)
+    ) {
+        let source = source(m.source);
         let plot = match d.target {
             TargetKind::Plot => Some("self.plot.filter(|&p|self.state.board().is_submerged(p))"),
             TargetKind::City if d.predicate == Predicate::OnOrAdjacentToCoast => {
@@ -77,9 +82,11 @@ fn requirements(m: &CompiledModifier) -> String {
         };
         if let Some(p) = plot {
             check = format!(
-                "{p}.is_none_or(|p|!self.state.board().excluded_coast_bonuses.contains(&(p,c6_core::BuildingKind::{k:?}))) && {check}"
+                "{p}.is_none_or(|p|!self.state.board().excluded_coast_bonuses.contains(&(p,{source}))) && {check}"
             );
         }
+    }
+    if let ModifierSource::Building(k) = m.source {
         if d.channel == Channel::CityPower
             && d.predicate
                 == Predicate::EstablishedPromotion(c6_rules::GovernorPromotion::RenewableEnergy)

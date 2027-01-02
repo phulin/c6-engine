@@ -207,8 +207,8 @@ pub struct Board {
     /// Land when Auckland attached, now submerged.
     pub(crate) inland_auckland: Vec<(PlayerId, PlotId)>,
     /// PlotTerrainTypeMatches returns NeverMet on land. Existing coast
-    /// bonuses stay ineligible until the building or plot is reattached.
-    pub(crate) excluded_coast_bonuses: Vec<(PlotId, c6_core::BuildingKind)>,
+    /// bonuses stay ineligible until the source or plot is reattached.
+    pub(crate) excluded_coast_bonuses: Vec<(PlotId, c6_rules::ModifierSource)>,
     /// 6-bit edge mask: bit `dir as u8` is 1 iff a river lies along that hex edge.
     pub(in crate::state) river_mask: Vec<u8>,
     #[serde(default)]

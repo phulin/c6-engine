@@ -1,6 +1,7 @@
 use super::{PlotId, WorldMut};
 use crate::state::climate::Lowland;
-use c6_core::{EntityId, RouteTier};
+use c6_core::{EntityId, RouteTier, WonderKind};
+use c6_rules::ModifierSource;
 
 impl WorldMut<'_> {
     pub fn clear_cliff(&mut self, a: PlotId, dir: c6_core::Direction) {
@@ -62,7 +63,7 @@ impl WorldMut<'_> {
                 self.state
                     .board
                     .excluded_coast_bonuses
-                    .push((p, lighthouse));
+                    .push((p, ModifierSource::Building(lighthouse)));
             }
             if let Some(owner) = self.state.board.owner(p)
                 && self
@@ -92,6 +93,17 @@ impl WorldMut<'_> {
         {
             self.state.board.retained_tundra.push(plot);
         }
+        // The Mausoleum attaches its Coast requirement when it gains
+        // the plot, just like the harbor buildings (Windows 69, T441).
+        let mausoleum = WonderKind::HalicarnassusMausoleum;
+        if let Some(city) = self.state.operating_wonder_city(mausoleum)
+            && self.state.board.city_owner(plot) == Some(city)
+        {
+            self.state
+                .board
+                .excluded_coast_bonuses
+                .push((plot, ModifierSource::Wonder(mausoleum)));
+        }
         let b = &mut self.state.board;
         b.flooded.remove(plot.index());
         // The terrain requirement belongs to each building's existing
@@ -100,7 +112,8 @@ impl WorldMut<'_> {
             use c6_core::BuildingKind::*;
             for kind in [Lighthouse, Shipyard, Seaport, Aquarium, StaveChurch] {
                 if city.has_operating_building(kind) {
-                    b.excluded_coast_bonuses.push((plot, kind));
+                    b.excluded_coast_bonuses
+                        .push((plot, ModifierSource::Building(kind)));
                 }
             }
         }
