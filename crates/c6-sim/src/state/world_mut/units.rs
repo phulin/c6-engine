@@ -275,16 +275,23 @@ impl WorldMut<'_> {
         self.break_escort(id);
         self.clear_displacement(id);
         let u = self.state.units.get(id)?;
-        // Consuming the last attacker to enter the center does not send
-        // OnUnitMoved. Its Retainers grant survives until the next move.
+        // Removal doesn't send OnUnitMoved. Retainers keeps the last
+        // center arrival or district garrison until another attacker moves.
         if delayed
+            && u.plot.is_some()
+            && let Some(d) = self
+                .state
+                .board()
+                .district(u.plot)
+                .and_then(|d| self.state.districts().get(d))
+            && let Some(city) = self.state.cities().get(d.city)
+            && city.owner == u.owner
             && let Some(p) = self.state.players.get(u.owner)
-            && p.center_arrival == id
             && p.has_policy_effects(c6_core::PolicyKind::Retainers)
-            && let Some((city, c)) = self.state.city_at_plot(u.plot)
-            && c.owner == u.owner
+            && (p.center_arrival == id
+                || crate::economy::garrisons(self.state(), city).any(|v| v.id == id))
         {
-            self.retain_garrison(u.owner, city);
+            self.retain_garrison(u.owner, city.id);
         }
         self.guru_departure(id, true);
         let unit = self.state.units.remove(id)?;
