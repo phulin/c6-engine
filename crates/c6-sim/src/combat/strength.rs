@@ -724,6 +724,21 @@ pub(super) fn unit_strength_q8(
             }
         }
     }
+    // Command is a combat proposal. It also applies when a ship
+    // supplies anti-air fire for another defender (Windows 68, 2283520).
+    let (regular, comandante) = crate::progression::great_people::military::commanded_from(
+        state,
+        unit,
+        if observer.is_some() {
+            unit_plot
+        } else {
+            unit.plot
+        },
+        observer,
+        crate::progression::great_people::military::Bonus::Strength,
+    );
+    total += 5 * (i32::from(regular) + i32::from(comandante));
+
     if attacking {
         if amphibious
             && !def.flags.fights_embarked
@@ -751,19 +766,6 @@ pub(super) fn unit_strength_q8(
             total += 5;
         }
     }
-
-    let (regular, comandante) = crate::progression::great_people::military::commanded_from(
-        state,
-        unit,
-        if observer.is_some() {
-            unit_plot
-        } else {
-            unit.plot
-        },
-        observer,
-        crate::progression::great_people::military::Bonus::Strength,
-    );
-    total += 5 * (i32::from(regular) + i32::from(comandante));
 
     // 5. Flanking & Support (+2 per adjacent friendly combat unit once Military Tradition unlocked).
     if method == AttackMode::Melee
