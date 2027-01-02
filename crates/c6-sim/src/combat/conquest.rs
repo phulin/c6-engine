@@ -97,6 +97,7 @@ pub(super) fn take_city(w: &mut WorldMut<'_>, attacker: UnitId, city: CityId) ->
         let retained =
             (i32::from(prior_population) * percent / 100).clamp(1, u16::MAX as i32) as u16;
         ownership::transfer_at_population(w, city, owner, 50, retained);
+        w.recheck_religious_sites();
         super::formations::on_conquest(w, attacker);
         if computer {
             w.set_city_owner_before_occupation(city, Some(prior));

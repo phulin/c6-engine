@@ -564,7 +564,7 @@ impl<'a> WorldMut<'a> {
     }
 
     fn preserve_religious_site(&mut self, plot: PlotId) {
-        let city = self.state.board.city_owner(plot);
+        let city = self.state.plot_faith(plot);
         let units: Vec<_> = self.state.units_at(plot).collect();
         let sites = &mut self.state.placements.religious_sites;
         for id in units {
@@ -746,6 +746,9 @@ impl<'a> WorldMut<'a> {
     /// annexes the first ring and then restores earlier purchases.
     pub fn begin_city_replacement(&mut self, city_id: CityId, new_owner: PlayerId) {
         self.disconnect_city_supply(city_id);
+        for plot in self.state.cities.get(city_id).unwrap().territory.clone() {
+            self.preserve_religious_site(plot);
+        }
         self.assign_territory(city_id, new_owner, true);
     }
 
@@ -767,7 +770,6 @@ impl<'a> WorldMut<'a> {
             let city = self.state.cities.get_mut(city_id).expect("live city");
             let old = city.owner;
             if old != new_owner {
-                self.state.placements.religious_sites.clear();
                 city.scottish_enlightenment = [0; 2];
                 city.lost_basilikoi_grants = 0;
                 city.inherit_religion(self.state.players.get(old).unwrap());

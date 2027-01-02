@@ -71,6 +71,17 @@ impl WorldMut<'_> {
     // Only a majority change attaches different beliefs. Chinguetti also
     // counts individual followers, even if the same religion stays ahead.
     pub(super) fn pressure_changed(&mut self, id: CityId, before: Option<ReligionId>) {
+        if self.state.cities.get(id).unwrap().majority_religion() != before {
+            self.recheck_religious_sites();
+        }
+        self.refresh_city_faith(id, before);
+    }
+
+    pub(crate) fn recheck_religious_sites(&mut self) {
+        self.state.placements.religious_sites.clear();
+    }
+
+    pub(super) fn refresh_city_faith(&mut self, id: CityId, before: Option<ReligionId>) {
         let c = self.state.cities.get(id).unwrap();
         let owner = c.owner;
         let after = c.majority_religion();
@@ -92,7 +103,6 @@ impl WorldMut<'_> {
             }
         }
         if changed {
-            self.state.placements.religious_sites.clear();
             if self
                 .state
                 .players

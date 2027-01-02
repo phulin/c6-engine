@@ -259,7 +259,8 @@ impl WorldMut<'_> {
             let before = city.majority_religion();
             city.faiths = faiths;
             city.update_majority();
-            self.pressure_changed(id, before);
+            // Copying a city does not signal a conversion.
+            self.refresh_city_faith(id, before);
         }
     }
 

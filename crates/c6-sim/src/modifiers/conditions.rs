@@ -904,28 +904,10 @@ impl Evaluation<'_> {
         self.movement.map_or_else(at_war, MovementSite::at_war)
     }
     pub(super) fn follows_founded_religion(&self) -> Option<bool> {
-        let owner = self.owner();
-        Some({
-            let c = self.religious_target()?;
-            (c.owner == owner)
-                && Some(c.majority_religion()?)
-                    == crate::progression::religion::benefits::founder_faith(
-                        self.state,
-                        self.player?,
-                    )
-        })
+        self.near_religious_city(true)
     }
     pub(super) fn foreign_city_following_religion(&self) -> Option<bool> {
-        let owner = self.owner();
-        Some({
-            let c = self.religious_target()?;
-            c.owner != owner
-                && Some(c.majority_religion()?)
-                    == crate::progression::religion::benefits::founder_faith(
-                        self.state,
-                        self.player?,
-                    )
-        })
+        self.near_religious_city(false)
     }
     pub(super) fn industry_unit(&self, effect: c6_rules::IndustryEffect) -> bool {
         self.target.is_some_and(|kind| {
@@ -1256,7 +1238,7 @@ fn completed_districts<'a>(
 }
 impl Evaluation<'_> {
     // Religious combat checks the proposed position, including a projected defender.
-    fn religious_target(&self) -> Option<&crate::state::City> {
+    fn near_religious_city(&self, friendly: bool) -> Option<bool> {
         let plot = self.plot?;
         let def = self.state.rules().unit(self.unit?.kind);
         if def.formation == c6_rules::FormationClass::Support
@@ -1270,12 +1252,19 @@ impl Evaluation<'_> {
             return None;
         }
         let unit = self.unit?;
-        let city = if plot == unit.plot {
+        let (owner, faith) = if plot == unit.plot {
             self.state.religious_site(unit)?
         } else {
-            self.state.board().city_owner(plot)?
+            self.state.plot_faith(plot)?
         };
-        self.state.cities().get(city)
+        Some(
+            (owner == self.owner()) == friendly
+                && Some(faith)
+                    == crate::progression::religion::benefits::founder_faith(
+                        self.state,
+                        self.player?,
+                    ),
+        )
     }
     fn production_item(&self) -> Option<crate::state::ProductionItem> {
         use crate::state::ProductionItem as Item;

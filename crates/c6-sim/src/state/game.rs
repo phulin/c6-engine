@@ -174,8 +174,8 @@ pub(in crate::state) struct Placements {
     pub(in crate::state) independent_sequence: u64,
     pub(in crate::state) barbarian_captures: Vec<BarbarianCapture>,
     // UnitNearReligiousCity only reevaluates on movement, conversion or
-    // conquest. Remember the previous city for units caught by a border change.
-    pub(in crate::state) religious_sites: Vec<(UnitId, Option<CityId>)>,
+    // conquest. Retain the owner and faith across border changes and revolts.
+    pub(in crate::state) religious_sites: Vec<(UnitId, Option<(PlayerId, ReligionId)>)>,
     pub(in crate::state) captured_from: Vec<(UnitId, PlayerId)>,
 }
 
@@ -747,12 +747,17 @@ impl GameState {
     }
 
     #[inline]
-    pub(crate) fn religious_site(&self, unit: &Unit) -> Option<CityId> {
+    pub(crate) fn religious_site(&self, unit: &Unit) -> Option<(PlayerId, ReligionId)> {
         self.placements
             .religious_sites
             .iter()
             .find(|(id, _)| *id == unit.id)
-            .map_or_else(|| self.board.city_owner(unit.plot), |&(_, city)| city)
+            .map_or_else(|| self.plot_faith(unit.plot), |&(_, site)| site)
+    }
+
+    pub(crate) fn plot_faith(&self, plot: PlotId) -> Option<(PlayerId, ReligionId)> {
+        let city = self.cities.get(self.board.city_owner(plot)?)?;
+        Some((city.owner, city.majority_religion()?))
     }
 
     #[inline]
