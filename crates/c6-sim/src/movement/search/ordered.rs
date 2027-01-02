@@ -554,7 +554,9 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
         // position. The position itself still participates in the list.
         let source = q.nav.flags(p);
         let revealed = source.revealed();
-        if mode.policy.known_only() && !revealed {
+        // PathValid tests access again on departure under flag 1, even
+        // for a unit that can enter foreign territory without a treaty.
+        if mode.policy.known_only() && (!revealed || node.parent != NONE && source.closed()) {
             continue;
         }
         let controlled = planning
