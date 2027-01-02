@@ -116,6 +116,9 @@ fn production_scale(
         ProductionItem::Wonder { .. } => Channel::WonderProductionPercent,
         ProductionItem::Project(k) => {
             scale += i64::from(city.project_rounding.all);
+            if rules.project(k).weapon.is_some() {
+                scale += i64::from(city.project_rounding.weapons);
+            }
             // Public Works, Space Station rewards and ordinary project
             // modifiers all change the same BuildQueue multiplier.
             scale += ONE * super::congress::production_percent(state, item) / 100;

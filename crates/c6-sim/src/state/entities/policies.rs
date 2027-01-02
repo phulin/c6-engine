@@ -55,6 +55,7 @@ pub struct IndustryRounding {
 pub struct ProjectRounding {
     pub all: i32,
     pub space: i32,
+    pub weapons: i32,
 }
 
 /// Signed BuildQueue remainders. Stock era bonuses cover all wonders

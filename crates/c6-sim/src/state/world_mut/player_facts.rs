@@ -488,18 +488,25 @@ impl WorldMut<'_> {
         {
             self.adjust_military_rounding(site, -1);
         }
-        // Zoning Commissioner adds 51 Q8 ticks and withdraws 52.
-        let zoning = GovernorPromotion::ZoningCommissioner;
-        let posting = |g: &GovernorPosting| {
-            let (city, established, earned) = g.posts[zoning.governor() as usize];
-            (established && earned & zoning.bit() != 0).then_some(city)
-        };
-        if let Some(city) = posting(&before)
-            && posting(&after) != Some(city)
-            && let Some(c) = self.state.cities.get_mut(city)
-        {
-            c.construction_rounding.all_districts -= 1;
-            self.state.touch_city(city);
+        // XP2 floors each signed Q8 change. Removing a 20% or 30%
+        // governor bonus subtracts one more tick than its grant added.
+        use GovernorPromotion::{ArmsRaceProponent, SpaceInitiative, ZoningCommissioner};
+        for promotion in [ZoningCommissioner, ArmsRaceProponent, SpaceInitiative] {
+            let posting = |g: &GovernorPosting| {
+                let (city, established, earned) = g.posts[promotion.governor() as usize];
+                (established && earned & promotion.bit() != 0).then_some(city)
+            };
+            if let Some(city) = posting(&before)
+                && posting(&after) != Some(city)
+                && let Some(c) = self.state.cities.get_mut(city)
+            {
+                match promotion {
+                    ArmsRaceProponent => c.project_rounding.weapons -= 1,
+                    SpaceInitiative => c.project_rounding.space -= 1,
+                    _ => c.construction_rounding.all_districts -= 1,
+                }
+                self.state.touch_city(city);
+            }
         }
         let lost_growth = before.growth.filter(|city| after.growth != Some(*city));
         let lost_protection = before
