@@ -187,7 +187,8 @@ fn captured_industry_and_bank_survive_the_peace_but_retirements_follow_their_tar
     assert_eq!(works::slots(r, c, BuildingKind::Bank), 2);
     assert!(!c.has_operating_building(BuildingKind::Bank));
     assert!(c.has_operating_building(BuildingKind::Factory));
-    assert_eq!(c.power_demand, 2);
+    assert_eq!(c.power_demand, 0);
+    assert!(c.pending_power_changes.contains(BuildingKind::Factory.index()));
     for id in [factory, park] {
         let d = s.districts().get(id).unwrap();
         assert_eq!(
@@ -331,6 +332,12 @@ fn first_power_is_local_to_each_rebuilt_city_and_never_copies_dispatched_fuel() 
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(c.temporary_power(), 0);
         assert_eq!(c.ever_generated_power, !damaged);
+        // An intact hydro plant already triggered ChangeFreePower.
+        // Otherwise the copied factory joins the first demand calculation.
+        assert_eq!(c.power_demand, if damaged { 0 } else { 2 });
+        economy::power::refresh_demand(&mut w, ROME);
+        let c = w.state().cities().get(city).unwrap();
+        assert_eq!(c.power_demand, 2);
         assert_eq!(economy::power::fully_powered(w.state(), c), !damaged);
         if damaged {
             economy::complete_item(&mut w, city, ProductionItem::RepairBuilding(hydro.kind));
