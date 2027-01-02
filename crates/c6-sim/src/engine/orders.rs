@@ -166,10 +166,12 @@ impl crate::WorldMut<'_> {
                         Transition::Advance(SegmentEnd::Stop)
                     };
                 }
-                // A cached step can expose an impassable tile beyond the
-                // sight boundary. Failed placement clears the path and
-                // ends MoveTo without generating a detour (Windows 60).
-                Err(MoveError::Impassable) if segment.is_empty() => return Transition::Interrupted,
+                // A cached step can expose impassable terrain or a foreign
+                // city beyond the original sight boundary. Failed Set clears
+                // the path and ends MoveTo without generating a detour.
+                Err(MoveError::Impassable | MoveError::BlockedByEnemy) if segment.is_empty() => {
+                    return Transition::Interrupted;
+                }
                 Err(_) => return Transition::Replan,
             }
         }
