@@ -163,10 +163,17 @@ pub(crate) fn update_viewers(w: &mut WorldMut, donor: PlayerId) {
 /// Stat changes are not arrivals. Keep the original placement (including
 /// terrain at placement time) unless this unit's actual sight changed.
 pub(crate) fn stats_changed(w: &mut WorldMut, id: c6_core::UnitId) {
-    if !w.runtime().is_live() {
-        return;
+    if w.runtime().is_live() {
+        replace_sight(w, *w.unit(id), false);
     }
-    let Some(old) = w
+}
+
+// Losing SeeHidden re-applies sight before the unit leaves the map.
+// Clearing jungle since its last move can expose a city even to a
+// dying Scout (Windows 67, 649447).
+pub(crate) fn replace_sight(w: &mut WorldMut, u: crate::state::Unit, losing_detection: bool) {
+    let id = u.id;
+    let Some(slot) = w
         .runtime()
         .unit_sight
         .units
@@ -175,26 +182,42 @@ pub(crate) fn stats_changed(w: &mut WorldMut, id: c6_core::UnitId) {
     else {
         return;
     };
-    let u = *w.unit(id);
-    if u.plot.is_none() || old.source.plot != u.plot {
+    if u.plot.is_none() || slot.source.plot != u.plot {
         return;
     }
     let src = Source::resolve(w.state(), &u);
-    if old.source == src {
+    if !losing_detection && slot.source == src {
         return;
     }
-    let before = w.runtime_mut().unit_sight.units[id.index()].take();
+    let mut before = w.runtime_mut().unit_sight.units[id.index()].take().unwrap();
     w.forget_placed_sight(u.owner, UnitInstance::Unit(id));
-    let after = Footprint::place(w, src);
     let targets = viewers(w, u.owner);
+    let mut after = Footprint::place(w, src);
+    if losing_detection {
+        detection::withdraw(w, &mut before, None, targets);
+        match &mut after.plots {
+            Coverage::Local(mask) => mask.detected &= masks::DISK[1],
+            Coverage::List(plots) => {
+                for (plot, detected) in plots {
+                    *detected = w.board().geometry().distance(u.plot, *plot) <= 1;
+                }
+            }
+            Coverage::Placing { .. } => unreachable!(),
+        }
+    }
+    let scout = u
+        .tribe
+        .is_some_and(|t| w.state().tribes()[t.index()].explorers.contains(&id));
     apply(
         w,
         Change {
             member: Some(UnitInstance::Unit(id)),
-            before,
+            before: Some(before),
             after: Some(after),
+            tribe: u.tribe,
+            scout,
             stats: true,
-            ..Default::default()
+            shared: None,
         },
         targets,
     );
@@ -519,9 +542,7 @@ fn add_plot(
         crate::world::geography::discover(world, src.owner, plot);
     }
     if revealed && src.kind.is_some() {
-        if !ch.stats
-            && let Some(id) = unit
-        {
+        if let Some(id) = unit {
             tribes::observe(world, ch, id, src, plot);
         }
         if let Some(d) = world.board().district(plot) {

@@ -293,6 +293,14 @@ impl WorldMut<'_> {
         {
             self.retain_garrison(u.owner, city.id);
         }
+        let u = *self.unit(id);
+        if delayed
+            && u.plot.is_some()
+            && self.runtime.is_live()
+            && self.rules().unit(u.kind).flags.detects_concealed
+        {
+            crate::visibility::units::replace_sight(self, u, true);
+        }
         self.guru_departure(id, true);
         let unit = self.state.units.remove(id)?;
         self.state.unlink_unit(id, unit.plot);

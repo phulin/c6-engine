@@ -3,7 +3,7 @@ use super::*;
 use c6_core::Direction;
 
 pub(super) const RANGE: u32 = 4;
-const DISK: [u64; 5] = [0, 127, (1 << 19) - 1, (1 << 37) - 1, (1 << 61) - 1];
+pub(super) const DISK: [u64; 5] = [0, 127, (1 << 19) - 1, (1 << 37) - 1, (1 << 61) - 1];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Mask {

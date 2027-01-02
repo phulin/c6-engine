@@ -30,6 +30,7 @@ impl Job {
 pub struct Schedule {
     slots: Vec<Option<Job>>,
     free: Vec<usize>,
+    last_report: u64,
 }
 
 impl Schedule {
@@ -51,7 +52,10 @@ impl Schedule {
         // Triggered trees already exist before OnTurnActivate visits
         // tribes. Recover them first when attaching to a running game.
         for (id, t) in v.own_tribes() {
-            if t.report.is_some() && v.own_unit(t.scout).is_some_and(|u| u.tribe == Some(id)) {
+            if t.report.is_some()
+                && (t.report_sequence > self.last_report
+                    || v.own_unit(t.scout).is_some_and(|u| u.tribe == Some(id)))
+            {
                 live.push(Job::Report(id, t.scout, t.report_sequence));
             }
             if let Some((city, assault)) = t
@@ -109,7 +113,13 @@ impl Schedule {
         // before CheckForDestroy releases the reporting tree.
         for &job in live.iter() {
             self.assign(job);
+            if let Job::Report(_, _, sequence) = job {
+                self.last_report = self.last_report.max(sequence);
+            }
         }
+        // A courier can die in the same combat that created the report.
+        // Reserve its slot in trigger order until the destruction pass.
+        live.retain(|job| !matches!(*job, Job::Report(_, scout, _) if scout.is_none()));
         live.sort_by_key(|job| {
             (
                 !job.assault(),
