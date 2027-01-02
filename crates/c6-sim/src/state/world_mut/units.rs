@@ -277,8 +277,7 @@ impl WorldMut<'_> {
         let u = self.state.units.get(id)?;
         // Removal doesn't send OnUnitMoved. Retainers keeps the last
         // center arrival or district garrison until another attacker moves.
-        if delayed
-            && u.plot.is_some()
+        if u.plot.is_some()
             && let Some(d) = self
                 .state
                 .board()
