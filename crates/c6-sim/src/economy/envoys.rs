@@ -56,7 +56,7 @@ impl Schedule {
                 row[2] += i32::from(n >= 6);
                 if n >= 6
                     && kind.category() == Industrial
-                    && let Some(faith) = crate::progression::religion::benefits::founder_faith(s, p)
+                    && let Some(faith) = p.religion
                     && s.religions()
                         .get(faith)
                         .is_some_and(|r| r.founder_belief == c6_core::BeliefId::PapalPrimacy)
