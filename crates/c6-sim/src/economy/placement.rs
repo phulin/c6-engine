@@ -130,7 +130,15 @@ pub(super) fn clear_site(
     let Ok(clear) = clearing(state, player, required_features, plot) else {
         return;
     };
-    if clear.feature {
+    // Panama's connecting districts are placed before the wonder is
+    // water. PreCreateDistrict only clears a feature on a legal site.
+    if clear.feature
+        && !state
+            .board()
+            .district(plot)
+            .and_then(|id| state.districts().get(id))
+            .is_some_and(|d| d.kind == DistrictKind::Canal && !canal(state, d.kind, plot, None))
+    {
         world.set_feature(plot, Feature::None);
     }
     if clear.resource {

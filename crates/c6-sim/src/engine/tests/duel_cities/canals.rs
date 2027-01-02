@@ -114,6 +114,7 @@ fn check_access(sim: &Simulator, city: CityId, yes: bool) {
 #[test]
 fn queued_panama_claims_the_swapped_tile_only_at_activation_and_finishes_both_districts() {
     let (mut sim, city, port, _) = stage(false);
+    sim.world_mut().set_feature(row(40), Feature::Woods);
     check_access(&sim, city, false);
     sim.execute(ROME, build(city, canal(36))).unwrap();
     assert_eq!(credit(&mut sim, city, 1234), None);
@@ -142,6 +143,7 @@ fn queued_panama_claims_the_swapped_tile_only_at_activation_and_finishes_both_di
     )
     .unwrap();
     let s = sim.state();
+    assert_eq!(s.board().feature(row(40)), Feature::Woods);
     let site = s.board().wonder_site(row(39)).unwrap();
     assert_eq!(
         site.connections,
