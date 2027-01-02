@@ -92,11 +92,17 @@ pub(in crate::combat) fn target(
             primary = Some((value, u.id));
         }
     }
-    if let Some((_, best)) = strongest
-        && (!state.is_at_war(attacker.owner, best.owner)
-            || rules.unit(best.kind).formation == FormationClass::Civilian)
-    {
-        return None;
+    if let Some((_, best)) = strongest {
+        // TestAirAttackInto rejects friendly teams. Only execution restricts
+        // defenders to enemies, so neutral armor on an enemy Market can
+        // leave the bomber a location strike (Windows 70, 2136796).
+        let relation = state.diplomacy().get(attacker.owner, best.owner);
+        if relation.friendship
+            || relation.alliance
+            || rules.unit(best.kind).formation == FormationClass::Civilian
+        {
+            return None;
+        }
     }
     if let Some((_, id)) = primary {
         return Some(CombatTarget::Unit(id));
@@ -104,8 +110,10 @@ pub(in crate::combat) fn target(
     // Both stock bomber types can validate against aircraft. AirAttackInto
     // then omits them from direct fire, leaving a location exchange with
     // any interceptor and battery. Only the pillage requires a valid asset.
-    (bomber && (strongest.is_some() || can_pillage(state, attacker, plot, 0)))
-        .then_some(CombatTarget::Location(plot))
+    (bomber
+        && (strongest.is_some_and(|(_, u)| state.is_at_war(attacker.owner, u.owner))
+            || can_pillage(state, attacker, plot, 0)))
+    .then_some(CombatTarget::Location(plot))
 }
 
 pub(super) fn can_pillage(state: &GameState, attacker: &Unit, plot: PlotId, incoming: i32) -> bool {
