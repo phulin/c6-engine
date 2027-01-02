@@ -2246,3 +2246,34 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
     assert_eq!(economy::city_yields(w.state(), city).food, food + 100);
     check(w.state());
 }
+
+#[test]
+fn open_air_museum_tracks_city_center_terrain() {
+    use crate::state::{Board, City, PlayerKind};
+    let mut state = GameState::new(
+        Board::new(10, 10, false, Terrain::Grassland),
+        Default::default(),
+    );
+    let mut runtime = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut runtime);
+    let owner = w.add_player(
+        String::new(),
+        PlayerKind::Major,
+        c6_core::GovernmentKind::Chiefdom,
+    );
+    let museum = PlotId::new(22);
+    let mut city = City::new(owner, PlotId::new(21), 1);
+    city.territory.extend([city.plot, museum]);
+    w.insert_city(city);
+    w.set_improvement(museum, c6_core::ImprovementKind::OpenAirMuseum);
+    let culture = |state: &GameState| economy::plot_yields(state, museum, Some(owner)).culture;
+    let before = culture(w.state());
+    let site = PlotId::new(78);
+    w.set_terrain(site, Terrain::Desert, false);
+    let mut next = City::new(owner, site, 1);
+    next.territory.push(site);
+    let id = w.insert_city(next);
+    assert_eq!(culture(w.state()), before + 200);
+    w.remove_city(id);
+    assert_eq!(culture(w.state()), before);
+}

@@ -516,7 +516,7 @@ impl<'a> WorldMut<'a> {
             }
         }
         self.attached_resources(territory);
-        // Founding a city does not change the terrain of the other cities.
+        self.update_open_air_museums(owner, Some(id), Some(plot));
         self.state.envoy_thresholds(owner);
         self.state.regional_reach(owner);
         self.state.city_tables(id);
@@ -856,6 +856,7 @@ impl<'a> WorldMut<'a> {
         }
         self.detach_city(city_id, old_owner, true);
         self.city_membership_changed(old_owner, None, buildings, &wonders);
+        self.update_open_air_museums(old_owner, None, Some(plot));
         self.check_occupation_claim(old_owner, new_owner);
         self.register_city_regions(new_owner, plot);
         if let Some(new_p) = self.state.players.get_mut(new_owner) {
@@ -871,6 +872,7 @@ impl<'a> WorldMut<'a> {
         // This city alone changes leader, government, policies and local grants.
         self.state.city_tables(city_id);
         self.city_membership_changed(new_owner, Some(city_id), buildings, &wonders);
+        self.update_open_air_museums(new_owner, Some(city_id), Some(plot));
         self.attached_resources(territory);
         self.state.refresh_crossings(plot);
     }
@@ -944,6 +946,7 @@ impl<'a> WorldMut<'a> {
         }
         self.detach_city(city_id, city.owner, false);
         self.city_membership_changed(city.owner, None, city.buildings, &wonders);
+        self.update_open_air_museums(city.owner, None, Some(city.plot));
         self.clear_holy_city(city_id);
         // The previous majority belongs to the destroyed city. A new
         // settlement inherits the holy coordinates alone.
@@ -1331,6 +1334,41 @@ impl<'a> WorldMut<'a> {
         self.runtime
             .changes
             .diplomacy_changed(&mut self.state.derived, host, visitor);
+    }
+
+    // Each distinct city-center terrain contributes two culture to every
+    // Open-Air Museum. The incoming city's own plots are priced separately.
+    fn update_open_air_museums(
+        &mut self,
+        owner: PlayerId,
+        incoming: Option<CityId>,
+        center: Option<PlotId>,
+    ) {
+        let board = self.board();
+        let others = self
+            .state
+            .players
+            .get(owner)
+            .unwrap()
+            .cities
+            .iter()
+            .filter(|&&id| Some(id) != incoming)
+            .filter_map(|&id| self.state.cities.get(id));
+        if let Some(center) = center
+            && others
+                .clone()
+                .any(|city| board.terrain(city.plot) == board.terrain(center))
+        {
+            return;
+        }
+        let museums: Vec<_> = others
+            .flat_map(|c| c.territory.iter().copied())
+            .filter(|&p| board.improvement(p) == Some(c6_core::ImprovementKind::OpenAirMuseum))
+            .collect();
+        if !museums.is_empty() {
+            self.state
+                .plot_income(museums.into_iter(), &[], false, false);
+        }
     }
 
     fn city_membership_changed(

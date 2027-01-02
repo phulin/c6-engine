@@ -13,6 +13,9 @@ impl WorldMut<'_> {
         if old != terrain {
             self.state.board.terrain[i] = terrain;
             self.state.terrain_changed(plot);
+            if let Some((_, city)) = self.state.city_at_plot(plot) {
+                self.update_open_air_museums(city.owner, None, None);
+            }
             if old == Terrain::Snow || terrain == Terrain::Snow {
                 self.snow_output(plot);
             }
