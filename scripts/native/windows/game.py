@@ -15,7 +15,7 @@ from audit import VICTORIES, gameplay_database
 from congress import sessions
 from deals import confirmed_deal, deal_effect, read_deals
 from parameters import annotate
-from promises import warning
+from promises import warning, warnings
 from roster import read_tiles
 from saves import read_save
 from territory import city_centers
@@ -512,6 +512,7 @@ def prepare(run, limit=None, deals_from=None):
         pending_deal = None
         deal_reactions = []
         request = None
+        promises = {}
         for event, line, a in records(f, origins, draws, catalogs["civic"], limit):
             if line is None:
                 if a["name"] == "tech_added":
@@ -558,7 +559,10 @@ def prepare(run, limit=None, deals_from=None):
                 call = dict(event_index=event, step=event_data["step"],
                             turn=event_data["turn"], owner=owner, reason=reason)
                 if request:
-                    yield from warning(run, request, call)
+                    key = request["owner"], request["turn"]
+                    if key not in promises:
+                        promises[key] = warnings(run, *key)
+                    yield from warning(promises[key], request, call)
                     request = None
                 elif reason == 10 and delta < 0:
                     request = call
@@ -682,6 +686,8 @@ def prepare(run, limit=None, deals_from=None):
                 yield footer
     if request:
         raise ValueError("missing promise response")
+    if any(promises.values()):
+        raise ValueError("missing warning for saved promise")
     if outcomes:
         raise ValueError("unconsumed player operations")
     if pending_deal or (deals and limit is None):

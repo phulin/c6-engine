@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from boundaries import labels
 from congress import ballots
-from promises import decisions
+from promises import decisions, warning
 from timeline import draw_source, request_details, records, transitions
 from game import canceled_order, selected_belief, replay, rivers, work_created
 
@@ -56,6 +56,19 @@ class Congress(unittest.TestCase):
 
 
 class Promises(unittest.TestCase):
+    def test_same_turn_refunds_consume_distinct_topics(self):
+        # Windows 68, 1862258 and 1862261
+        choices = [(4, "excavation", False), (4, "settlement", False)]
+        refund = dict(owner=5, reason=9)
+        for event, topic in [(1862258, "excavation"), (1862261, "settlement")]:
+            request = dict(owner=5, event_index=event)
+            ask, reply = warning(choices, request, refund)
+            self.assertEqual((ask["target"], ask["topic"]), (4, topic))
+            self.assertEqual((reply["owner"], reply["topic"], reply["accept"]), (4, topic, False))
+        self.assertEqual(choices, [])
+        with self.assertRaises(ValueError):
+            list(warning(choices, request, refund))
+
     def test_current_reply_is_distinct_from_history(self):
         topic = -279009087
         fields = [

@@ -56,8 +56,7 @@ def decisions(data, pos, end, turn):
         return choices
 
 
-def warning(run, request, response):
-    owner, turn = request["owner"], request["turn"]
+def warnings(run, owner, turn):
     data = read_save(run / f"state-{turn:06d}.bin")
     ends = [m.start() for m in END.finditer(data)]
     if len(ends) != 17 or owner >= 6:
@@ -68,14 +67,23 @@ def warning(run, request, response):
                if (rows := decisions(data, m.start(), end, turn))]
     if len(matches) != 1:
         raise ValueError(f"ambiguous promise archive at turn {turn} for {owner}")
+    return matches[0]
+
+
+def warning(remaining, request, response):
+    owner = request["owner"]
     # REQUEST and REFUND identify the two statement calls and their order.
     # The decisions come from PromiseData. Never import the favor amounts.
-    choices = [(target, topic, accepted) for target, topic, accepted in matches[0]
+    choices = [(target, topic, accepted) for target, topic, accepted in remaining
                if (target if accepted else owner) == response["owner"]
                and accepted == (response["reason"] == 10)]
-    if len(choices) != 1:
+    # Refusals refund the requester. Two topics with identical parties
+    # and answers are indistinguishable in the event stream (68, 1862258).
+    # Consume each once in PromiseData order. Never guess the other party.
+    if len({c[0] for c in choices}) != 1:
         raise ValueError(f"ambiguous warning at {request['event_index']}")
     target, topic, accepted = choices[0]
+    remaining.remove(choices[0])
     yield dict(request, kind="action", name="request_promise", target=target, topic=topic)
     yield dict(response, kind="action", name="answer_promise", owner=target,
                requester=owner, topic=topic, accept=accepted)
