@@ -776,7 +776,11 @@ pub(crate) fn combat_edge(
     edge.closed = false;
     edge.guarded = None;
     let mut cost = MovementPoints::ZERO;
-    let mut legal = true;
+    // A controller can liberate the city during capture. Placement
+    // cannot enter another player's city even with open borders.
+    let mut legal = state
+        .city_at_plot(to)
+        .is_none_or(|(_, city)| city.owner == u.owner);
     let mut charge = |m: Member, embarked| {
         legal &= !occupants.conflict(m.stack);
         if let Ok(step) = m.step(edge, embarked, true) {
