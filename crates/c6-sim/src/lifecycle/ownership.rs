@@ -148,6 +148,30 @@ fn transfer_with_identity(
     economy::district_cost::refresh_all(world, recipient);
     economy::wonder_construction::abandon(world, city);
     let improvements = economy::borders::take_improvements(world, city);
+    let c = world.state().cities().get(city).unwrap();
+    let center = c.plot;
+    // Transfer checks all layers of the six neighbors, without an owner
+    // filter. The recipient's vote still excludes the acquired city.
+    let s = world.state();
+    let converts = s
+        .board()
+        .geometry()
+        .neighbors_raw(center)
+        .into_iter()
+        .filter_map(PlotId::into_option)
+        .flat_map(|p| s.units_at(p))
+        .any(|id| world.unit(id).kind == c6_core::UnitKind::SpanishConquistador);
+    // XP2 applies Conquistador pressure before the religion is handed
+    // to the new owner. The conversion can still be against a wartime foe.
+    if converts {
+        let religion =
+            crate::progression::culture::majority_religion(s, s.players().get(recipient).unwrap())
+                .unwrap_or(c6_core::ReligionId::NONE);
+        let pressure = c.pressure_needed_q8(religion).saturating_mul(2);
+        crate::progression::religion::benefits::add_pressure(world, city, None, religion, pressure);
+    }
+    let faith =
+        crate::progression::religion::benefits::Majority::of(world.cities().get(city).unwrap());
     super::losing_city(world, city);
     crate::combat::air::evacuate_city(
         world,
@@ -166,24 +190,6 @@ fn transfer_with_identity(
     }
     economy::stockpile::remove_front(world, city);
     let first_acquisition = !world.state().ever_had_city(recipient);
-    let c = world.state().cities().get(city).unwrap();
-    let center = c.plot;
-    let faith = crate::progression::religion::benefits::Majority::of(c);
-    // Transfer checks all layers of the six neighbors, without an owner
-    // filter. The recipient's vote still excludes the acquired city.
-    let s = world.state();
-    let converts = s
-        .board()
-        .geometry()
-        .neighbors_raw(center)
-        .into_iter()
-        .filter_map(PlotId::into_option)
-        .flat_map(|p| s.units_at(p))
-        .any(|id| world.unit(id).kind == c6_core::UnitKind::SpanishConquistador);
-    let conquest_faith = converts.then(|| {
-        crate::progression::culture::majority_religion(s, s.players().get(recipient).unwrap())
-            .unwrap_or(c6_core::ReligionId::NONE)
-    });
     let (initial, first) = super::placement_population(world.state(), recipient, center);
     crate::diplomacy::agendas::districts::changed(world, old);
     crate::diplomacy::neighbors::city_changed(world, old);
@@ -194,7 +200,7 @@ fn transfer_with_identity(
     crate::progression::archaeology::district_completed(world, recipient, center);
     // Placement signals the starting population before restoring structures.
     // Its transient pressure must not contaminate the copied religion.
-    let faiths = world.take_city_faiths_for_replacement(city, first, initial, conquest_faith);
+    let faiths = world.take_city_faiths_for_replacement(city, first, initial);
     crate::progression::boosts::population(world, city);
     super::victory::city_acquired(world);
     movement::placement::lost_trade_center(world, old, center);
