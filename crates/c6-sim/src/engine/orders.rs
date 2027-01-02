@@ -58,6 +58,11 @@ impl crate::WorldMut<'_> {
         let observer = self.state().players().get(unit.owner).unwrap();
         let mut leg = steps.iter().rev();
         while let Some(&waypoint) = leg.next() {
+            // MoveTo allows stacking on intermediate placements, even
+            // when the next step waits for tomorrow (66, 1907943).
+            if waypoint.turn > self.state().turn() && !segment.is_empty() {
+                return Transition::Advance(SegmentEnd::Transit);
+            }
             if waypoint.turn > self.state().turn()
                 || waypoint.plot.index() >= self.state().board().plot_count()
             {
