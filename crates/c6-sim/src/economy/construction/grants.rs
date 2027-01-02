@@ -166,8 +166,10 @@ pub(crate) fn grant_at_origin(
         plot: spawn_plot,
         hp: Unit::MAX_HP,
         // AI::Control::OnUnitCreated spends a village recruit's moves
-        // only during an active AI turn. Closing automation runs afterwards.
+        // only during an active AI turn. A foreign loyalty flip can grant
+        // Spain a Builder outside its activation (Windows 69, turn 433).
         movement: if world.runtime().closing_orders
+            || world.state().active_player() != owner
             || (world.runtime().applying_goody.contains(owner.index())
                 && world
                     .state()
