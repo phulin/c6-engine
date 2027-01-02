@@ -1065,6 +1065,17 @@ impl City {
         }
     }
 
+    // Trajan's free Monument attaches before CopyBuildings replaces the
+    // inventory. Its loyalty and full-loyalty culture modifiers survive
+    // even when the transferred city has no Monument (57, turn 330).
+    pub(crate) fn modifier_buildings(&self, owner: &Player) -> BitMask128 {
+        let mut sources = self.buildings;
+        if self.ownership_generation != 0 && owner.leader == Some(c6_rules::Leader::Trajan) {
+            sources.insert(BuildingKind::Monument.index());
+        }
+        sources
+    }
+
     pub fn has_building(&self, kind: BuildingKind) -> bool {
         self.buildings.contains(kind.index())
     }
