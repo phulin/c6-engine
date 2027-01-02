@@ -502,3 +502,23 @@ fn withdrawing_a_detector_rechecks_water_on_its_original_footprint() {
         assert_eq!(sim.state(), restored.state());
     }
 }
+
+#[test]
+fn a_concealed_peaceful_submarine_blocks_a_visible_stop_but_not_transit() {
+    use c6_sim::movement::search::MovementPolicy;
+    let (sim, (ship, sub)) = scenario(&[PlayerKind::Major; 2], |w| {
+        for x in 3..=8 {
+            w.set_terrain(plot(x), Terrain::Coast, false);
+        }
+        (
+            spawn(w, A, UnitKind::Galley, 4),
+            spawn(w, B, naval("nuclear_submarine"), 6),
+        )
+    });
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(view.is_visible(plot(6)));
+    assert!(!view.iter_visible_foreign_units().any(|u| u.id == sub));
+    let mut q = view.spatial_queries(Default::default());
+    assert!(q.ordered(ship, plot(6), MovementPolicy::MOVE).is_none());
+    assert!(q.ordered(ship, plot(7), MovementPolicy::MOVE).is_some());
+}
