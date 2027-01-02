@@ -327,6 +327,30 @@ impl WorldMut<'_> {
         let (Some(kind), Some(city)) = (b.improvement(plot), b.city_owner(plot)) else {
             return;
         };
+        if kind == ImprovementKind::Pyramid && !b.is_improvement_pillaged(plot) {
+            // Amanitore's adjacent-pyramid bonus is a single requirement.
+            // XP2 adds 51 Q8 ticks for +20% and subtracts 52 on removal.
+            for id in self.state.centers_near(plot, 1) {
+                let city = self.state.cities.get(id).unwrap();
+                if self.state.players.get(city.owner).and_then(|p| p.leader)
+                    != Some(c6_rules::Leader::Amanitore)
+                {
+                    continue;
+                }
+                let board = self.board();
+                if board.geometry().neighborhood(city.plot, 1).any(|p| {
+                    p != plot
+                        && board.improvement(p) == Some(kind)
+                        && !board.is_improvement_pillaged(p)
+                }) {
+                    continue;
+                }
+                let city = self.state.cities.get_mut(id).unwrap();
+                city.construction_rounding.all_districts -= 1;
+                self.state.touch_city(id);
+            }
+            return;
+        }
         if rules
             .improvements
             .get(kind.index())
