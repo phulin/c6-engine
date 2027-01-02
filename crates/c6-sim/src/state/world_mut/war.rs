@@ -290,6 +290,7 @@ impl WorldMut<'_> {
     }
 
     pub fn reset_wars_on_defeat(&mut self, defeated: PlayerId) {
+        self.state.ever_defeated.insert(defeated.index());
         let turns = self.state.game_speed().half(10) as u32;
         let minor = self
             .state

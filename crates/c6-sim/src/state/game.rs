@@ -284,6 +284,7 @@ game_state! {
     pub(in crate::state) unit_moments: Vec<(PlayerId, UnitMoment)>,
     pub(in crate::state) railroads: Vec<(PlayerId, RailroadConnection)>,
     pub(in crate::state) active_player: PlayerId,
+    pub(in crate::state) ever_defeated: BitMask64,
     pub(in crate::state) revived_this_turn: BitMask64,
     pub(in crate::state) phase: Phase,
     pub(in crate::state) external_controllers: BitMask64,
@@ -426,6 +427,7 @@ impl GameState {
             created_relics: BitMask64::EMPTY,
             relic_history: Vec::new(),
             active_player: PlayerId::new(0),
+            ever_defeated: BitMask64::EMPTY,
             revived_this_turn: BitMask64::EMPTY,
             phase: Phase::Decisions,
             external_controllers: Default::default(),
@@ -891,20 +893,26 @@ impl GameState {
         if a == b {
             return false;
         }
-        self.diplomacy.at_war(a, b)
-            || self
-                .players
-                .get(a)
-                .zip(self.players.get(b))
-                .is_some_and(|(a, b)| {
-                    matches!(
-                        (a.kind, b.kind),
-                        (Barbarian, CityState | Major)
-                            | (CityState | Major, Barbarian)
-                            | (FreeCities, Major)
-                            | (Major, FreeCities)
-                    )
-                })
+        if self.diplomacy.at_war(a, b) {
+            return true;
+        }
+        // Defeat clears even the wars established at game start. Liberation
+        // does not declare them again.
+        if self.ever_defeated.contains(a.index()) || self.ever_defeated.contains(b.index()) {
+            return false;
+        }
+        self.players
+            .get(a)
+            .zip(self.players.get(b))
+            .is_some_and(|(a, b)| {
+                matches!(
+                    (a.kind, b.kind),
+                    (Barbarian, CityState | Major)
+                        | (CityState | Major, Barbarian)
+                        | (FreeCities, Major)
+                        | (Major, FreeCities)
+                )
+            })
     }
 
     fn resource_patron(&self, player: &Player) -> Option<&Player> {

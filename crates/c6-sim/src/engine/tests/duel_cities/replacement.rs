@@ -339,6 +339,13 @@ fn china_takes_bologna_then_rome_returns_the_seat_by_melee_and_liberation() {
     let r = stock_rules();
     let minor = PlayerId::new(3);
     let mut s = duel();
+    let barbarians = s
+        .players()
+        .iter()
+        .find(|(_, p)| p.kind == crate::state::PlayerKind::Barbarian)
+        .unwrap()
+        .0;
+    assert!(s.is_at_war(minor, barbarians));
     let city = capital(&s, minor);
     let plot = s.cities().get(city).unwrap().plot;
     let b = s.board();
@@ -426,6 +433,8 @@ fn china_takes_bologna_then_rome_returns_the_seat_by_melee_and_liberation() {
     assert!(c.has_building(BuildingKind::Palace));
     assert_eq!(s.effective_envoys(ROME, minor), 2);
     assert!(!s.is_at_war(CHINA, minor));
+    assert!(!s.is_at_war(barbarians, minor));
+    assert!(s.is_at_war(barbarians, CHINA));
     assert_eq!(
         crate::diplomacy::can_send_envoy(s, CHINA, minor),
         Err("influence blocked by declaration of war")
