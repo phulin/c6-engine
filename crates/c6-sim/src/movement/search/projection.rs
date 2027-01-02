@@ -88,7 +88,7 @@ impl Projection<'_> {
         let transit = self.policy.ignore_future && q.goal != Some(to);
         let theology = religious
             && (self.can_attack() && q.goal == Some(to)
-                || transit
+                || q.goal != Some(to)
                     && self.state.units_at(to).any(|id| {
                         self.state.units().get(id).is_some_and(|u| {
                             u.owner != self.u.owner
@@ -99,8 +99,8 @@ impl Projection<'_> {
                     }));
         if !district && !theology && !edge.occupants.enemy(profile.formations) {
             // A peaceful Apostle of the same faith occupies a stop but
-            // is not a rival for PathValid (Windows 59, 483026).
-            if religious && transit {
+            // is not a rival for PathValid (Windows 59, 483026 and 749533).
+            if religious && q.goal != Some(to) {
                 edge.occupants.allow_religious_transit();
             }
             return Some(false);
