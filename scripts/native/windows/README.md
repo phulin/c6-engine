@@ -31,6 +31,16 @@ GameCore registers its Lua libraries on the Windows Havok runtime.
 | 64 | Mongolia (Kublai Khan), Brazil, Greece (Gorgo), Scotland, Australia, Kongo | Brazil | Diplomatic | 477 | 478 |
 | 65 | Hungary, Arabia, Zulu, Netherlands, Japan, France (Magnificence) | Netherlands | Science | 455 | 456 |
 | 66 | Georgia, Gran Colombia, Māori, Poland, Egypt (Ramses), Babylon | Gran Colombia | Science | 452 | 453 |
+| 67 | Persia, Canada, Japan, Vietnam, Scythia, Brazil | Canada | Diplomatic | 361 | 362 |
+| 68 | Khmer, Egypt, Hungary, Russia, England, Maya | Maya | Science | 458 | 459 |
+| 69 | Indonesia, Rome, Gaul, America (Rough Rider), Spain, China (Kublai Khan) | Gaul | Science | 479 | 480 |
+| 70 | Germany, Ethiopia, Korea (Sejong), Greece (Pericles), Mali, Māori | Germany | Score | 501 | 501 |
+| 71 | Inca, Sweden, Zulu, France (Eleanor), Norway (Varangian), Georgia | Norway | Culture | 341 | 342 |
+| 72 | Aztec, Netherlands, Portugal, Poland, Macedon, Cree | Cree | Culture | 383 | 383 |
+| 73 | India (Chandragupta), Sumeria, Kongo, Australia, Scotland, Mongolia | Mongolia | Diplomatic | 422 | 423 |
+| 74 | Arabia, Nubia, Byzantium, Ottomans, Phoenicia, Mapuche | Nubia | Diplomatic | 482 | 483 |
+| 75 | Gran Colombia, Babylon, France, England (Eleanor), Korea, Greece (Gorgo) | Babylon | Diplomatic | 452 | 453 |
+| 76 | Egypt (Ramses), America (Bull Moose), China, Norway, Spain, Russia | China | Diplomatic | 423 | 423 |
 
 The host pins the standard database actions and file ordering. It supplies
 full content allowances. It does not run the front-end mod manager. See
