@@ -498,3 +498,16 @@ fn district_grants_follow_modifier_order_and_require_an_uncontaminated_host() {
         }
     }
 }
+
+#[test]
+fn medici_reinstates_the_trade_slot_without_repairing_the_market() {
+    let (mut sim, city, unit) = setup("giovanni_de_medici", Some(CommercialHub), |w, city| {
+        w.add_city_building(city, BuildingKind::Market);
+        w.pillage_building(city, BuildingKind::Market);
+    });
+    let before = economy::trade::trade_capacity(sim.state(), A);
+    activate(&mut sim, unit);
+    let c = sim.state().cities().get(city).unwrap();
+    assert!(c.pillaged_buildings.contains(BuildingKind::Market.index()));
+    assert_eq!(economy::trade::trade_capacity(sim.state(), A), before + 1);
+}

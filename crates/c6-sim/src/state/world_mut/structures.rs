@@ -19,6 +19,7 @@ pub(crate) struct InheritedPlot {
 
 fn clear_repair(city: &mut crate::state::City, kind: BuildingKind) {
     city.pillaged_buildings.remove(kind.index());
+    city.regranted_trade_slots.remove(kind.index());
     city.repair_plots.retain(|&(k, _)| k != kind);
     city.full_cost_repairs.remove(kind.index());
     if city.barrier_repair_credit.is_some_and(|(k, _)| k == kind) {

@@ -877,6 +877,8 @@ pub struct City {
     pub erased_consulate_faith: i32,
     pub buildings: BitMask128,
     pub pillaged_buildings: BitMask128,
+    /// Free construction can reinstate a trade slot without repairing the building.
+    pub regranted_trade_slots: BitMask128,
     /// Scottish Enlightenment grants for Scientists and Engineers, in that order.
     pub scottish_enlightenment: [u16; 2],
     pub lost_basilikoi_grants: u16,
@@ -1009,6 +1011,7 @@ impl City {
             pillaged_buildings: c6_core::BitMask128::EMPTY,
             scottish_enlightenment: [0; 2],
             lost_basilikoi_grants: 0,
+            regranted_trade_slots: c6_core::BitMask128::EMPTY,
             full_cost_repairs: c6_core::BitMask128::EMPTY,
             barrier_repair_credit: None,
             building_eras: Vec::new(),

@@ -724,6 +724,7 @@ impl WorldMut<'_> {
                 }
             } else {
                 city.pillaged_buildings.remove(kind.index());
+                city.regranted_trade_slots.remove(kind.index());
             }
             if let Some(plot) = city.building_plot(kind) {
                 self.update_appeal(plot, 1);
@@ -1307,8 +1308,14 @@ impl WorldMut<'_> {
             c.full_cost_repairs.insert(kind.index());
         });
     }
-    pub fn clear_city_building_repair_plot(&mut self, id: CityId, kind: BuildingKind) {
+    pub fn regrant_pillaged_building(&mut self, id: CityId, kind: BuildingKind) {
+        let trade_slot = self.rules().building(kind).grants_trade_route;
         self.update_city(id, |c| {
+            // PostCreateBuilding reapplies the source even though SetPillaged
+            // was never called (Windows 68, Medici at 992324).
+            if trade_slot {
+                c.regranted_trade_slots.insert(kind.index());
+            }
             c.repair_plots.retain(|&(k, _)| k != kind);
         });
     }

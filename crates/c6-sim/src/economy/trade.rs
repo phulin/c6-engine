@@ -156,7 +156,7 @@ pub fn trade_capacity(state: &GameState, actor: PlayerId) -> usize {
         // an operating Market despite the Lighthouse row's MustBeFunctioning=0.
         let has_trade_bldg = c.buildings.iter_ones().any(|bi| {
             let def = &rules.buildings[bi];
-            !c.pillaged_buildings.contains(bi)
+            (!c.pillaged_buildings.contains(bi) || c.regranted_trade_slots.contains(bi))
                 && def.grants_trade_route
                 && !def.trade_route_blocker.is_some_and(|market| {
                     c.has_operating_building(market)

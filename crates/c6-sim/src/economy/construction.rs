@@ -469,7 +469,7 @@ fn post_create_building(
         // PostCreateBuilding stamps the era and clears the construction
         // site. Only CheckIfBuildingFinished would clear pillage.
         let era = world.state().world_era();
-        world.clear_city_building_repair_plot(city, kind);
+        world.regrant_pillaged_building(city, kind);
         world.set_city_building_era(city, kind, (era != c6_rules::Era::Ancient).then_some(era));
     } else {
         commission(world, city, kind);

@@ -784,6 +784,7 @@ impl<'a> WorldMut<'a> {
                 city.erased_consulate_faith = 0;
                 city.trading_posts = Default::default();
                 // Transfer replays SetPillaged with fromCityTransfer, restoring repair credit.
+                city.regranted_trade_slots = Default::default();
                 city.full_cost_repairs = Default::default();
                 city.repair_plots.clear();
                 city.barrier_repair_credit = None;
