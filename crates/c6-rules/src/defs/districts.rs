@@ -64,6 +64,8 @@ pub struct DistrictDef {
     pub engineer_charge_percent: u8,
     /// XP2 definition order for target selection.
     pub collection_index: u8,
+    /// Base amenities read directly by City::Growth for completed districts.
+    pub entertainment: i32,
     pub entertainment_complex: bool,
     pub spy_travel_turns: Option<u8>,
     pub venue: Option<crate::Venue>,

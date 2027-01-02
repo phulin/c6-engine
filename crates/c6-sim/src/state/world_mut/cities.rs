@@ -429,16 +429,31 @@ impl WorldMut<'_> {
         self.update_district(id, |district| district.construction_cost = cost);
     }
 
-    pub fn complete_district(&mut self, id: DistrictId) {
-        if let Some(district) = self.state.districts.get_mut(id) {
-            let before = crate::state::reports::SightDistrict::from(&*district);
-            district.completed = true;
-            district.suspended_progress = 0;
-            district.suspended_fraction = 0;
-            if !before.completed {
-                self.district_activity(before);
-            }
+    /// Returns true for a newly completed district.
+    pub fn complete_district(&mut self, id: DistrictId) -> bool {
+        let Some(&site) = self.state.districts.get(id) else {
+            return false;
+        };
+        // The quest envoy falls between intrinsic entertainment (Windows
+        // 62, turn 363) and district requirements such as Classical Republic
+        // (73, turn 149). Its imports can redistribute luxuries immediately.
+        if !site.completed {
+            self.state.grant_district_entertainment(&site);
         }
+        let owner = self.state.cities.get(site.city).unwrap().owner;
+        crate::diplomacy::quests::complete(
+            self,
+            owner,
+            crate::state::quests::Quest::ZoneDistrict(site.kind),
+        );
+        let district = self.state.districts.get_mut(id).unwrap();
+        district.completed = true;
+        district.suspended_progress = 0;
+        district.suspended_fraction = 0;
+        if !site.completed {
+            self.district_activity((&site).into());
+        }
+        !site.completed
     }
 
     pub fn set_city_barrier_repair_credit(

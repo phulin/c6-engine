@@ -15,6 +15,7 @@ pub(crate) struct Structures {
     pub(super) power: Yields,
     pub(super) housing: i32,
     pub(super) amenities: i32,
+    pub(super) entertainment: i32,
     pub(super) powered_amenities: i32,
     pub(super) specialties: i32,
     pub(super) appeal_sites: i32,
@@ -190,6 +191,19 @@ impl Structures {
         }
     }
 
+    // Growth counts entertainment once per district type, even for dams.
+    pub(crate) fn add_entertainment(&mut self, kind: DistrictKind, amount: i32) -> bool {
+        if self
+            .districts
+            .iter()
+            .any(|(_, d)| d.kind == kind && d.completed && d.intact)
+        {
+            return false;
+        }
+        self.entertainment += amount;
+        true
+    }
+
     // Maintenance checks completion and damage independently across all
     // instances of a kind. The plant copies the last qualifying district.
     fn district_totals(&mut self, s: &GameState) {
@@ -208,10 +222,13 @@ impl Structures {
             }
         }
         completed.0 &= intact.0;
-        self.maintenance.districts = completed
-            .iter_ones()
-            .map(|i| s.rules().districts[i].maintenance)
-            .sum();
+        self.maintenance.districts = 0;
+        self.entertainment = 0;
+        for i in completed.iter_ones() {
+            let def = &s.rules().districts[i];
+            self.maintenance.districts += def.maintenance;
+            self.entertainment += def.entertainment;
+        }
     }
 
     pub(crate) fn district(&mut self, s: &GameState, c: &City, d: &District) {

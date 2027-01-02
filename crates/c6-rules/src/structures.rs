@@ -298,6 +298,12 @@ pub(crate) fn install(r: &mut Ruleset) {
                 _=>unreachable!("unknown district"),
             } - 1,
             engineer_charge_percent: if matches!(key, "canal"|"dam"|"aqueduct"|"bath"){20}else{0},
+            entertainment: match key {
+                "bath" | "dam" | "entertainment_complex" | "water_entertainment_complex" => 1,
+                "street_carnival" | "water_street_carnival" => 2,
+                "hippodrome" => 3,
+                _ => 0,
+            },
             entertainment_complex:key=="entertainment_complex",
             city_strength: match key {
                 "city_center"|"aqueduct"|"bath"|"dam"|"canal"|"preserve" => 0,
@@ -380,21 +386,6 @@ pub(crate) fn install(r: &mut Ruleset) {
             channel,
             predicate: Predicate::Always,
             op: ModifierOp::AddPercent(20),
-        });
-    }
-    // Base Entertainment stacks with the separate XP2 geothermal bonus.
-    for d in &mut r.districts {
-        let entertainment = match d.key.as_str() {
-            "bath" | "dam" | "entertainment_complex" | "water_entertainment_complex" => 1,
-            "street_carnival" | "water_street_carnival" => 2,
-            "hippodrome" => 3,
-            _ => continue,
-        };
-        d.modifiers.push(ModifierDef {
-            target: TargetKind::City,
-            channel: Channel::Amenities,
-            predicate: Predicate::Always,
-            op: ModifierOp::Add(entertainment),
         });
     }
     let district_id = |key: &str| r.districts.iter().find(|d| d.key == key).expect("district").kind;

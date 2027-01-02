@@ -751,7 +751,7 @@ pub(crate) fn city_totals(
 
     let (mut amenities, amenity_grants, garrison_amenities) =
         amenities::local_amenities(state, city, land);
-    amenities.non_luxury += structures.amenities;
+    amenities.non_luxury += structures.amenities + structures.entertainment;
     if powered {
         amenities.non_luxury += powered_amenities;
     }

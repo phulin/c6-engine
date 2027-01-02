@@ -521,6 +521,20 @@ impl GameState {
         self.derived_mut().structures = sites;
     }
 
+    // The district's own entertainment already counts for the quest
+    // reward, including if a new suzerain reprices the whole empire.
+    pub(super) fn grant_district_entertainment(&mut self, district: &super::District) {
+        let amount = self.rules().district(district.kind).entertainment;
+        if amount == 0 || district.pillaged {
+            return;
+        }
+        let city = district.city;
+        let host = Arc::make_mut(&mut self.derived_mut().structures[city.index()]);
+        if host.add_entertainment(district.kind, amount) {
+            self.change_amenities(city, amount);
+        }
+    }
+
     pub(super) fn district_grant_changed(&mut self, id: c6_core::DistrictId) {
         let Some(&d) = self.districts().get(id) else {
             return;

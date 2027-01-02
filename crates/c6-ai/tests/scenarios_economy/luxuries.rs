@@ -226,6 +226,53 @@ fn pillage_removes_new_supply_but_existing_imports_continue_until_war_or_expirat
 }
 
 #[test]
+fn district_quest_ranks_cities_with_entertainment_before_republic_amenities() {
+    use c6_sim::state::{
+        ProductionItem,
+        quests::{Assignment, Quest},
+    };
+    for (kind, expected) in [
+        (DistrictKind::WaterEntertainmentComplex, 0),
+        (DistrictKind::Government, 1),
+    ] {
+        scenario(&[PlayerKind::Major, PlayerKind::CityState], |w| {
+            let [capital, host, _, _, last] = [1, 5, 9, 13, 17].map(|x| found(w, A, x));
+            w.set_city_population(capital, 9);
+            found(w, B, 21);
+            w.set_resource(plot(21), ResourceKind::Diamonds);
+            w.set_government(A, GovernmentKind::ClassicalRepublic);
+            w.set_met(A, B);
+            w.add_envoys(A, B, 2);
+            w.assign_quest(Assignment {
+                actor: A,
+                minor: B,
+                objective: Quest::ZoneDistrict(kind),
+            });
+            if kind == DistrictKind::WaterEntertainmentComplex {
+                w.set_terrain(plot(6), Terrain::Coast, false);
+            }
+            // The quest's third envoy imports one luxury for five cities.
+            // Only direct entertainment breaks the tie with the last city.
+            economy::complete_item(
+                w,
+                host,
+                ProductionItem::District {
+                    kind,
+                    plot: plot(6),
+                },
+            );
+            assert_eq!(w.state().suzerain(B), Some(A));
+            let luxury = |id| w.state().cities().get(id).unwrap().luxury_amenities;
+            assert_eq!(
+                (luxury(host), luxury(last)),
+                (expected, 1 - expected),
+                "{kind:?}"
+            );
+        });
+    }
+}
+
+#[test]
 fn city_state_gifts_follow_the_patron_and_cannot_be_sold_or_stacked() {
     let (mut sim, ()) = setup(|w| {
         w.set_resource(plot(15), ResourceKind::Diamonds);
