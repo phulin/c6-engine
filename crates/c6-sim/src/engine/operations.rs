@@ -293,11 +293,23 @@ impl WorldMut<'_> {
             let u = self.unit(id);
             if u.movement >= crate::movement::individual_movement(self.state(), u) {
                 self.complete_operation(id);
-                // Deactivate only wakes ACTIVITY_OPERATION. An invalid
-                // request on a sleeping unit never reached Start.
-                if !continuing && previous.operation.is_none() && previous != UnitOrders::IDLE {
-                    self.set_unit_orders(id, previous);
-                }
+            }
+            // Replacing the front operation does not wake a waiting unit
+            // until Start succeeds. A failed swap can replace a held move.
+            let activity = previous.without_operation().activity;
+            if matches!(
+                activity,
+                crate::state::Activity::Sleep
+                    | crate::state::Activity::Skip
+                    | crate::state::Activity::Sentry
+            ) {
+                self.set_unit_orders(
+                    id,
+                    UnitOrders {
+                        activity,
+                        ..self.unit(id).orders
+                    },
+                );
             }
         }
         Ok(started && !continuing)
@@ -409,4 +421,30 @@ fn a_held_unit_that_spent_its_moves_keeps_a_failed_fortification() {
     let orders = sim.state().units().get(id).unwrap().orders;
     assert_eq!(orders.kind(), Some(Op::Fortify));
     assert_eq!(orders.activity, UnitOrders::SKIP.activity);
+}
+
+#[test]
+fn a_failed_swap_replacing_a_held_move_keeps_the_hold() {
+    let mut sim = crate::Simulator::new_stock(crate::MatchConfig::default()).unwrap();
+    let actor = sim.state().active_player();
+    let unit = sim.state().players().get(actor).unwrap().units[0];
+    let mut w = sim.world_mut();
+    let to = w.unit(unit).plot;
+    w.set_unit_movement(unit, c6_core::MovementPoints::ZERO);
+    w.set_unit_orders(
+        unit,
+        UnitOrders::held(Op::MoveTo {
+            destination: to,
+            mode: crate::state::MoveMode::Ordinary,
+        }),
+    );
+    let request = Command::Movement(M::SwapUnits {
+        unit,
+        to,
+        avoid_danger: false,
+    });
+    assert!(!sim.submit_operation(actor, request).unwrap());
+    let u = sim.state().units().get(unit).unwrap();
+    assert!(u.is_waiting());
+    assert!(matches!(u.orders.kind(), Some(Op::Swap { .. })));
 }
