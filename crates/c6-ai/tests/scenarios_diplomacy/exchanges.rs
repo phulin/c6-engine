@@ -363,7 +363,7 @@ fn artifacts_keep_provenance_and_require_an_archaeological_slot_even_when_traded
         w.record_archaeology_excavation(c6_sim::state::archaeology::Excavation {
             artifact,
             excavator: A,
-            citizen: c6_sim::state::intelligence::CitizenId(24),
+            citizen: Some(c6_sim::state::intelligence::CitizenId(24)),
         });
         (b, work.identity().unwrap(), artifact)
     });

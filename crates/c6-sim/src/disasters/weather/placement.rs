@@ -145,6 +145,6 @@ pub(super) fn name(w: &mut WorldMut<'_>, p: PlotId) -> Option<(PlayerId, u8)> {
     let player = nearest(s, p)?;
     Some((
         player,
-        crate::diplomacy::intelligence::citizen(w, player, false).0,
+        crate::diplomacy::intelligence::citizen(w, player, false)?.0,
     ))
 }

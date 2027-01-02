@@ -81,10 +81,16 @@ fn listener(
 /// XP2 NameManager shares the usage counters between agents, storms,
 /// archaeologists and gossip. CivilizationCitizenNames is ordered by row ID,
 /// with ten male rows followed by female rows for each of the two eras.
-pub(crate) fn citizen(w: &mut WorldMut<'_>, id: PlayerId, female: bool) -> CitizenId {
+pub(crate) fn citizen(w: &mut WorldMut<'_>, id: PlayerId, female: bool) -> Option<CitizenId> {
+    // NameManager returns before rolling for civilizations with no names.
+    // City-states can train archaeologists but have no citizen name rows.
+    let player = w.state().players().get(id)?;
+    if player.kind != crate::state::PlayerKind::Major {
+        return None;
+    }
     let count = w
         .rules()
-        .leader(w.state().players().get(id).unwrap().leader)
+        .leader(player.leader)
         .map_or(40, |l| l.citizen_names);
     let usage = w.state().intelligence().usage(id);
     let mut candidates = c6_core::BitMask64::EMPTY;
@@ -105,7 +111,7 @@ pub(crate) fn citizen(w: &mut WorldMut<'_>, id: PlayerId, female: bool) -> Citiz
     let index = w.draw_gameplay(candidates.iter_ones().count() as u32);
     let citizen = CitizenId(candidates.iter_ones().nth(index as usize).unwrap() as u8);
     w.record_citizen_name(id, citizen);
-    citizen
+    Some(citizen)
 }
 
 pub(crate) fn deactivate(w: &mut WorldMut<'_>, observer: PlayerId) {
@@ -146,7 +152,7 @@ pub(crate) fn deactivate(w: &mut WorldMut<'_>, observer: PlayerId) {
             // Even a drop to zero consumes the name draw.
             _ => {
                 let id = citizen(w, observer, source == Some(Source::Trait));
-                (level > 0).then_some(id)
+                id.filter(|_| level > 0)
             }
         };
         w.record_contact_knowledge(

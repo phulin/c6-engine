@@ -39,7 +39,7 @@ pub struct Artifact {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Assignment {
-    pub citizen: crate::state::intelligence::CitizenId,
+    pub citizen: Option<crate::state::intelligence::CitizenId>,
     pub unit: UnitId,
     pub city: CityId,
     pub museum: BuildingKind,
@@ -53,7 +53,7 @@ pub struct Assignment {
 pub struct Excavation {
     pub artifact: Artifact,
     pub excavator: PlayerId,
-    pub citizen: crate::state::intelligence::CitizenId,
+    pub citizen: Option<crate::state::intelligence::CitizenId>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

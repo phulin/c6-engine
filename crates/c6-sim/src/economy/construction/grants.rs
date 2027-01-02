@@ -106,7 +106,7 @@ pub(crate) fn grant_at_origin(
             }),
             ..Default::default()
         };
-        agent.citizen = Some(crate::diplomacy::intelligence::citizen(world, owner, false));
+        agent.citizen = crate::diplomacy::intelligence::citizen(world, owner, false);
         let mut ctx = Evaluation::for_player(world.state(), owner);
         ctx.target = Some(kind);
         if promotion || ctx.has_flag(c6_rules::RuleFlag::FreePromotion) {
