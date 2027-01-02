@@ -86,7 +86,7 @@ fn hellenistic_fusion_draws_independently_and_wonder_capture_heals_before_dispos
 }
 
 #[test]
-fn hypaspist_attacks_districts_and_gains_extra_support_after_military_tradition() {
+fn hypaspist_faces_districts_and_gains_extra_support_after_military_tradition() {
     for tradition in [false, true] {
         let (sim, (infantry, city)) = scenario(&[PlayerKind::Major; 2], |w| {
             macedon(w, A);
@@ -111,6 +111,19 @@ fn hypaspist_attacks_districts_and_gains_extra_support_after_military_tradition(
         assert_eq!(
             strength(true, Some(CombatTarget::City(city)), 7, 8) - strength(true, None, 7, 8),
             5
+        );
+        // Windows 72, turn 155. The city firing on the Hypaspist is a district.
+        assert_eq!(
+            evaluate_unit_strength(
+                sim.state(),
+                infantry,
+                false,
+                AttackMode::Ranged,
+                Some(CombatTarget::City(city)),
+                plot(8),
+                plot(7),
+            ),
+            43
         );
         assert_eq!(
             strength(false, None, 8, 7),

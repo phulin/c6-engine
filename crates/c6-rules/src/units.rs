@@ -485,7 +485,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             use crate::Predicate::*;
             unit.modifiers.push(crate::ModifierDef {
                 target:crate::TargetKind::Combat,channel:crate::Channel::CombatStrength,
-                predicate:All(vec![CombatAttacking,CombatVsCityOrDistrict]),op:crate::ModifierOp::Add(5),
+                predicate:CombatVsCityOrDistrict,op:crate::ModifierOp::Add(5),
             });
             unit.modifiers.push(crate::ModifierDef {
                 target:crate::TargetKind::Unit,channel:crate::Channel::SupportPercent,
