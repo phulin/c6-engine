@@ -117,8 +117,32 @@ impl WorldMut<'_> {
         self.state.climate.disasters.reactors.push(reactor);
     }
 
-    pub fn reset_reactor_age(&mut self, site: usize) {
-        self.state.climate.disasters.reactors[site].age = 0;
+    pub fn recommission_reactor(&mut self, site: usize) {
+        use crate::state::{ProductionItem::*, ProductionOrder};
+        let reactor = &mut self.state.climate.disasters.reactors[site];
+        reactor.age = 0;
+        let (id, kind) = (reactor.city, reactor.building);
+        let city = self.state.cities.get(id).unwrap();
+        if city.has_operating_building(kind) {
+            return;
+        }
+        // SetPillaged(false) restores 100% progress. Unlike finishing a
+        // repair order, the project consumes only its own production.
+        let item = Building(kind);
+        let cost = crate::economy::city_production_cost_hundredths(self.state, city, item);
+        let city = self.state.cities.get_mut(id).unwrap();
+        city.suspended
+            .retain(|o| o.item != RepairBuilding(kind) && o.item != item);
+        self.suspend_city_order(
+            id,
+            ProductionOrder {
+                item,
+                cost,
+                progress: cost,
+                fraction: 0,
+            },
+        );
+        self.set_city_building_pillaged(id, kind, false);
     }
 
     pub fn record_reactor_accident(&mut self, site: usize, turn: u32) {

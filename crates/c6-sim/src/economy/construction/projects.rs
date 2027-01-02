@@ -207,8 +207,7 @@ pub(super) fn finish(
                     .iter()
                     .position(|r| r.city == city_id && r.building == building)
                 {
-                    world.reset_reactor_age(i);
-                    world.add_city_building(city_id, building);
+                    world.recommission_reactor(i);
                 }
             }
             PlantProject::Convert { consume, create } => {
