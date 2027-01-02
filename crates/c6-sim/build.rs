@@ -437,6 +437,7 @@ fn itemized(channel: Channel) -> bool {
             | CityPower
             | UnitProductionPercent
             | CityUnitProductionPercent
+            | CityDistrictProductionPercent
             | BuildingProductionPercent
             | NonWonderProductionPercent
             | RiverCrossingBuildingProductionPercent

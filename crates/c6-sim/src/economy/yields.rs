@@ -648,6 +648,14 @@ fn production_kind_percent(
     let mut bonus = kilwa_q8;
     if order.and_then(crate::state::ProductionItem::unit).is_some() {
         bonus += ctx.production_bonus_q8(Channel::CityUnitProductionPercent);
+    } else if matches!(
+        order,
+        Some(
+            crate::state::ProductionItem::District { .. }
+                | crate::state::ProductionItem::RepairDistrict(_)
+        )
+    ) {
+        bonus += ctx.production_bonus_q8(Channel::CityDistrictProductionPercent);
     }
     (bonus * 100 + 128) >> 8
 }

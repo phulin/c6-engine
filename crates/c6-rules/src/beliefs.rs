@@ -301,7 +301,7 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
             All(vec![UnitEraAtMost(Era::Classical), MilitaryUnit]),
             25,
         )],
-        "city_patron_goddess" => vec![city(DistrictProductionPercent, NoSpecialtyDistrict, 25)],
+        "city_patron_goddess" => vec![city(CityDistrictProductionPercent, NoSpecialtyDistrict, 25)],
         "goddess_of_fire" => vec![plot(
             Any(vec![
                 Feature(crate::Feature::VolcanicSoil),

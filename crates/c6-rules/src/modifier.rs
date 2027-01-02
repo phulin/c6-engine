@@ -322,6 +322,7 @@ channels! {
     FavorPerWildcard: Flat,
     // Changes city output while training any unit, before queue multipliers.
     CityUnitProductionPercent: Percent,
+    CityDistrictProductionPercent: Percent,
     // Intrinsic melee and ranged ratings of corps and armies.
     FormationStrength: Flat,
     CultureOnBuildingPercent: Percent,

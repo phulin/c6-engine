@@ -141,7 +141,8 @@ impl WorldMut<'_> {
                     LocalYieldPercent
                     | YieldPercent
                     | ProductionPerCitizenQ8
-                    | CityUnitProductionPercent => output = true,
+                    | CityUnitProductionPercent
+                    | CityDistrictProductionPercent => output = true,
                     CityPower => power = true,
                     BuildingYieldChange
                     | BuildingYieldPercent

@@ -632,7 +632,7 @@ pub(crate) fn populate(def: &mut LeaderDef) {
         )],
         Leader::Dido => vec![
             city(
-                DistrictProductionPercent,
+                CityDistrictProductionPercent,
                 HasDistrict(DistrictKind::Government),
                 50,
             ),
