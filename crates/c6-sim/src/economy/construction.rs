@@ -731,6 +731,14 @@ pub(super) fn finish_district(
     let owner = world.state().cities().get(city_id).unwrap().owner;
     let id = queue::reserve_district(world, city_id, city_id, kind, plot);
     let original = !world.state().districts().get(id).unwrap().completed;
+    // The quest listener awards its envoy before district requirements
+    // activate. Imported luxuries still rank cities without the new
+    // Classical Republic amenity (Windows 73, turn 149).
+    crate::diplomacy::quests::complete(
+        world,
+        owner,
+        crate::state::quests::Quest::ZoneDistrict(kind),
+    );
     world.complete_district(id);
     super::building_policies::refresh(world, city_id);
     if original {

@@ -81,13 +81,6 @@ impl DistrictCounts {
 
     fn check(&self, w: &mut WorldMut<'_>, owner: PlayerId, kind: DistrictKind, plot: PlotId) {
         let r = w.rules();
-        // OnDistrictConstructed fires for surviving sites rebuilt on
-        // transfer as well as original construction, before boost checks.
-        crate::diplomacy::quests::complete(
-            w,
-            owner,
-            crate::state::quests::Quest::ZoneDistrict(kind),
-        );
         let Some(b) = &r.boosts else { return };
         let leader = r.leader(w.state().players().get(owner).unwrap().leader);
         let def = r.district(kind);
@@ -142,8 +135,14 @@ pub(crate) fn restored(w: &mut WorldMut<'_>, city: CityId) {
             continue;
         };
         if r.district(d.kind).role != DistrictRole::Center {
-            counts.add(r, d.kind);
-            counts.check(w, owner, d.kind, d.plot);
+            let (kind, plot) = (d.kind, d.plot);
+            crate::diplomacy::quests::complete(
+                w,
+                owner,
+                crate::state::quests::Quest::ZoneDistrict(kind),
+            );
+            counts.add(r, kind);
+            counts.check(w, owner, kind, plot);
         }
     }
     // CheckNumWonders listens to every building, including the first
