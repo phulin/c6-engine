@@ -3062,3 +3062,23 @@ fn an_apostle_can_project_a_later_arrival_in_a_hostile_city() {
     let path = q.ordered(apostle, goal, Policy::PROJECTED).unwrap();
     assert!(path.last().unwrap().turn > 0);
 }
+
+#[test]
+fn mana_uses_the_land_civilian_tag_for_great_people() {
+    let mut state = tactical_board();
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let owner = PlayerId::new(0);
+    w.set_leader(owner, Some(c6_rules::Leader::Kupe));
+    for (plot, kind, moves) in [
+        (51, UnitKind::GreatProphet, 2),
+        (52, UnitKind::GreatEngineer, 2),
+        (53, UnitKind::GreatGeneral, 4),
+    ] {
+        let sea = PlotId::new(plot);
+        w.set_terrain(sea, Terrain::Coast, false);
+        let id = spawn_unit(&mut w, owner, kind, sea, None);
+        w.set_unit_embarked(id, true);
+        assert_eq!(max_movement(w.state(), id), Mp::from_whole(moves));
+    }
+}
