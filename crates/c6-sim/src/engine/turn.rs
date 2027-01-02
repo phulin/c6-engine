@@ -287,7 +287,12 @@ impl Simulator {
                     kind @ (crate::state::UnitOperation::Fortify
                     | crate::state::UnitOperation::MoveTo { .. }),
                 )) => Some(UnitOrders::pending(kind)),
-                None if u.orders == UnitOrders::SKIP => Some(UnitOrders::IDLE),
+                // A failed replacement can leave HOLD on a pending order.
+                // Wake the unit without discarding the retry.
+                _ if u.orders.activity == crate::state::Activity::Skip => Some(UnitOrders {
+                    activity: crate::state::Activity::Awake,
+                    ..u.orders
+                }),
                 _ => None,
             };
             if let Some(order) = next {

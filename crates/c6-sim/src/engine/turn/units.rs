@@ -427,6 +427,12 @@ fn computer_fortification_waits_for_the_order_after_restoring_moves() {
     .unwrap();
     sim.execute(actor, fortify.clone()).unwrap();
     assert!(sim.state.units().get(unit).unwrap().is_waiting());
+    // Cancel and resubmit with no movement, as Tactical can do after
+    // reaching a garrison. The retry still carries HOLD until turn end.
+    sim.execute(actor, Command::Movement(MovementOrder::Cancel { unit }))
+        .unwrap();
+    assert!(!sim.submit_operation(actor, fortify.clone()).unwrap());
+    assert!(sim.state.units().get(unit).unwrap().is_waiting());
     sim.finish_unit_turn(actor);
     let u = sim.state.units().get(unit).unwrap();
     assert!(!u.is_waiting() && u.has_pending_operation());
