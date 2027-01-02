@@ -36,7 +36,7 @@ struct Node {
     parent: u32,
     known: u32,
     total: u32,
-    water_stop: bool,
+    no_refill: bool,
     // A full arrival records which directions might benefit from waiting.
     // The seventh bit covers all portal exits. Start conservatively on
     // first insertion and after a decrease.
@@ -174,7 +174,7 @@ impl Queue {
         let old = self.nodes[id as usize];
         // A cheaper parent changes the balance, but children in fog still
         // refill in the first discovery domain (Windows 60, 604544 and 61, 688244).
-        node.water_stop = old.water_stop;
+        node.no_refill = old.no_refill;
         node.at.embarked = old.at.embarked;
         self.nodes[id as usize] = node;
         if self.links[id as usize].next == NONE {
@@ -483,7 +483,7 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
             parent: NONE,
             total: 0,
             known: 0,
-            water_stop: false,
+            no_refill: false,
             retry: u8::MAX,
         },
         false,
@@ -663,7 +663,7 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
             let water = node.at.embarked || q.profile.lead.domain == c6_rules::Domain::Sea;
             cached_arrival(q, node.at, p, water, node.parent == NONE, Mp::ONE, Mp::MAX).map(
                 |(mut at, mp)| {
-                    if node.water_stop && node.at.remaining.is_zero() {
+                    if node.no_refill && node.at.remaining.is_zero() {
                         at.remaining = Mp::ZERO;
                     }
                     // Both endpoints are unknown. Outside exploration, the
@@ -705,7 +705,7 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
             }
             let flags = q.nav.flags(to);
             let known = flags.revealed();
-            let (at, score, water_stop) = if let Some((at, score)) = fog_step
+            let (at, score, no_refill) = if let Some((at, score)) = fog_step
                 && !known
                 && dir < 6
                 && !flags.explored()
@@ -719,7 +719,7 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                 if bounded && score >= *best {
                     continue;
                 }
-                (Arrival { plot: to, ..at }, score, node.water_stop)
+                (Arrival { plot: to, ..at }, score, node.no_refill)
             } else {
                 let masked = q.nav.masked_tile(to, flags);
                 let mut limit = Mp::MAX;
@@ -798,7 +798,7 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                     continue;
                 }
                 let mut departure = node.at;
-                let mut water_stop = false;
+                let mut no_refill = false;
                 // The cached price already includes terrain and river rules.
                 // Keep occupancy, control, domain changes and fog on ordered_step.
                 let (mut at, mut cost) = if let Some(raw) = cached
@@ -885,7 +885,7 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                     // pays the unused balance too and cannot avoid stacking or
                     // control here. Keep its pop and the normal settlement test.
                     retry |= SETTLE_ONLY;
-                    water_stop = node.water_stop;
+                    no_refill = node.no_refill;
                     let water =
                         departure.embarked || q.profile.lead.domain == c6_rules::Domain::Sea;
                     let Some(step) = cached_arrival(
@@ -933,15 +933,19 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                                 edge.from = edge.from.without_cliffs();
                                 let live = q.nav.beyond(to);
                                 if !live.water() || q.profile.lead.can_embark {
+                                    // A solo ship projects across unexplored land,
+                                    // but has no land moves on the next refill.
+                                    no_refill = !live.water()
+                                        && q.profile.lead.domain == c6_rules::Domain::Sea;
                                     edge.to = live.across_frontier(q.profile.lead.domain);
                                 } else {
                                     // A ship does not embark. Unknown ocean uses
                                     // the sea refill (Windows 53, 574320).
-                                    water_stop = q.profile.lead.domain == c6_rules::Domain::Land;
+                                    no_refill = q.profile.lead.domain == c6_rules::Domain::Land;
                                 }
                             }
                             (false, false) => {
-                                water_stop = node.water_stop;
+                                no_refill = node.no_refill;
                                 let domain = if departure.embarked {
                                     c6_rules::Domain::Sea
                                 } else {
@@ -967,9 +971,9 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                     };
                     step
                 };
-                // A formation without embarkation has a zero sea refill.
+                // The first unseen tile fixes the domain for deeper fog.
                 // Crossing the frontier still spends the current balance.
-                if water_stop && departure.remaining.is_zero() {
+                if no_refill && departure.remaining.is_zero() {
                     at.remaining = Mp::ZERO;
                 }
                 if planning {
@@ -1007,14 +1011,14 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                 } else {
                     add(node.known, score_step(q, mode, at, cost, flags, masked))
                 };
-                (at, score, water_stop)
+                (at, score, no_refill)
             };
             let child = Node {
                 at,
                 parent: id,
                 known: score,
                 total: score,
-                water_stop,
+                no_refill,
                 retry: u8::MAX,
             };
             if slot.0 == s.generation {
