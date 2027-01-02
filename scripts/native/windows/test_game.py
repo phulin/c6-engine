@@ -69,6 +69,17 @@ class Promises(unittest.TestCase):
         with self.assertRaises(ValueError):
             list(warning(choices, request, refund))
 
+    def test_refund_grievance_selects_the_refusing_player(self):
+        # Windows 74, 1638035 and 1638038
+        choices = [(5, "settlement", False), (2, "settlement", False)]
+        request = dict(owner=0, event_index=1638035)
+        refund = dict(owner=0, reason=9)
+        with self.assertRaises(ValueError):
+            list(warning(choices, request, refund))
+        ask, reply = warning(choices, request, refund, refused_by=2)
+        self.assertEqual((ask["target"], reply["owner"]), (2, 2))
+        self.assertEqual(choices, [(5, "settlement", False)])
+
     def test_current_reply_is_distinct_from_history(self):
         topic = -279009087
         fields = [
