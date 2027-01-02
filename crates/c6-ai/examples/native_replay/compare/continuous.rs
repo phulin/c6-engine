@@ -26,7 +26,7 @@ mod spies;
 
 enum Subject {
     Unit(UnitId, Option<(i64, bool)>),
-    DelayedMove(crate::archive::Unit),
+    DelayedMove(UnitId, Command, crate::archive::Unit),
     NestedUnit(UnitId),
     OpeningRebase(UnitId, u8),
     ReturnedLevy(String),
@@ -44,6 +44,7 @@ struct Run {
     controller: Arc<Recorded>,
     pending: Option<(u64, Subject)>,
     delayed_orders: HashMap<UnitId, i32>,
+    reinforcements: HashMap<UnitId, GameState>,
     displaced_orders: HashMap<UnitId, &'static str>,
 }
 
@@ -258,6 +259,7 @@ impl Run {
         // A delayed unit can retain an unstarted order until the roster
         // is swept. No cancel request is required (59, 1908923).
         self.delayed_orders.clear();
+        self.reinforcements.clear();
         // Windows records changes, but keeping the current government
         // after a civic unlock emits no order (56, Divine Right, turn 130).
         if self
@@ -1318,11 +1320,43 @@ impl Run {
                 Subject::ReturnedLevy(kind) => {
                     return self.sample(outcome.sample()?, &kind).map(|_| ());
                 }
-                Subject::DelayedMove(expected) => {
-                    if outcome.starts.as_deref() != Some(&[][..])
-                        || !outcome.sample()?.matches(&expected)
-                    {
-                        return Err("move on a delayed unit started or changed the unit".into());
+                Subject::DelayedMove(id, order, mut expected) => {
+                    let sample = outcome.sample()?;
+                    if outcome.starts.as_deref() != Some(&[][..]) {
+                        return Err("unexpected operation start on a delayed unit".into());
+                    }
+                    // A consumed reinforcement can still traverse its formation's
+                    // cached path (74, 1083855). Verify that movement from its
+                    // last live position without resurrecting it in the game.
+                    if sample.x >= 0 {
+                        let state = self
+                            .reinforcements
+                            .remove(&id)
+                            .ok_or("no pre-merge formation")?;
+                        let mut probe = Simulator::from_snapshot(state);
+                        probe
+                            .submit_operation(seat(expected.owner), order)
+                            .map_err(|e| format!("{e:?}"))?;
+                        let moved = probe
+                            .state()
+                            .units()
+                            .get(id)
+                            .ok_or("missing reinforcement")?;
+                        if actual(Some(moved)) != sample.values() || moved.has_pending_operation() {
+                            return Err(format!(
+                                "delayed movement expected {:?}, got {:?}",
+                                sample.values(),
+                                actual(Some(moved))
+                            )
+                            .into());
+                        }
+                        expected.x = (moved.plot.index() % 74) as i32;
+                        expected.y = (moved.plot.index() / 74) as i32;
+                        expected.moves = moved.movement.q8();
+                        expected.activity = "6b25012e".into();
+                    }
+                    if !sample.matches(&expected) {
+                        return Err("unexpected delayed unit result".into());
                     }
                     return Ok(());
                 }
@@ -1799,7 +1833,7 @@ impl Run {
                 // Tactical still visits delayed roster slots, including a
                 // reinforcement consumed by FormCorps. With moves left the
                 // invalid operation is removed immediately. An exhausted unit
-                // retains it until cleanup. Neither starts moving.
+                // retains it until cleanup. Neither emits UnitOperationStarted.
                 let before = a.before()?;
                 if name == "unit_operation"
                     && a.type_key.as_deref() == Some("UNITOPERATION_MOVE_TO")
@@ -1834,7 +1868,7 @@ impl Run {
                         expected.queue = Some(0);
                         expected.front = Some(-1);
                     }
-                    self.pending = Some((event, Subject::DelayedMove(expected)));
+                    self.pending = Some((event, Subject::DelayedMove(id, order, expected)));
                     return Ok(());
                 }
                 let request = if name == "unit_operation" {
@@ -1851,6 +1885,8 @@ impl Run {
                     // The successor never inherits this move.
                     let departing = match &order {
                         Command::Unit(c6_sim::UnitOrder::MergeUnits { reinforcement, .. }) => {
+                            self.reinforcements
+                                .insert(*reinforcement, self.sim.snapshot());
                             Some(*reinforcement)
                         }
                         _ if a.type_key.as_deref() == Some("UNITCOMMAND_UPGRADE") => Some(id),
@@ -2069,6 +2105,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
         works: HashMap::new(),
         pending: None,
         delayed_orders: HashMap::new(),
+        reinforcements: HashMap::new(),
         displaced_orders: HashMap::new(),
         schedule: Default::default(),
         running_raids: None,
