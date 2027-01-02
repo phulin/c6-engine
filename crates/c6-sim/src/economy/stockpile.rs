@@ -3,7 +3,7 @@
 use super::construction::OrderCheck;
 use crate::WorldMut;
 use crate::climate::{Usage, consume};
-use crate::modifiers::{self, Evaluation};
+use crate::modifiers::Evaluation;
 use crate::state::{City, GameState, Player, PlayerKind, ProductionItem};
 use c6_core::{CityId, EntityId, PlayerId, ResourceKind};
 use c6_rules::{Channel, ResourceClass, SpaceProject, TargetKind, WeaponProject};
@@ -415,21 +415,10 @@ fn with_grants(state: &GameState, player: &Player, mut gains: [i32; 64]) -> [i32
     let rules = state.rules();
     let actor = player.id;
     if state.has_city_state_bonus(actor, c6_rules::CityState::Hattusa) {
-        // Districts can extract stock, but Hattusa checks intact improvements
-        // on visible local resources. Existing stock and imports do not count.
-        let mut improved = c6_core::BitMask64::EMPTY;
-        for &city in &player.cities {
-            improved.0 |= modifiers::improved_types(
-                &Evaluation::for_city(state, city),
-                Some(ResourceClass::Strategic),
-            )
-            .0;
-        }
         for res in &rules.resources {
             if res.class == ResourceClass::Strategic
                 && state.sees_resource(player, res)
-                && (player.hattusa_first_import.contains(res.kind.index())
-                    || !improved.contains(res.kind.index()))
+                && !player.hattusa_improved.contains(res.kind.index())
             {
                 gains[res.kind.index()] += 2;
             }

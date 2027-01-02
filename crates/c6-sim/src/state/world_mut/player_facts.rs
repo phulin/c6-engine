@@ -104,19 +104,6 @@ impl WorldMut<'_> {
     }
 
     pub(super) fn revealed_deposits(&mut self, player: PlayerId, reveals: BitMask64) {
-        // Resource visibility enables Hattusa immediately. HasResourceImproved
-        // only updates on a change in the amount of that resource.
-        if self
-            .state
-            .has_city_state_bonus(player, c6_rules::CityState::Hattusa)
-        {
-            self.state
-                .players
-                .get_mut(player)
-                .unwrap()
-                .hattusa_first_import
-                .0 |= reveals.0;
-        }
         for i in 0..self.state.players.slot_count() {
             let id = PlayerId::from_index(i);
             if id != player && self.state.supplying_patron(id) != Some(player) {

@@ -1,7 +1,7 @@
 use super::{Player, WorldMut};
 
+use c6_core::{BitMask64, EntityId, UnitId};
 use c6_core::{CityId, CivicKind, GovernmentKind, PlayerId, PolicyKind, ResourceKind, TechKind};
-use c6_core::{EntityId, UnitId};
 use c6_rules::{Difficulty, PolicySlotKind};
 
 use c6_rules::{CityState, ModifierSource};
@@ -380,6 +380,26 @@ impl WorldMut<'_> {
         }
     }
 
+    // PlayerHasResourceImproved listens to OnPlayerResourcesChanged, not
+    // construction. The first collection after connecting a new deposit
+    // can include both extraction and Hattusa's existing grant.
+    pub(super) fn update_hattusa(&mut self, id: PlayerId, changed: BitMask64) {
+        if changed.0 == 0 || !self.state.has_city_state_bonus(id, CityState::Hattusa) {
+            return;
+        }
+        let player = self.state.players.get(id).unwrap();
+        let mut improved = 0;
+        for &city in &player.cities {
+            improved |= crate::modifiers::improved_types(
+                &crate::modifiers::Evaluation::for_city(self.state, city),
+                Some(c6_rules::ResourceClass::Strategic),
+            )
+            .0;
+        }
+        let mask = &mut self.state.players.get_mut(id).unwrap().hattusa_improved;
+        mask.0 = (mask.0 & !changed.0) | (improved & changed.0);
+    }
+
     pub fn spend_stockpile_cost(
         &mut self,
         id: PlayerId,
@@ -397,18 +417,23 @@ impl WorldMut<'_> {
         if reserve {
             p.change_reserved_resource(resource, -amount);
         }
-        p.hattusa_first_import.remove(resource.index());
         let stock = &mut p.strategic_stock[resource.index()];
         *stock = (*stock - amount).max(0);
+        self.update_hattusa(id, BitMask64::bit(resource.index()));
         self.state.touch_player(id);
         true
     }
     pub fn cap_stockpile(&mut self, id: PlayerId, cap: i32, held: [i32; 64]) {
+        let mut changed = BitMask64::EMPTY;
         self.update_player_if_present(id, |p| {
-            for (amount, reserved) in p.strategic_stock.iter_mut().zip(held) {
-                *amount = (*amount).min(cap + reserved);
+            for (i, (amount, reserved)) in p.strategic_stock.iter_mut().zip(held).enumerate() {
+                if *amount > cap + reserved {
+                    changed.insert(i);
+                    *amount = cap + reserved;
+                }
             }
         });
+        self.update_hattusa(id, changed);
     }
     pub fn record_resource_rates(&mut self, id: PlayerId, extracted: bool, rates: [i32; 64]) {
         self.update_player_if_present(id, |p| {
@@ -426,14 +451,16 @@ impl WorldMut<'_> {
         });
     }
     pub(crate) fn credit_stockpile(&mut self, id: PlayerId, gains: &[i32; 64]) {
+        let mut changed = BitMask64::EMPTY;
         self.update_player_if_present(id, |p| {
             for (i, (stock, &amount)) in p.strategic_stock.iter_mut().zip(gains).enumerate() {
                 if amount != 0 {
-                    p.hattusa_first_import.remove(i);
+                    changed.insert(i);
                 }
                 *stock += amount;
             }
         });
+        self.update_hattusa(id, changed);
     }
     pub fn settle_unit_upkeep(
         &mut self,
@@ -453,12 +480,16 @@ impl WorldMut<'_> {
         p.unit_demand = rates;
         let mut penalties = [0; 64];
         if pay {
+            let mut changed = BitMask64::EMPTY;
             let mut shortages = c6_core::BitMask64::EMPTY;
             for (i, (stock, needed)) in p.strategic_stock.iter_mut().zip(*demand).enumerate() {
                 if needed == 0 {
                     continue;
                 }
                 let paid = needed.min(*stock - held[i]);
+                if paid != 0 {
+                    changed.insert(i);
+                }
                 *stock -= paid;
                 demand[i] = paid;
                 if paid < needed {
@@ -469,6 +500,7 @@ impl WorldMut<'_> {
             }
             let any_shortage = !shortages.is_empty();
             p.shortages = shortages;
+            self.update_hattusa(id, changed);
             self.state.touch_player(id);
             return Some((penalties, any_shortage));
         }
@@ -487,6 +519,7 @@ impl WorldMut<'_> {
         } else {
             p.power_fuel.push((fuel, units));
         }
+        self.update_hattusa(id, BitMask64::bit(fuel.index()));
         self.state.touch_player(id);
     }
     pub fn award_competition(
@@ -666,9 +699,9 @@ impl WorldMut<'_> {
     }
     pub fn spend_strategic_stock(&mut self, id: PlayerId, resource: ResourceKind, amount: i32) {
         self.update_player_if_present(id, |p| {
-            p.hattusa_first_import.remove(resource.index());
             p.strategic_stock[resource.index()] -= amount;
         });
+        self.update_hattusa(id, BitMask64::bit(resource.index()));
     }
     pub(crate) fn first_post_boost(&mut self, id: PlayerId, owner: PlayerId) -> bool {
         self.state
@@ -729,14 +762,14 @@ impl WorldMut<'_> {
         amount: i32,
     ) {
         self.update_player_if_present(from, |p| {
-            p.hattusa_first_import.remove(resource.index());
             p.strategic_stock[resource.index()] =
                 (p.strategic_stock[resource.index()] - amount).max(0);
         });
         self.update_player_if_present(to, |p| {
-            p.hattusa_first_import.remove(resource.index());
             p.strategic_stock[resource.index()] += amount;
         });
+        self.update_hattusa(from, BitMask64::bit(resource.index()));
+        self.update_hattusa(to, BitMask64::bit(resource.index()));
     }
 
     pub fn multiply_gold_balance_percent(&mut self, id: PlayerId, percent: i64) {
@@ -1019,16 +1052,16 @@ impl WorldMut<'_> {
     }
     pub fn set_strategic_stock(&mut self, id: PlayerId, resource: ResourceKind, value: i32) {
         self.update_player_if_present(id, |p| {
-            p.hattusa_first_import.remove(resource.index());
             p.strategic_stock[resource.index()] = value;
         });
+        self.update_hattusa(id, BitMask64::bit(resource.index()));
     }
     pub fn change_strategic_stock(&mut self, id: PlayerId, resource: ResourceKind, delta: i32) {
         self.update_player_if_present(id, |p| {
-            p.hattusa_first_import.remove(resource.index());
             let n = &mut p.strategic_stock[resource.index()];
             *n = n.saturating_add(delta);
         });
+        self.update_hattusa(id, BitMask64::bit(resource.index()));
     }
     pub fn set_government_review(&mut self, id: PlayerId, value: crate::state::GovernmentReview) {
         self.update_player_if_present(id, |p| p.government_review = value);
@@ -1378,9 +1411,9 @@ impl WorldMut<'_> {
 
     pub fn change_resource_stock(&mut self, id: PlayerId, kind: ResourceKind, value: i32) {
         self.update_player(id, |p| {
-            p.hattusa_first_import.remove(kind.index());
             p.strategic_stock[kind.index()] = p.strategic_stock[kind.index()].saturating_add(value);
         });
+        self.update_hattusa(id, BitMask64::bit(kind.index()));
     }
 
     pub fn set_highest_melee_strength(&mut self, id: PlayerId, value: i16) {

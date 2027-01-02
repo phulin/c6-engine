@@ -13,17 +13,16 @@ impl WorldMut<'_> {
     /// Keep the old grant through peace, then no grant during declarations.
     /// War listeners can trigger another city's transition in this scope.
     pub(crate) fn align_patronage(&mut self, minor: PlayerId, previous: Option<PlayerId>) {
-        if let Some(old) = previous
-            && self.state.players.get(minor).and_then(|p| p.city_state)
-                == Some(c6_rules::CityState::Hattusa)
-            && let Some(player) = self.state.players.get_mut(old)
-        {
-            player.hattusa_first_import = c6_core::BitMask64::EMPTY;
-        }
         self.runtime.patron_transitions.push((minor, previous));
         crate::visibility::units::update_viewers(self, minor);
         crate::diplomacy::war::align_patronage(self, Some((minor, previous)));
         self.runtime.patron_transitions.pop();
+        if self.state.players.get(minor).and_then(|p| p.city_state)
+            == Some(c6_rules::CityState::Hattusa)
+            && let Some(owner) = self.state.suzerain(minor)
+        {
+            self.update_hattusa(owner, c6_core::BitMask64(u64::MAX));
+        }
         crate::visibility::units::update_viewers(self, minor);
     }
 
