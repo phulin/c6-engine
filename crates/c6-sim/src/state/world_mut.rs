@@ -1258,9 +1258,10 @@ impl<'a> WorldMut<'a> {
         if active {
             let old = self.state.diplomacy.get(a, b);
             self.state.diplomacy.refresh_agreements(a, b);
-            self.alliance_sight(a, b, old);
+            // Agreements::Enact calls SetHasAllied on the recipient.
+            // Their outgoing sight triggers first contacts and quests first.
+            self.alliance_sight(b, a, old);
             if alliance {
-                // Agreements::Enact calls SetHasAllied on the recipient.
                 self.pact_signal(b, a, true);
                 self.expel_allied_spies(a, b);
             }
