@@ -283,10 +283,10 @@ fn transfer_with_identity(
     world.set_erased_follower_yields(city, true);
     world.set_city_faiths(city, faiths);
     faith.changed(world, city);
-    // Power is rebuilt from surviving consumers and live sources. The new
-    // city can signal first power even before the next fuel dispatch.
-    world.set_city_power_demand(city);
-    economy::power::free_source_changed(world, city);
+    world.inherit_power_consumers(city);
+    if economy::power::free_power(world.state(), world.cities().get(city).unwrap()) > 0 {
+        economy::power::free_source_changed(world, city);
+    }
     economy::defenses::acquired(world, city, old);
     // A liberation or raze can follow immediately. Publish the transfer's
     // intermediate supply even if the final counts will match the opening.

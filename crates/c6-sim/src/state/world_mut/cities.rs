@@ -848,6 +848,22 @@ impl WorldMut<'_> {
         });
     }
 
+    // CopyBuildings does not copy the old city's required-power list.
+    // Consumers join on the new city's first power recalculation, after
+    // production, unless a power source changes first (Windows 60, 371).
+    pub(crate) fn inherit_power_consumers(&mut self, id: CityId) {
+        let rules = self.state.rules();
+        let c = self.state.cities.get_mut(id).unwrap();
+        c.power_demand = 0;
+        c.pending_power_changes = BitMask128::default();
+        for i in c.buildings.iter_ones() {
+            if !c.pillaged_buildings.contains(i) && rules.buildings[i].power_demand > 0 {
+                c.pending_power_changes.insert(i);
+            }
+        }
+        self.state.power_changed(id);
+    }
+
     pub fn set_city_power_demand(&mut self, id: CityId) {
         let rules = self.state.rules();
         if let Some(city) = self.state.cities.get_mut(id) {
