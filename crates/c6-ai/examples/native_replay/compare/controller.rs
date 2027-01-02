@@ -171,12 +171,27 @@ impl Recorded {
             }
             // UpdateSuzerain ends all old wars (including nested
             // minor peace calls) before declaring the new ones.
+            // An envoy can both remove a patron and install another.
+            // Match the common caller above those two branches, including
+            // peace and war declarations by the patrons' other city-states.
+            let Some(at) = peace
+                .callers
+                .iter()
+                .position(|site| matches!(site.as_str(), "2edc6e" | "2ed8fd"))
+            else {
+                return false;
+            };
+            let same_update = if peace.callers[at] == "2ed8fd" {
+                r.callers.iter().enumerate().any(|(i, site)| {
+                    site == "2ed8fd" && r.callers.get(i + 2) == peace.callers.get(at + 2)
+                })
+            } else {
+                r.callers.iter().any(|site| site == "2edc6e")
+            };
             r.step == peace.step
-                && peace.callers.get(1).is_some_and(|site| site == "2edc6e")
-                && (automatic_peace(r) && r.callers.iter().any(|site| site == "2edc6e")
-                    || r.name.as_deref() == Some("declare_war")
-                        && r.arg == Some(1348783716)
-                        && r.callers.get(1..) == peace.callers.get(1..))
+                && same_update
+                && (automatic_peace(r)
+                    || r.name.as_deref() == Some("declare_war") && r.arg == Some(1348783716))
         };
         t.observations
             .iter()

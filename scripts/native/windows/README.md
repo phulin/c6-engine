@@ -6,7 +6,7 @@ Small Pangaea (74 × 46), Prince, hotseat, six AI majors on separate teams,
 nine city-states, free cities and barbarians. Each game starts with its
 own map, gameplay stream and native player configuration.
 
-For seeds 52–61, Windows GameCore generates the map, chooses city-states,
+For seeds 52–66, Windows GameCore generates the map, chooses city-states,
 initializes the game and plays it through victory. Each game includes the
 24 gameplay packs in `content.py`, including both expansions, the personas,
 Julius Caesar and all six Leader Pass packs. Optional modes stay off.
@@ -26,6 +26,11 @@ GameCore registers its Lua libraries on the Windows Havok runtime.
 | 59 | Arabia, Germany, England, Māori, Scythia, Kongo | Arabia | Diplomatic | 443 | 443 |
 | 60 | Ottomans, Mali, Phoenicia, China, France (Eleanor), Greece (Pericles) | Greece | Diplomatic | 430 | 431 |
 | 61 | England (Eleanor), France, Norway, Inca, Korea, Gran Colombia | Korea | Diplomatic | 430 | 431 |
+| 62 | India (Chandragupta), Canada, Macedon, Sweden, Phoenicia, Vietnam | Macedon | Science | 446 | 447 |
+| 63 | Korea, Ethiopia, Portugal, Rome, Spain, Aztec | Korea | Science | 463 | 463 |
+| 64 | Mongolia (Kublai Khan), Brazil, Greece (Gorgo), Scotland, Australia, Kongo | Brazil | Diplomatic | 477 | 478 |
+| 65 | Hungary, Arabia, Zulu, Netherlands, Japan, France (Magnificence) | Netherlands | Science | 455 | 456 |
+| 66 | Georgia, Gran Colombia, Māori, Poland, Egypt (Ramses), Babylon | Gran Colombia | Science | 452 | 453 |
 
 The host pins the standard database actions and file ordering. It supplies
 full content allowances. It does not run the front-end mod manager. See
