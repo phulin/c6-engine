@@ -824,7 +824,10 @@ impl crate::WorldMut<'_> {
         if let Some(to) = fallback
             && let Some(u) = self.state().units().get(unit)
             && u.owner == actor
-            && movement::orders::crowded(self.state(), u)
+            // A rival Missionary does not count as a friendly stack, but
+            // still rules out ending an attack there (Windows 70, 2354858).
+            && (movement::orders::crowded(self.state(), u)
+                || !movement::placement::valid_at(self.state(), u, u.plot))
         {
             let mut w = self.reborrow();
             movement::placement::relocate(&mut w, unit, to);
