@@ -35,7 +35,7 @@ impl WorldMut<'_> {
         };
         let owner = c.owner;
         let b = &mut self.state.board;
-        b.excluded_coast_bonuses.retain(|&(p, k)| {
+        b.pre_flood_effects.retain(|&(p, k)| {
             k != c6_rules::ModifierSource::Building(kind) || b.city_owner[p.index()] != city
         });
         let def = self.state.rules().building(kind);
@@ -986,7 +986,7 @@ impl WorldMut<'_> {
                 b.submerged_land_domain.remove(i);
                 b.retained_tundra.retain(|&plot| plot != p);
                 b.inland_auckland.retain(|&(_, plot)| plot != p);
-                b.excluded_coast_bonuses.retain(|&(plot, _)| plot != p);
+                b.pre_flood_effects.retain(|&(plot, _)| plot != p);
             }
             b.district[i] = district;
             b.wonder[i] = wonder;
@@ -1178,10 +1178,13 @@ impl WorldMut<'_> {
     }
 
     fn wonder_changed(&mut self, id: CityId, kind: WonderKind, plot: PlotId) {
-        if kind == WonderKind::HalicarnassusMausoleum {
+        if matches!(
+            kind,
+            WonderKind::HalicarnassusMausoleum | WonderKind::StBasilsCathedral
+        ) {
             self.state
                 .board
-                .excluded_coast_bonuses
+                .pre_flood_effects
                 .retain(|&(_, source)| source != c6_rules::ModifierSource::Wonder(kind));
         }
         self.state.board.initialize_appeal(plot, 1);

@@ -62,7 +62,7 @@ impl WorldMut<'_> {
             {
                 self.state
                     .board
-                    .excluded_coast_bonuses
+                    .pre_flood_effects
                     .push((p, ModifierSource::Building(lighthouse)));
             }
             if let Some(owner) = self.state.board.owner(p)
@@ -93,16 +93,22 @@ impl WorldMut<'_> {
         {
             self.state.board.retained_tundra.push(plot);
         }
-        // The Mausoleum attaches its Coast requirement when it gains
-        // the plot, just like the harbor buildings (Windows 69, T441).
-        let mausoleum = WonderKind::HalicarnassusMausoleum;
-        if let Some(city) = self.state.operating_wonder_city(mausoleum)
-            && self.state.board.city_owner(plot) == Some(city)
-        {
-            self.state
-                .board
-                .excluded_coast_bonuses
-                .push((plot, ModifierSource::Wonder(mausoleum)));
+        // Existing coast grants stay off and existing tundra grants
+        // stay on until reattachment (Windows 69, turns 441 and 456).
+        for wonder in [
+            WonderKind::HalicarnassusMausoleum,
+            WonderKind::StBasilsCathedral,
+        ] {
+            if let Some(city) = self.state.operating_wonder_city(wonder)
+                && self.state.board.city_owner(plot) == Some(city)
+                && (wonder != WonderKind::StBasilsCathedral
+                    || self.state.board.terrain(plot) == c6_rules::Terrain::Tundra)
+            {
+                self.state
+                    .board
+                    .pre_flood_effects
+                    .push((plot, ModifierSource::Wonder(wonder)));
+            }
         }
         let b = &mut self.state.board;
         b.flooded.remove(plot.index());
@@ -112,7 +118,7 @@ impl WorldMut<'_> {
             use c6_core::BuildingKind::*;
             for kind in [Lighthouse, Shipyard, Seaport, Aquarium, StaveChurch] {
                 if city.has_operating_building(kind) {
-                    b.excluded_coast_bonuses
+                    b.pre_flood_effects
                         .push((plot, ModifierSource::Building(kind)));
                 }
             }

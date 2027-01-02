@@ -206,9 +206,9 @@ pub struct Board {
     pub(crate) retained_tundra: Vec<PlotId>,
     /// Land when Auckland attached, now submerged.
     pub(crate) inland_auckland: Vec<(PlayerId, PlotId)>,
-    /// PlotTerrainTypeMatches returns NeverMet on land. Existing coast
-    /// bonuses stay ineligible until the source or plot is reattached.
-    pub(crate) excluded_coast_bonuses: Vec<(PlotId, c6_rules::ModifierSource)>,
+    /// Terrain requirements resolved before submergence retain their
+    /// original result until the source or plot is reattached.
+    pub(crate) pre_flood_effects: Vec<(PlotId, c6_rules::ModifierSource)>,
     /// 6-bit edge mask: bit `dir as u8` is 1 iff a river lies along that hex edge.
     pub(in crate::state) river_mask: Vec<u8>,
     #[serde(default)]
@@ -279,7 +279,7 @@ impl Board {
             inland_districts: Vec::new(),
             retained_tundra: Vec::new(),
             inland_auckland: Vec::new(),
-            excluded_coast_bonuses: Vec::new(),
+            pre_flood_effects: Vec::new(),
             river_mask: vec![0u8; n],
             floodplains: Vec::new(),
             cliff_mask: vec![0u8; n],
@@ -425,7 +425,7 @@ impl Board {
     pub(in crate::state) fn annex(&mut self, p: PlotId, owner: PlayerId) {
         let i = p.index();
         self.submerged_land_domain.remove(i);
-        self.excluded_coast_bonuses.retain(|&(plot, _)| plot != p);
+        self.pre_flood_effects.retain(|&(plot, _)| plot != p);
         self.outside_improvements.retain(|&id| id != p);
         if self.owner[i] != owner {
             self.retained_tundra.retain(|&plot| plot != p);

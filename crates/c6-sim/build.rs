@@ -67,7 +67,14 @@ fn key(m: &CompiledModifier) -> String {
 fn requirements(m: &CompiledModifier) -> String {
     let d = &m.def;
     let mut check = conditions::condition(&d.predicate);
-    if matches!(
+    if m.source == ModifierSource::Wonder(c6_core::WonderKind::StBasilsCathedral)
+        && d.target == TargetKind::Plot
+    {
+        let source = source(m.source);
+        check = format!(
+            "({check} || self.plot.is_some_and(|p|self.state.board().is_submerged(p) && self.state.board().pre_flood_effects.contains(&(p,{source}))))"
+        );
+    } else if matches!(
         m.source,
         ModifierSource::Building(_)
             | ModifierSource::Wonder(c6_core::WonderKind::HalicarnassusMausoleum)
@@ -82,7 +89,7 @@ fn requirements(m: &CompiledModifier) -> String {
         };
         if let Some(p) = plot {
             check = format!(
-                "{p}.is_none_or(|p|!self.state.board().excluded_coast_bonuses.contains(&(p,{source}))) && {check}"
+                "{p}.is_none_or(|p|!self.state.board().pre_flood_effects.contains(&(p,{source}))) && {check}"
             );
         }
     }
