@@ -28,7 +28,7 @@ enum Subject {
     Unit(UnitId, Option<(i64, bool)>),
     DelayedMove(crate::archive::Unit),
     NestedUnit(UnitId),
-    OpeningRebase(UnitId),
+    OpeningRebase(UnitId, u8),
     ReturnedLevy(String),
     Spy(spies::Call),
 }
@@ -196,7 +196,7 @@ impl Run {
             // result is read. Later rolls are checked at their own rows.
             && (u64::from(cursor.call_count()) < expected
                 || u64::from(cursor.call_count()) > expected
-                    && !matches!(self.pending, Some((_, Subject::NestedUnit(_) | Subject::ReturnedLevy(_) | Subject::OpeningRebase(_)))))
+                    && !matches!(self.pending, Some((_, Subject::NestedUnit(_) | Subject::ReturnedLevy(_) | Subject::OpeningRebase(..)))))
         {
             return Err(format!("expected {expected} draws, got {}", cursor.call_count()).into());
         }
@@ -1222,7 +1222,7 @@ impl Run {
                     if a.phase.as_deref() == Some("opening")
                         && a.callers.get(2).is_some_and(|v| v == "379a5e")
                     {
-                        Subject::OpeningRebase(id)
+                        Subject::OpeningRebase(id, a.before()?.attacks)
                     } else {
                         Subject::NestedUnit(id)
                     },
@@ -1260,15 +1260,19 @@ impl Run {
             }
             let (id, request) = match subject {
                 Subject::NestedUnit(id) => (id, None),
-                Subject::OpeningRebase(id) => {
+                Subject::OpeningRebase(id, attacks) => {
                     // Disabled airfields evacuate before the opening movement refresh.
                     // Check the exhaustion and the refreshed budget independently.
                     let sample = outcome.sample()?;
                     let mut want = sample.values();
                     let state = self.sim.state();
-                    if sample.moves != 0 || state.flight(id).is_none_or(|f| f.patrol.is_some()) {
+                    if sample.attacks != attacks
+                        || sample.moves != 0
+                        || state.flight(id).is_none_or(|f| f.patrol.is_some())
+                    {
                         return Err("invalid automatic rebase".into());
                     }
+                    want[2] = i64::from(sample.max_attacks.ok_or("missing max attacks")?);
                     want[1] = i64::from(
                         c6_core::MovementPoints::from_whole(
                             sample.max_moves.ok_or("missing max moves")?,
