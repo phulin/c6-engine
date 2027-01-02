@@ -43,6 +43,9 @@ static void snapshot(void *context, int final) {
             gzwrite(f, (void *)out[1], (unsigned)out[2]) != (int)out[2] || gzclose(f))
             ExitProcess(122);
     }
+    // A reader following the live trace must see every input up to this save.
+    if (fflush(deals) || fflush(origins) || fflush(draws) || (routes && fflush(routes)))
+        ExitProcess(124);
     row("frame");
     fprintf(trace, ",\"file\":\"%s\",\"size\":%llu,\"terminal\":%s,\"units\":[", file, out[2],
             final ? "true" : "false");
