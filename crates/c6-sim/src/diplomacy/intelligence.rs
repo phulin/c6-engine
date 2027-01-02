@@ -21,7 +21,7 @@ pub fn sources(s: &GameState, observer: PlayerId, target: PlayerId) -> Visibilit
             .players()
             .get(target)
             .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
-        || !s.players().get(observer).is_some_and(|p| p.alive)
+        || s.players().get(observer).is_none()
     {
         return active;
     }
@@ -113,7 +113,7 @@ pub(crate) fn deactivate(w: &mut WorldMut<'_>, observer: PlayerId) {
         .state()
         .players()
         .get(observer)
-        .is_some_and(|p| p.kind == PlayerKind::Major && p.alive)
+        .is_some_and(|p| p.kind == PlayerKind::Major)
     {
         return;
     }

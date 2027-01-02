@@ -89,8 +89,8 @@ impl Simulator {
         }
     }
 
-    /// Run one selected player's opening. An eliminated player may yield
-    /// directly to the next player. Repeated calls cannot grant income twice.
+    /// Run one opening. Even a player eliminated by a loyalty flip during
+    /// this opening still owns the turn until the closing handoff.
     pub fn activate_selected(&mut self) -> Result<(), crate::CommandError> {
         if self.state.phase() != Phase::Starting {
             return Err("no player awaiting activation".into());
@@ -98,11 +98,6 @@ impl Simulator {
         let actor = self.state.active_player();
         self.world_mut().set_phase(Phase::Decisions);
         self.begin_activation(actor);
-        if self.state.phase() != Phase::Finished
-            && self.state.players().get(actor).is_some_and(|p| !p.alive)
-        {
-            self.advance_roster(actor);
-        }
         Ok(())
     }
 
@@ -111,14 +106,17 @@ impl Simulator {
         while self.state.phase() == Phase::Starting {
             let actor = self.state.active_player();
             self.activate_selected()?;
-            if self.state.phase() == Phase::Decisions
-                && self.state.players().get(actor).is_some_and(|p| {
-                    p.kind == PlayerKind::FreeCities
-                        && p.cities.is_empty()
-                        && p.units.is_empty()
-                        && p.current_tech.is_some()
-                        && p.current_civic.is_some()
-                })
+            if self.state.phase() != Phase::Decisions {
+                continue;
+            }
+            let p = self.state.players().get(actor).unwrap();
+            if !p.alive {
+                self.finish_activation(actor);
+            } else if p.kind == PlayerKind::FreeCities
+                && p.cities.is_empty()
+                && p.units.is_empty()
+                && p.current_tech.is_some()
+                && p.current_civic.is_some()
             {
                 self.advance_roster(actor);
             }

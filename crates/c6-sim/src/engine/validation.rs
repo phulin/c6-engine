@@ -45,6 +45,14 @@ impl Dispatch<'_> {
             .get(actor)
             .ok_or(CommandError::PlayerEliminated)?;
         if !player.alive {
+            if matches!(command, Command::EndTurn | Command::ForceEndTurn)
+                && s.phase() == Phase::Decisions
+            {
+                if let Some(sim) = self.commit() {
+                    sim.finish_activation(actor);
+                }
+                return Ok(true);
+            }
             return Err(CommandError::PlayerEliminated);
         }
 
