@@ -395,6 +395,7 @@ pub struct Player {
     /// Regions that intersect the radius of a city founded by this player.
     #[serde(default)]
     pub primary_regions: Vec<u16>,
+    pub(crate) free_city_sightings: Vec<(UnitId, PlotId)>,
     pub(crate) free_city_threats: Vec<UnitId>,
     pub units: Vec<UnitId>,
     pub(in crate::state) instances: crate::state::instances::Instances,
@@ -617,6 +618,7 @@ impl super::GameState {
             improvements_built: 0,
             cities: Vec::new(),
             primary_regions: Vec::new(),
+            free_city_sightings: Vec::new(),
             free_city_threats: Vec::new(),
             units: Vec::new(),
             instances: Default::default(),

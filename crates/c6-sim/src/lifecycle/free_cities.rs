@@ -3,7 +3,7 @@
 use crate::WorldMut;
 use crate::state::{GameState, PlayerKind, ProductionItem, entities::FreeCity};
 use crate::{combat, economy, movement, visibility};
-use c6_core::{CityId, PlayerId, UnitId};
+use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::barbarians::RecruitTag;
 use std::cmp::Reverse;
 
@@ -147,33 +147,50 @@ fn needs_repair(state: &crate::state::GameState, city: CityId) -> bool {
 
 // FreeCities runs at priority four. Targets refreshes afterwards. The next
 // reinforcement checks live locations of these previously classified units.
-fn collect_threats(state: &GameState, actor: PlayerId) -> Vec<UnitId> {
+fn collect_threats(
+    state: &GameState,
+    actor: PlayerId,
+    sightings: &mut Vec<(UnitId, PlotId)>,
+) -> Vec<UnitId> {
     let player = state.players().get(actor).unwrap();
     let b = state.board();
     let g = b.geometry();
     let r = state.rules();
+    // GetUnseenUnits uses the live position of a combat unit observed
+    // one survey ago, provided it has moved at most two tiles (59, 227).
+    let unseen = player.free_city_sightings.iter().filter_map(|&(id, last)| {
+        let u = state.units().get(id)?;
+        (u.hp > 0
+            && state.is_at_war(actor, u.owner)
+            && !player.visible.contains(u.plot.index())
+            && g.distance(last, u.plot) <= 2)
+            .then_some((u, u.plot))
+    });
     visibility::observed_units(state, player)
+        .filter(|(u, plot)| {
+            let d = r.unit(u.kind);
+            if !state.is_at_war(actor, u.owner) || d.domain == c6_rules::Domain::Air {
+                return false;
+            }
+            if d.melee > 0 && d.on_primary_layer() {
+                sightings.push((u.id, *plot));
+            }
+            if b.district(*plot)
+                .and_then(|id| state.districts().get(id))
+                .is_some_and(|site| site.completed && r.district(site.kind).defensible)
+            {
+                return false;
+            }
+            d.is_combat()
+                || d.formation == c6_rules::FormationClass::Support
+                    && !state.units_at(*plot).any(|id| {
+                        let def = r.unit(state.units().get(id).unwrap().kind);
+                        id != u.id && (def.on_primary_layer() || def.flags.is_trader)
+                    })
+        })
+        .chain(unseen)
         .filter_map(|(u, plot)| {
             let d = r.unit(u.kind);
-            if d.domain == c6_rules::Domain::Air
-                || actor == u.owner
-                || b.district(plot)
-                    .and_then(|id| state.districts().get(id))
-                    .is_some_and(|site| site.completed && r.district(site.kind).defensible)
-            {
-                return None;
-            }
-            // Targets asks GetBestDefender for visible foreign combat units.
-            // Only the fallback for a lone support unit requires war.
-            let support = d.formation == c6_rules::FormationClass::Support
-                && state.is_at_war(actor, u.owner)
-                && !state.units_at(plot).any(|id| {
-                    let def = r.unit(state.units().get(id).unwrap().kind);
-                    id != u.id && (def.on_primary_layer() || def.flags.is_trader)
-                });
-            if !d.is_combat() && !support {
-                return None;
-            }
             player
                 .cities
                 .iter()
@@ -279,7 +296,9 @@ pub(crate) fn activate(w: &mut WorldMut<'_>, actor: PlayerId) {
             );
         }
     }
-    w.set_free_city_threats(actor, collect_threats(w.state(), actor));
+    let mut sightings = Vec::new();
+    let threats = collect_threats(w.state(), actor, &mut sightings);
+    w.set_free_city_threats(actor, threats, sightings);
 }
 
 // FreeCities::OnTurnActivate checks each queue before recruiting at the

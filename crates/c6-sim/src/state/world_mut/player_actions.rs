@@ -692,8 +692,15 @@ impl WorldMut<'_> {
         }
     }
 
-    pub(crate) fn set_free_city_threats(&mut self, id: PlayerId, units: Vec<c6_core::UnitId>) {
-        self.state.players.get_mut(id).unwrap().free_city_threats = units;
+    pub(crate) fn set_free_city_threats(
+        &mut self,
+        id: PlayerId,
+        units: Vec<c6_core::UnitId>,
+        sightings: Vec<(c6_core::UnitId, c6_core::PlotId)>,
+    ) {
+        let p = self.state.players.get_mut(id).unwrap();
+        p.free_city_threats = units;
+        p.free_city_sightings = sightings;
         self.state.touch_player(id);
     }
     pub fn add_primary_regions(&mut self, id: PlayerId, regions: &[u16]) {
