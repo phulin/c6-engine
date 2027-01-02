@@ -1068,6 +1068,29 @@ impl Run {
             }
             return Ok(());
         }
+        // Stamford Raffles removes envoys one at a time. The temporary
+        // patrons' wars end with the city-state inside the same activation.
+        if (a.name.as_deref() == Some("declare_war") && a.arg == Some(1348783716)
+            || super::controller::automatic_peace(a))
+            && let Some(parent) = self.controller.parent(a)
+            && parent.type_key.as_deref() == Some("UNITCOMMAND_ACTIVATE_GREAT_PERSON")
+        {
+            let state = self.sim.state();
+            for raw in [
+                a.owner.ok_or("missing owner")?,
+                a.choice.ok_or("missing target")?.try_into()?,
+            ] {
+                let id = seat(raw);
+                if state
+                    .players()
+                    .get(id)
+                    .is_some_and(|p| !p.alive && p.cities.is_empty())
+                    && state.suzerain(id).is_none()
+                {
+                    return Ok(());
+                }
+            }
+        }
         // These are nested consequences of a declaration or envoy change.
         // DeclareWarOn is recorded before CanDeclareWarOn runs.
         if a.name.as_deref() == Some("declare_war") {

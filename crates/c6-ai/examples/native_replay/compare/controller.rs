@@ -134,6 +134,15 @@ impl Recorded {
             .map(|i| (i, &self.data.events[i])))
     }
 
+    pub(super) fn parent(&self, effect: &Event) -> Option<&Event> {
+        let parent = effect.parent_action.as_ref().copied()?;
+        let events = &self.data.events;
+        let i = events
+            .binary_search_by_key(&u64::from(parent), |r| r.event_index)
+            .ok()?;
+        Some(&events[i])
+    }
+
     // Only the later orders pass can confirm a failed controller bid.
     // Inspect the same activation without consuming the replacement.
     pub(super) fn retries_production(&self, request: &Event) -> bool {
