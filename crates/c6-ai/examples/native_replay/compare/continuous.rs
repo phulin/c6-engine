@@ -1609,17 +1609,30 @@ impl Run {
                     }),
                 )
             }
-            "offer_delegation" | "offer_embassy" => self.issue(
-                actor,
-                Command::Diplomacy(DiplomacyOrder::OfferMission {
-                    target: seat(a.target.ok_or("missing target")?.try_into()?),
-                    mission: if name == "offer_delegation" {
-                        DiplomaticMission::Delegation
-                    } else {
-                        DiplomaticMission::Embassy
-                    },
-                }),
-            ),
+            "offer_delegation" | "offer_embassy" => {
+                let target = seat(a.target.ok_or("missing target")?.try_into()?);
+                let mission = if name == "offer_delegation" {
+                    DiplomaticMission::Delegation
+                } else {
+                    DiplomaticMission::Embassy
+                };
+                // Losing the last city during opening doesn't stop the native
+                // controller. A refused proposal never reaches the treasury.
+                if actor == s.active_player() && s.players().get(actor).is_some_and(|p| !p.alive) {
+                    use c6_sim::runtime::Controller;
+                    return match self
+                        .controller
+                        .diplomatic_proposal(s, target, actor, mission)
+                    {
+                        Some(false) => Ok(()),
+                        _ => Err("expected refusal of defeated player's proposal".into()),
+                    };
+                }
+                self.issue(
+                    actor,
+                    Command::Diplomacy(DiplomacyOrder::OfferMission { target, mission }),
+                )
+            }
             "envoy" => self.issue(
                 actor,
                 Command::Diplomacy(DiplomacyOrder::SendEnvoy {
