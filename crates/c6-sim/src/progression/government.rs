@@ -421,14 +421,9 @@ impl Layout {
                 });
             }
         }
-        let censorship = !p.active_policies.contains(&PolicyKind::MusicCensorship)
-            && cards
-                .iter()
-                .any(|a| a.policy == PolicyKind::MusicCensorship);
+        // BuildSlots copies the cards without enacting them. In particular,
+        // restoring Music Censorship does not expel foreign units.
         w.restore_policy_loadout(actor, grants, &cards, lost_slot, rejected);
-        if censorship {
-            crate::movement::borders::block_rock_bands(w, actor);
-        }
         crate::movement::borders::refresh_minor_access(w);
     }
 }
