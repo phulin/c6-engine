@@ -539,16 +539,19 @@ fn place_ordered(w: &mut WorldMut, observers: &mut [Observer], ch: &Change, bloc
     }
     // A remembered border can introduce a minor before a visible unit.
     let mut surveyed = 0;
-    for (step, &(plot, detected)) in added.iter().enumerate() {
-        if ch.shared.is_some() {
-            for i in surveyed..plot.index() {
-                if w.players().get(src.owner).unwrap().discovered.contains(i) {
-                    for (pid, discoveries) in observers.iter_mut() {
-                        super::survey::learn(w, *pid, i, discoveries, false, true);
-                    }
+    let mut survey_until = |w: &mut WorldMut, observers: &mut [Observer], end: usize| {
+        for i in surveyed..end {
+            if w.players().get(src.owner).unwrap().discovered.contains(i) {
+                for (pid, discoveries) in observers.iter_mut() {
+                    super::survey::learn(w, *pid, i, discoveries, false, true);
                 }
             }
-            surveyed = plot.index() + 1;
+        }
+        surveyed = end + 1;
+    };
+    for (step, &(plot, detected)) in added.iter().enumerate() {
+        if ch.shared.is_some() {
+            survey_until(w, observers, plot.index());
         }
         if let Some(member) = ch.member {
             let Some(Footprint {
@@ -564,6 +567,11 @@ fn place_ordered(w: &mut WorldMut, observers: &mut [Observer], ch: &Change, bloc
             plots.push((plot, detected));
         }
         add_plot(w, observers, ch, src, plot, detected, blocked);
+    }
+    // Finish this donor's map before the reverse exchange. Even a fogged
+    // border beyond the last visible plot can trigger a first-contact quest.
+    if ch.shared.is_some() {
+        survey_until(w, observers, w.board().plot_count());
     }
     if let Some(member) = ch.member {
         let placed = slot(w, member, src.owner);
