@@ -21,9 +21,14 @@ impl WorldMut<'_> {
         let Some(p) = self.state.players.get_mut(owner) else {
             return;
         };
-        // Eisenhower's RunOnce targets existing build queues. Only player
-        // bonuses are inherited when a new city is founded.
-        if bonus != c6_rules::great_people::actions::Legacy::MilitaryProduction {
+        // Military production is credited to existing build queues.
+        // Windows 70: Themistocles adds 51 ticks to the five cities at
+        // retirement on turn 156, and none to cities founded later.
+        use c6_rules::great_people::actions::Legacy;
+        if !matches!(
+            bonus,
+            Legacy::MilitaryProduction | Legacy::NavalRangedProduction | Legacy::RaiderProduction
+        ) {
             p.facts.gp_bonuses.insert(bonus as usize);
             if bonus.applies_to_city() {
                 p.city_legacy_sources

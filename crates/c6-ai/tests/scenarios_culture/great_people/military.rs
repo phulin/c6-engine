@@ -835,7 +835,7 @@ fn paez_heals_llaneros_and_leaves_an_independent_cavalry_bonus() {
 }
 
 #[test]
-fn recaptured_city_loses_its_admirals_shipbuilding_bonus() {
+fn admiral_shipbuilding_applies_only_to_existing_queues_and_ends_on_capture() {
     for (name, ship) in [
         ("themistocles", UnitKind::MissileCruiser),
         ("chester_nimitz", UnitKind::Submarine),
@@ -846,16 +846,11 @@ fn recaptured_city_loses_its_admirals_shipbuilding_bonus() {
         let mut runtime = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut runtime);
         let city = found(&mut w, A, 9);
-        let mut ctx = Evaluation::for_city(w.state(), city);
-        ctx.target = Some(ship);
-        assert_eq!(
-            ctx.sum_i32(TargetKind::City, Channel::UnitProductionPercent),
-            20
-        );
-        w.transfer_city(city, B);
-        w.transfer_city(city, A);
-        let sim = Simulator::from_snapshot(state);
         assert_eq!(production(&sim, capital, ship), 20);
+        w.transfer_city(capital, B);
+        w.transfer_city(capital, A);
+        let sim = Simulator::from_snapshot(state);
+        assert_eq!(production(&sim, capital, ship), 0);
         assert_eq!(production(&sim, city, ship), 0);
     }
 }
