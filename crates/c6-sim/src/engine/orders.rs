@@ -296,7 +296,10 @@ impl crate::WorldMut<'_> {
         } else {
             MovementPolicy::MOVE
         };
-        self.follow_route(actor, unit, destination, order, resumed);
+        // MoveTo::Update checks the path twice on the push turn, including
+        // during closing automation. Only an older order skips the first check.
+        let carried = resumed && !self.state().unit_grants(unit).move_issued_this_turn;
+        self.follow_route(actor, unit, destination, order, carried);
     }
 
     fn attack_mode(&self, u: &Unit) -> AttackMode {

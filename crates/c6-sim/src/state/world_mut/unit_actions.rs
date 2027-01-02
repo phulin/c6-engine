@@ -100,6 +100,7 @@ impl WorldMut<'_> {
         if let Some(u) = self.state.units.get_mut(id) {
             if let Some(g) = self.state.unit_grants.get_mut(id.index()) {
                 g.embarked_after_finish = false;
+                g.move_issued_this_turn = false;
             }
             u.movement = movement;
             u.movement_start = movement;
@@ -233,6 +234,9 @@ impl WorldMut<'_> {
         u.orders = order;
         self.unit_stats_changed(id);
         if old.kind() != order.kind() {
+            if matches!(order.kind(), Some(crate::state::UnitOperation::MoveTo { .. })) {
+                self.grants(id).unwrap().move_issued_this_turn = true;
+            }
             if order.kind() != Some(crate::state::UnitOperation::Teleport) {
                 self.discard_teleports(id);
             }
