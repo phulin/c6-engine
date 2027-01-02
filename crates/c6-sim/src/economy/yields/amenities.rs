@@ -160,13 +160,16 @@ impl Site {
             if matches!(
                 k,
                 ImprovementKind::Camp | ImprovementKind::Pasture | ImprovementKind::Plantation
-            ) && let Some(host) = state
-                .operating_wonder_city(WonderKind::TempleArtemis)
-                .and_then(|id| state.cities().get(id))
-                && host.territory.iter().any(|&q| {
-                    b.wonder(q) == Some(WonderKind::TempleArtemis)
-                        && b.geometry().distance(plot, q) <= 4
-                })
+            ) && (b.retained_artemis.contains(&plot)
+                || state
+                    .operating_wonder_city(WonderKind::TempleArtemis)
+                    .and_then(|id| state.cities().get(id))
+                    .is_some_and(|host| {
+                        host.territory.iter().any(|&q| {
+                            b.wonder(q) == Some(WonderKind::TempleArtemis)
+                                && b.geometry().distance(plot, q) <= 4
+                        })
+                    }))
             {
                 site.amenities += 1;
             }

@@ -888,6 +888,17 @@ impl<'a> WorldMut<'a> {
         self.destroy_city_air_bases(city_id);
         self.end_assignments(city_id, None);
         self.disconnect_city_supply(city_id);
+        if self.state.operating_wonder_city(WonderKind::TempleArtemis) == Some(city_id)
+            && let Some(&plot) = self
+                .state
+                .cities
+                .get(city_id)?
+                .territory
+                .iter()
+                .find(|&&p| self.board().wonder(p) == Some(WonderKind::TempleArtemis))
+        {
+            self.artemis_amenities(plot, true);
+        }
         let city = self.state.cities.remove(city_id)?;
         // Recalling traders during detachment can already query loyalty.
         self.state.unlink_city(city_id);
@@ -915,9 +926,6 @@ impl<'a> WorldMut<'a> {
                     self.state.board.clear_wonder_damage(wonder);
                     self.state.wonders_built[wonder.index()] = WonderStatus::Destroyed;
                     self.state.board.wonder[p.index()] = WonderKind::NONE;
-                    if wonder == WonderKind::TempleArtemis {
-                        self.artemis_amenities(p);
-                    }
                 }
                 self.state.refresh_nearby_yields(p);
                 self.extraction_changed(p);

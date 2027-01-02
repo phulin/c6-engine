@@ -175,6 +175,7 @@ pub struct Board {
     /// Extra free-power attachment from annexing a damaged improvement.
     /// A repair adds the ordinary attachment without retracting this one.
     pub(in crate::state) annexed_power: Vec<PlotId>,
+    pub(crate) retained_artemis: Vec<PlotId>,
     /// CityPlots sets the center's domains when it acquires the plot.
     /// A canal can grant sea access later. Flooding a neighbor cannot.
     pub(in crate::state) sea_centers: BitSet,
@@ -251,6 +252,7 @@ impl Board {
             outside_improvements: Vec::new(),
             improvement_pillaged: BitSet::new(n),
             annexed_power: Vec::new(),
+            retained_artemis: Vec::new(),
             sea_centers: BitSet::new(n),
             recorded_appeal: Vec::new(),
             wonder_sites: Vec::new(),
@@ -439,6 +441,7 @@ impl Board {
         self.improvement[p.index()] = ImprovementKind::NONE;
         self.improvement_pillaged.remove(p.index());
         self.annexed_power.retain(|&q| q != p);
+        self.retained_artemis.retain(|&q| q != p);
     }
 
     pub fn improvement_power_sources(&self, p: PlotId) -> i32 {

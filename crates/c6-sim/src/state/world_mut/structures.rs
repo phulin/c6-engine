@@ -459,6 +459,7 @@ impl WorldMut<'_> {
         b.improvement[i] = kind;
         b.improvement_pillaged.remove(i);
         b.annexed_power.retain(|&p| p != plot);
+        b.retained_artemis.retain(|&p| p != plot);
         if kind.is_some() && kind != site.kind {
             // SetImprovementType calls RestoreVisualState for a new type.
             // It updates this layer for all living explorers, even outside
@@ -1117,7 +1118,7 @@ impl WorldMut<'_> {
     }
 
     // The wonder affects improvements across city and player borders.
-    pub(super) fn artemis_amenities(&mut self, plot: PlotId) {
+    pub(super) fn artemis_amenities(&mut self, plot: PlotId, razed: bool) {
         let plots: Vec<_> = self
             .board()
             .geometry()
@@ -1134,7 +1135,13 @@ impl WorldMut<'_> {
                     )
             })
             .collect();
-        self.state.refresh_territory(plots, &[]);
+        if razed {
+            // Razing the host does not fire OnBuildingDestroyed for the
+            // surviving improvements. Their existing grants outlive the city.
+            self.state.board.retained_artemis = plots;
+        } else {
+            self.state.refresh_territory(plots, &[]);
+        }
     }
 
     fn wonder_changed(&mut self, id: CityId, kind: WonderKind, plot: PlotId) {
@@ -1151,7 +1158,7 @@ impl WorldMut<'_> {
                 self.refresh_floodplain_faith(id);
             }
             if kind == WonderKind::TempleArtemis {
-                self.artemis_amenities(plot);
+                self.artemis_amenities(plot, false);
             }
             let effects = &def.modifiers;
             // Some wonders (Eiffel Tower, Huey Teocalli) affect every city.
