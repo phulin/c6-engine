@@ -775,20 +775,17 @@ impl Evaluation<'_> {
         Some(self.state.board().resource(self.plot?) == Some(kind))
     }
     pub(super) fn improved_resource(&self, class: c6_rules::ResourceClass) -> Option<bool> {
-        let state = self.state;
-        let b = state.board();
-        let plot = self.plot;
-        Some({
-            let plot = plot?;
-            b.improvement(plot).is_some()
+        let b = self.state.board();
+        let plot = self.plot?;
+        Some(b.resource(plot).is_some_and(|id| {
+            let res = self.state.rules().resource(id);
+            // An improvement predating discovery can be unrelated to the deposit.
+            res.class == class
+                && b.improvement(plot) == Some(res.improvement_on(b.terrain(plot)))
                 && !b.is_improvement_pillaged(plot)
-                && b.resource(plot).is_some_and(|id| {
-                    let res = state.rules().resource(id);
-                    res.class == class
-                        && ((res.reveal_tech.is_none() && res.reveal_civic.is_none())
-                            || self.player.is_some_and(|p| state.sees_resource(p, res)))
-                })
-        })
+                && ((res.reveal_tech.is_none() && res.reveal_civic.is_none())
+                    || self.player.is_some_and(|p| self.state.sees_resource(p, res)))
+        }))
     }
     pub(super) fn old_growth_woods(&self) -> Option<bool> {
         let state = self.state;
