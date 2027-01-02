@@ -1104,7 +1104,7 @@ impl Run {
             }
             return Ok(());
         }
-        // Annexation and conquest clear delegations one at a time.
+        // Annexation and conquest remove visiting governors in player order.
         // A temporary patron can declare war inside the same command.
         // At the command boundary the defeated city-state must be at peace.
         if (a.name.as_deref() == Some("declare_war") && a.arg == Some(1348783716)

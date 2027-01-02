@@ -184,6 +184,29 @@ fn train_quest_imports_are_live_for_growth_in_the_completing_city() {
 }
 
 #[test]
+fn losing_a_city_state_only_makes_peace_if_amanis_departure_costs_the_lead() {
+    for (sent, peace) in [(3, true), (4, false)] {
+        let mut s = duel();
+        let mut context = SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
+        let city = stage(&mut w, BOLOGNA);
+        w.add_envoys(ROME, BOLOGNA, 3);
+        w.add_envoys(CHINA, BOLOGNA, sent);
+        w.advance_governors(CHINA);
+        assert_eq!(w.state().suzerain(BOLOGNA), Some(CHINA));
+        w.set_met(ROME, CHINA);
+        w.set_war(ROME, CHINA, true);
+        diplomacy::war::align_minors(&mut w);
+        assert!(w.state().is_at_war(BOLOGNA, ROME));
+
+        lifecycle::losing_city(&mut w, city);
+        assert!(!w.state().is_at_war(BOLOGNA, ROME));
+        // Only a real peace before defeat satisfies the envoy requirement.
+        assert_eq!(w.state().diplomacy().city_state_peace(ROME, BOLOGNA), peace);
+    }
+}
+
+#[test]
 fn inherited_peace_and_reversal_are_reported_once_per_token_after_restore() {
     use crate::DiplomacyOrder;
     let mut s = duel();

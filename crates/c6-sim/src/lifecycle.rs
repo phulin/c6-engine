@@ -346,9 +346,26 @@ fn check_last_settler(world: &mut WorldMut<'_>, unit: &crate::state::Unit) {
 pub(crate) fn losing_city(world: &mut WorldMut<'_>, city: CityId) {
     let owner = world.state().cities().get(city).unwrap().owner;
     let p = world.state().players().get(owner).unwrap();
-    if p.alive && matches!(p.kind, PlayerKind::Major | PlayerKind::CityState) && p.cities == [city]
-    {
-        lose_seat(world, owner, p.kind == PlayerKind::Major);
+    let major = p.kind == PlayerKind::Major;
+    let last = p.alive && (major || p.kind == PlayerKind::CityState) && p.cities == [city];
+    // Cities::Destroy removes visiting governors in living major order.
+    // Each departure can change the patron while the city still owns its
+    // territory. Defeat itself resets wars without expelling the conqueror.
+    if p.kind == PlayerKind::CityState {
+        for i in 0..world.state().players().slot_count() {
+            let id = PlayerId::from_index(i);
+            if world.state().players().get(id).is_some_and(|p| {
+                p.alive && p.kind == PlayerKind::Major && p.governor_at(city).is_some()
+            }) {
+                let before =
+                    crate::diplomacy::influence::Influence::before(world.state(), owner, id);
+                world.unassign_governor(id, city);
+                before.resolve(world, id);
+            }
+        }
+    }
+    if last {
+        lose_seat(world, owner, major);
     }
 }
 
@@ -382,11 +399,6 @@ fn eliminate(world: &mut WorldMut<'_>, pid: PlayerId) {
         }
     }
     let patron = world.state().suzerain(pid);
-    // ClearAllTokensReceived withdraws the suzerain before the city's
-    // territory changes hands. Inherited wars end with normal expulsions.
-    if let Some(old) = patron {
-        crate::diplomacy::war::withdraw_patron(world, pid, old);
-    }
     world.mark_defeated(pid);
     if let Some(old) = patron {
         crate::economy::envoys::lost_patronage(world, old, pid);

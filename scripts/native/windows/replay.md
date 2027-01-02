@@ -41,7 +41,7 @@ Two checks have narrower scope than an ordinary operation.
 - Windows can still move a reinforcement after merging it into a corps.
   The runner checks that move against an isolated copy of the last live
   formation. The ongoing game keeps the reinforcement consumed.
-- During conquest or annexation, removing envoys can briefly change the
+- During conquest or annexation, removing visiting governors can change the
   suzerain and trigger war or peace requests. Windows records a declaration
   before checking whether it can succeed. The runner checks that the defeated
   city-state has no cities, suzerain or wars when the command finishes.
