@@ -355,6 +355,15 @@ fn group_step(
         if id != unit_id
             && let Some(other) = state.units().get(id)
         {
+            // Placement rechecks the live embarkation state. A path
+            // issued on land can become illegal after boarding at sea.
+            if embarked
+                && other.embarked
+                && state.is_at_war(unit.owner, other.owner)
+                && rules.unit(unit.kind).layer_mask() == rules.unit(other.kind).layer_mask()
+            {
+                return Err(MoveError::BlockedByEnemy);
+            }
             occupants.add(
                 rules.unit(other.kind),
                 other.owner == unit.owner,
