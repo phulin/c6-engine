@@ -3206,3 +3206,32 @@ fn mana_uses_the_land_civilian_tag_for_great_people() {
         assert_eq!(max_movement(w.state(), id), Mp::from_whole(moves));
     }
 }
+
+// Windows 71, 1259078. The freshly levied Archer's projected attacks
+// stop short of an Apostle until its formation syncs at the next refill.
+#[test]
+fn levy_at_sea_keeps_the_land_formation_until_movement_refreshes() {
+    let mut state = tactical_board();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let [provider, commander] = [0, 2].map(PlayerId::new);
+    let [home, coast, land] = [51, 52, 53].map(PlotId::new);
+    w.set_terrain(coast, Terrain::Coast, false);
+    let settler = spawn_unit(&mut w, provider, UnitKind::Settler, home, None);
+    crate::lifecycle::apply_found_city(&mut w, provider, settler, home, String::new());
+    w.grant_tech(commander, TechKind::Shipbuilding);
+    let unit = spawn_unit(&mut w, provider, UnitKind::Archer, coast, None);
+    w.set_unit_embarked(unit, true);
+    let new = ownership::change(&mut w, unit, commander, ownership::Source::Levy).unwrap();
+    let prices_shore = |s: &GameState| {
+        let u = s.units().get(new).unwrap();
+        assert!(u.embarked && u.plot == coast);
+        profile::Member::resolve(s, u).unwrap().prices_shore_tiles(
+            profile::TileNav::live(s, coast),
+            profile::TileNav::live(s, land),
+        )
+    };
+    assert!(prices_shore(w.state()));
+    w.begin_unit_turn(new, Mp::from_whole(5), 1, true);
+    assert!(!prices_shore(w.state()));
+}

@@ -85,5 +85,11 @@ pub(crate) fn change(
     w.set_unit_level(new, old.level);
     w.set_unit_xp(new, old.xp);
     super::finish_unit_moves(w, new);
+    // ChangeOwner initializes the replacement off-map with no moves.
+    // Placement embarks it afterwards, so the final FinishMoves does
+    // not resync its formation domain (Windows 71, 1259078).
+    if w.unit(new).embarked {
+        w.embark_reinforcement(new);
+    }
     Some(new)
 }
