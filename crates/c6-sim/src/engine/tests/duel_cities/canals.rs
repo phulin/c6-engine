@@ -203,6 +203,23 @@ fn acquired_extension_is_unlinked_and_cannot_be_recreated_by_completion() {
 }
 
 #[test]
+fn submerged_panama_leaves_its_unfinished_canal_at_the_original_price() {
+    let (mut sim, city, _, _) = stage(false);
+    sim.execute(ROME, build(city, panama())).unwrap();
+    let zone = crate::state::climate::Lowland::OneMeter;
+    let mut w = sim.world_mut();
+    let site = w.state().board().district(row(38)).unwrap();
+    let price = w.state().districts().get(site).unwrap().construction_cost;
+    w.set_lowland(row(39), zone);
+    crate::climate::coast::apply(&mut w, zone.submerge_phase());
+    assert!(w.state().board().wonder_site(row(39)).is_none());
+    assert_eq!(w.state().board().district(row(38)), Some(site));
+    let canal = w.state().districts().get(site).unwrap();
+    assert!(!canal.completed);
+    assert_eq!(canal.construction_cost, price);
+}
+
+#[test]
 fn suspended_panama_retains_its_investment_but_front_placement_rechecks_neighbors() {
     let (mut sim, city, _, _) = stage(false);
     sim.execute(ROME, build(city, panama())).unwrap();

@@ -179,7 +179,10 @@ fn submerge(w: &mut WorldMut<'_>, p: PlotId) {
             .board()
             .wonder_repair_plot(site.kind)
             .or_else(|| (!w.state().wonder_ever_built(site.kind)).then_some(p));
-        economy::wonder_construction::resolve_site(w, p);
+        // Submergence removes only the building on this plot. Unlike losing
+        // the wonder race, it leaves Panama’s adjacent Canal reservations intact.
+        w.take_wonder_site(p);
+        economy::building_policies::refresh(w, site.city);
         if account == Some(p)
             && economy::queue::retain_orders(
                 w,
