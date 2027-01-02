@@ -329,6 +329,7 @@ pub(super) fn install(r: &mut Ruleset) {
         }
     }
     let def = &mut r.improvements[ski_resort.index()];
+    def.unworkable = true;
     def.prereq_civic = Some(CivicKind::ProfessionalSports);
     def.excludes_adjacent_copy = true;
     def.clear_site_hills = Some(terrain_mask(&[Terrain::Mountain]));

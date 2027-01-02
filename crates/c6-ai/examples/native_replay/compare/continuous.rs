@@ -210,9 +210,9 @@ impl Run {
         }
         self.departed_moves.clear();
         self.displaced_moves.clear();
-        if !self.delayed_moves.is_empty() {
-            return Err("uncleared move on a delayed unit".into());
-        }
+        // A delayed unit can retain an unstarted order until the roster
+        // is swept. No cancel request is required (59, 1908923).
+        self.delayed_moves.clear();
         // Windows records changes, but keeping the current government
         // after a civic unlock emits no order (56, Divine Right, turn 130).
         if self

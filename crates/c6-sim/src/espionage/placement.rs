@@ -19,9 +19,7 @@ pub(super) fn guard_plot(state: &GameState, city: CityId, mission: Mission) -> O
 pub(crate) fn district(state: &GameState, city: CityId, mission: Mission) -> Option<DistrictId> {
     let first = state.districts().get(mission_site(state, city, mission)?)?;
     let eligible = match mission {
-        Mission::DisruptRocketry | Mission::BreachDam | Mission::RecruitPartisans => {
-            first.completed && !first.pillaged
-        }
+        Mission::DisruptRocketry | Mission::BreachDam => first.completed && !first.pillaged,
         Mission::StealTechBoost => true,
         _ => first.completed,
     };
@@ -117,14 +115,18 @@ pub(super) fn district_ready(state: &GameState, city: CityId, mission: Mission) 
     else {
         return false;
     };
-    // Contamination applies to every instance of the required district type.
+    // IsRequiredDistrictContaminated uses the replacement. AreAnyPillaged
+    // compares the definition directly, so it misses a damaged Mbanza.
     state.cities().get(city).is_some_and(|c| {
         c.districts
             .iter()
             .filter_map(|&id| state.districts().get(id))
             .filter(|d| d.kind == target.kind)
             .all(|d| {
-                state.fallout(d.plot) == 0 && (mission != Mission::RecruitPartisans || !d.pillaged)
+                state.fallout(d.plot) == 0
+                    && (mission != Mission::RecruitPartisans
+                        || d.kind != c6_core::DistrictKind::Neighborhood
+                        || !d.pillaged)
             })
     })
 }
