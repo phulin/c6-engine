@@ -213,8 +213,21 @@ impl Majority {
         let owner = c.owner;
         let plot = c.plot;
         let first = after.is_some_and(|faith| !c.initiated(faith));
-        if c.erased_follower_yields {
-            w.set_erased_follower_yields(city, false);
+        // CityFollowsReligion compares GetID, including the slot and
+        // serial but excluding the owner (Windows 61, turn 124).
+        let players = w.state().players();
+        let origin = players.get(owner)?;
+        let restore: Vec<_> = players
+            .iter()
+            .filter_map(|(_, p)| {
+                let id = p.city_with_same_local_id(origin, city)?;
+                let c = w.state().cities().get(id)?;
+                let previous = c.erased_follower_yields?;
+                (c.majority_religion() != previous.into_option()).then_some(id)
+            })
+            .collect();
+        for id in restore {
+            w.set_erased_follower_yields(id, None);
         }
         let kind = w.state().players().get(owner)?.kind;
         // Religious Unity grants the token before the city-change signal,

@@ -50,7 +50,7 @@ pub(super) fn emit(out: &mut String, rows: &[&CompiledModifier]) {
         {
             let apply = match m.source {
                 Belief(..) => format!(
-                    "if !city.erased_follower_yields && self.attached_source({},TargetKind::City){{total+={y:?};}}",
+                    "if city.erased_follower_yields.is_none() && self.attached_source({},TargetKind::City){{total+={y:?};}}",
                     source(m.source)
                 ),
                 Policy(card) => format!(

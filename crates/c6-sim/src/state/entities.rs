@@ -863,8 +863,9 @@ pub struct City {
     pub zoning: Vec<DistrictId>,
     /// Great Person effects attached to this city's buildings or build queue.
     pub city_legacies: BitMask64,
-    /// CopyBuildings loses follower grants until the city's next religion change.
-    pub erased_follower_yields: bool,
+    /// CopyBuildings cleared the yields, but the old requirement is still
+    /// attached to this faith (NONE if the new city had no religion yet).
+    pub erased_follower_yields: Option<ReligionId>,
     /// Grants erased by CopyBuildings while the policy effects remain attached.
     pub erased_building_cards: BitMask192,
     pub erased_building_percent: Vec<(c6_rules::DistrictRole, i32)>,
@@ -993,7 +994,7 @@ impl City {
             // PlayerCities receives OnCityBuilt. Only building yield effects
             // consult this snapshot. On transfer CopyBuildings then overwrites
             // the new component from a temporary copy with empty yield arrays.
-            erased_follower_yields: false,
+            erased_follower_yields: None,
             erased_building_cards: Default::default(),
             erased_building_percent: Vec::new(),
             erased_consulate_faith: 0,

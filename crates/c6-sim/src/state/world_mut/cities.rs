@@ -246,7 +246,7 @@ impl WorldMut<'_> {
         }
     }
 
-    pub(crate) fn set_erased_follower_yields(&mut self, id: CityId, erased: bool) {
+    pub(crate) fn set_erased_follower_yields(&mut self, id: CityId, erased: Option<ReligionId>) {
         let c = self.state.cities.get_mut(id).unwrap();
         if c.erased_follower_yields != erased {
             c.erased_follower_yields = erased;
@@ -1058,6 +1058,7 @@ impl WorldMut<'_> {
             if let Some(religion) = conversion {
                 c.add_pressure_q8(religion, c.pressure_needed_q8(religion).saturating_mul(2));
             }
+            c.erased_follower_yields = None;
             let faiths = std::mem::take(&mut c.faiths);
             c.update_majority();
             c.luxury_amenities = 0;

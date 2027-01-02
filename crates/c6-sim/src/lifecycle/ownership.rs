@@ -226,6 +226,9 @@ fn transfer_with_identity(
         w.restore_city_replacement_territory(city, districts, buildings);
         movement::borders::center(w, center);
     }
+    // OnCityBuilt can spread a religious emergency reward here. The
+    // temporary city's pressure is replaced later, but its neighbors keep it.
+    crate::diplomacy::congress::emergency::hostile::founded(world, recipient, city);
     world.restore_inherited_plots(city, sites);
     let acquired_slots = layouts.map(|[lost, gained]| {
         lost.rebuild(world);
@@ -277,10 +280,10 @@ fn transfer_with_identity(
     for site in improvements {
         site.restore(world, true);
     }
-    // Buildings' copy constructor omits yield changes. DoConquest
-    // restores pressure, but an unchanged follower count emits no
-    // OnCityChangesReligion to attach the belief again (Windows 55).
-    world.set_erased_follower_yields(city, true);
+    // CopyBuildings drops yield changes. If placement already activated
+    // the same belief, a follower-count change cannot attach it twice.
+    let prior = world.cities().get(city).unwrap().majority_religion();
+    world.set_erased_follower_yields(city, Some(prior.unwrap_or(c6_core::ReligionId::NONE)));
     world.set_city_faiths(city, faiths);
     faith.changed(world, city);
     world.inherit_power_consumers(city);
