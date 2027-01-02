@@ -2044,6 +2044,36 @@ fn attacking_an_unguarded_encampment_from_a_friendly_stack_restores_the_previous
     assert_eq!(attacker.plot, start);
 }
 
+// Windows 71, turn 27. The Slinger has five melee strength and a
+// five-point wound penalty. Both sides still roll damage.
+#[test]
+fn melee_against_a_wounded_slinger_at_zero_strength_rolls_twice() {
+    let mut state = tactical_board();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let actor = PlayerId::new(0);
+    let target = PlotId::new(52);
+    let unit = spawn_unit(&mut w, actor, UnitKind::Warrior, PlotId::new(51), None);
+    let enemy = spawn_unit(&mut w, PlayerId::new(1), UnitKind::Slinger, target, None);
+    w.set_unit_hp(enemy, 50);
+    crate::visibility::refresh_all(&mut w);
+    let plan = crate::combat::prepare_unit_attack(
+        w.state(),
+        actor,
+        unit,
+        c6_rules::AttackMode::Melee,
+        target,
+    )
+    .unwrap();
+    assert_eq!(
+        crate::combat::forecast_attack(w.state(), plan).defender_strength,
+        0
+    );
+    let before = w.state().rng().gameplay.call_count();
+    crate::combat::apply_unit_attack(&mut w, plan);
+    assert_eq!(w.state().rng().gameplay.call_count() - before, 2);
+}
+
 // Standard seed 43, 68240. A warrior shares its origin with a newly
 // trained slinger. It must find a legal attack position before striking.
 #[test]
