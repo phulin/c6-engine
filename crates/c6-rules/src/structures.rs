@@ -328,7 +328,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             kind: DistrictKind::new(r.districts.len() as u16), key:key.into(), name:name.into(),
             free_embark: matches!(role,DistrictRole::Center|DistrictRole::Harbor) || matches!(key,"royal_navy_dockyard"|"cothon"),
             // The Dam specifies healing but leaves PlunderAmount at the schema default.
-            plunder_amount: if role == DistrictRole::Dam { 0 } else { plunder.stock_amount() },
+            plunder_amount: plunder.stock_amount(),
             role, plunder, specialty, defensible, coastal_only, unique, cost, maintenance, housing,
             citizen_slots:0, citizen_yields,trade_domestic_yields,trade_intl_yields,
             person_points,prereq_tech,prereq_civic,modifiers:Vec::new(),
