@@ -452,7 +452,10 @@ impl crate::WorldMut<'_> {
                 }
             }
         });
-        if self.recover_from_stack(&route) {
+        // MoveTo restores the last valid location on completion, not
+        // when control merely ends this segment. Closing disperses any
+        // remaining stack if the controller cancels the order.
+        if !matches!(end, Transition::Wait) && self.recover_from_stack(&route) {
             end = Transition::Interrupted;
         }
         let Route { unit, steps, .. } = route;
