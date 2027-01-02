@@ -37,13 +37,7 @@ impl Simulator {
         };
         let max_mp = movement::individual_movement(&self.state, u);
         let attacks = crate::combat::attacks_per_turn(&self.state, u);
-        let eligible = self
-            .state
-            .players()
-            .get(u.owner)
-            .is_some_and(|p| p.kind != crate::state::PlayerKind::Barbarian)
-            && (self.state.flight(id).is_none_or(|f| f.patrol.is_none())
-                || super::super::healing::after_action(&self.state, u));
+        let eligible = super::super::healing::on_restore(&self.state, u);
         let wake = match u.orders.kind() {
             Some(Heal | RestRepair) => {
                 u.hp >= Unit::MAX_HP || movement::orders::healing_blocked(&self.state, u)

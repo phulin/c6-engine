@@ -13,6 +13,14 @@ pub(crate) fn after_action(s: &GameState, u: &Unit) -> bool {
     modifiers::has_ability(s, u, c6_rules::RuleFlag::HealAfterAction)
 }
 
+/// Unit::Manager::RestoreMovement also resets healing after a mid-turn grant.
+pub(crate) fn on_restore(s: &GameState, u: &Unit) -> bool {
+    s.players()
+        .get(u.owner)
+        .is_some_and(|p| p.kind != crate::state::PlayerKind::Barbarian)
+        && (s.flight(u.id).is_none_or(|f| f.patrol.is_none()) || after_action(s, u))
+}
+
 /// Health restored at the current position if no more orders or changes
 /// to territory, support, fallout or resources intervene this round.
 pub fn recovery(state: &crate::state::GameState, u: &Unit) -> i16 {

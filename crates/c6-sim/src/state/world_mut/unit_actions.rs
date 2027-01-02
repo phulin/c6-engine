@@ -178,7 +178,10 @@ impl WorldMut<'_> {
         }
     }
     pub fn reset_unit_movement(&mut self, id: UnitId) {
-        self.set_unit_movement(id, crate::movement::max_movement(self.state(), id));
+        let u = self.unit(id);
+        let eligible = crate::engine::healing::on_restore(self.state(), u);
+        self.set_unit_movement(id, crate::movement::individual_movement(self.state(), u));
+        self.set_unit_eligible_to_heal(id, eligible);
     }
     pub fn set_unit_has_moved(&mut self, id: UnitId, value: bool) {
         if let Some(u) = self.state.units.get_mut(id) {
@@ -234,7 +237,10 @@ impl WorldMut<'_> {
         u.orders = order;
         self.unit_stats_changed(id);
         if old.kind() != order.kind() {
-            if matches!(order.kind(), Some(crate::state::UnitOperation::MoveTo { .. })) {
+            if matches!(
+                order.kind(),
+                Some(crate::state::UnitOperation::MoveTo { .. })
+            ) {
                 self.grants(id).unwrap().move_issued_this_turn = true;
             }
             if order.kind() != Some(crate::state::UnitOperation::Teleport) {
