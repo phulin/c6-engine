@@ -239,6 +239,11 @@ fn palaces(
         }
         if pid == old && lost_capital {
             relocate(w, city, palace, &[capital]);
+            // Losing the capital drops HasCapital. Reassignment activates
+            // the technology-gated unit grant again (Windows 61, 1778372).
+            if capital.is_some() {
+                crate::traits::capital_assigned(w, pid, capital);
+            }
         }
     }
 }

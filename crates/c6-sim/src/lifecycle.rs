@@ -210,6 +210,9 @@ pub(crate) fn create_city(
     }
     crate::traits::acquired(world, actor, city_id);
     crate::traits::found(world, actor, city_id, is_first_city);
+    if is_first_city {
+        crate::traits::capital_assigned(world, actor, city_id);
+    }
     crate::progression::ages::settlement::founded(world, actor, plot);
     crate::progression::boosts::on_city_founded(world, actor, plot);
     crate::diplomacy::statements::founded(world, actor, plot, is_first_city);

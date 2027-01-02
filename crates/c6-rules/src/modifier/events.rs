@@ -8,6 +8,7 @@ indexed_enum! {
 pub enum ModifierHook {
     GameStart,
     CityFounded,
+    CapitalAssigned,
     CityAcquired,
     CityConquered,
     RouteStarted,
@@ -30,6 +31,7 @@ pub enum PostTrigger {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum UnitTrigger {
     CapitalFounded,
+    CapitalAssigned,
     Research(TechKind),
     Dedication(crate::Dedication),
 }
@@ -98,6 +100,7 @@ impl Grant {
             | FoundUnit(_)
             | CapitalPopulation(_)
             | CapitalUnit(UnitTrigger::CapitalFounded, _) => ModifierHook::CityFounded,
+            CapitalUnit(UnitTrigger::CapitalAssigned, _) => ModifierHook::CapitalAssigned,
             TradingPost(PostTrigger::CityAcquired) | CapitalRoad | AcquiredUnit(_) => {
                 ModifierHook::CityAcquired
             }

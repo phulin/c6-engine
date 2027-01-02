@@ -591,6 +591,7 @@ impl ModifierDef {
             ModifierHook::NewContinentFounded
             | ModifierHook::DistrictCompleted
             | ModifierHook::CityFounded
+            | ModifierHook::CapitalAssigned
             | ModifierHook::CityConquered => TargetKind::City,
             ModifierHook::UnitDefeated | ModifierHook::CampCleared => TargetKind::Unit,
         };

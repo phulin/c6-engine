@@ -6,7 +6,7 @@ use crate::modifiers::grants;
 use c6_core::{CityId, EntityId, PlayerId, PlotId, TechKind, UnitId};
 pub(crate) use grants::{
     acquired, camp, conquered, dedicated, district_completed, foreign_settlement, found,
-    golden_age, route_started, trader_moved,
+    golden_age, capital_assigned, route_started, trader_moved,
 };
 
 pub fn initialize(w: &mut WorldMut<'_>, owner: PlayerId, def: &c6_rules::LeaderDef) {

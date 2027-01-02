@@ -33,6 +33,9 @@ fn action(g: Grant) -> String {
         CapitalUnit(UnitTrigger::Research(t), k) => {
             format!("if tech==TechKind::{t:?}{{capital_unit(w,owner,c6_core::UnitKind::{k:?});}}")
         }
+        CapitalUnit(UnitTrigger::CapitalAssigned, k) => format!(
+            "construction::grant_exact_in_city(w,city,c6_core::UnitKind::{k:?});"
+        ),
         CapitalUnit(UnitTrigger::CapitalFounded, k) => format!(
             "if first{{construction::grant_exact_in_city(w,city,c6_core::UnitKind::{k:?});}}"
         ),
@@ -111,6 +114,7 @@ pub(super) fn emit(out: &mut String, r: &c6_rules::CompiledRules) {
     let hooks = [
         GameStart,
         CityFounded,
+        CapitalAssigned,
         CityAcquired,
         CityConquered,
         RouteStarted,
@@ -137,6 +141,7 @@ pub(super) fn emit(out: &mut String, r: &c6_rules::CompiledRules) {
             CityConquered => ("conquered", "city:CityId", local),
             CityAcquired => ("acquired", "city:CityId", local),
             CityFounded => ("found", "city:CityId,first:bool", local),
+            CapitalAssigned => ("capital_assigned", "city:CityId", local),
             RouteStarted => (
                 "route_started",
                 "_origin:CityId,city:CityId",

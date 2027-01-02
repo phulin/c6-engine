@@ -437,7 +437,7 @@ pub(crate) fn populate(def: &mut LeaderDef) {
                 HasCapital,
             ),
             ModifierDef::grant(
-                CapitalUnit(UnitTrigger::CapitalFounded, UnitKind::Trader),
+                CapitalUnit(UnitTrigger::CapitalAssigned, UnitKind::Trader),
                 HasTech(TechKind::Pottery),
             ),
             ModifierDef::grant(AnnexTradePlot(3), Always),
@@ -841,7 +841,7 @@ pub(crate) fn populate(def: &mut LeaderDef) {
                 HasCapital,
             ),
             ModifierDef::grant(
-                CapitalUnit(UnitTrigger::CapitalFounded, UnitKind::Spy),
+                CapitalUnit(UnitTrigger::CapitalAssigned, UnitKind::Spy),
                 HasTech(TechKind::Castles),
             ),
             ModifierDef::flag(crate::RuleFlag::FreePromotion, UnitType(UnitKind::Spy)),
