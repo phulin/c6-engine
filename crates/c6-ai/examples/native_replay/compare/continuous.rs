@@ -226,15 +226,27 @@ impl Run {
                     Improve { .. } => "cancel_build_improvement",
                     _ => return None,
                 };
-                Some((id, u.plot, clear))
+                let borrowed = self
+                    .sim
+                    .state()
+                    .diplomacy()
+                    .levies()
+                    .iter()
+                    .any(|l| l.commander == actor && l.units.contains(&id));
+                Some((id, u.plot, clear, borrowed))
             })
             .collect();
         self.issue(actor, command)?;
-        self.displaced_orders
-            .extend(orders.into_iter().filter_map(|(id, from, clear)| {
-                let u = self.sim.state().units().get(id)?;
-                (u.plot != from && !u.has_pending_operation()).then_some((id, clear))
-            }));
+        self.displaced_orders.extend(orders.into_iter().filter_map(
+            |(id, from, clear, borrowed)| {
+                // A returned levy is recreated under the provider's handle.
+                let cleared = match self.sim.state().units().get(id) {
+                    Some(u) => u.plot != from && !u.has_pending_operation(),
+                    None => borrowed,
+                };
+                cleared.then_some((id, clear))
+            },
+        ));
         Ok(())
     }
 
@@ -1578,13 +1590,10 @@ impl Run {
                 if a.type_key.as_deref() == Some("CITYCOMMAND_PURCHASE")
                     && a.params()?.purchase_mode == Some(4) =>
             {
-                let city = *self
-                    .cities
-                    .get(&(
-                        actor,
-                        a.operation()?.city.ok_or("missing city")?.try_into()?,
-                    ))
-                    .ok_or("unknown purchasing city")?;
+                let city = self.city(
+                    actor,
+                    a.operation()?.city.ok_or("missing city")?.try_into()?,
+                )?;
                 let plot = coordinate(
                     a.params()?.x.ok_or("missing x")?.try_into()?,
                     a.params()?.y.ok_or("missing y")?.try_into()?,
@@ -1592,13 +1601,10 @@ impl Run {
                 self.issue(actor, Command::City(CityOrder::PurchasePlot { city, plot }))
             }
             "city_command" if a.type_key.as_deref() == Some("CITYCOMMAND_SET_FOCUS") => {
-                let city = *self
-                    .cities
-                    .get(&(
-                        actor,
-                        a.operation()?.city.ok_or("missing city")?.try_into()?,
-                    ))
-                    .ok_or("unknown focus city")?;
+                let city = self.city(
+                    actor,
+                    a.operation()?.city.ok_or("missing city")?.try_into()?,
+                )?;
                 // SetFocus v1, zero modifiers, directive Favor, yield Food.
                 let enabled = match a.params()?.wire.as_deref() {
                     Some("0100000000000000000000000000000001") => true,
