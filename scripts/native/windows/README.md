@@ -6,7 +6,7 @@ Small Pangaea (74 × 46), Prince, hotseat, six AI majors on separate teams,
 nine city-states, free cities and barbarians. Each game starts with its
 own map, gameplay stream and native player configuration.
 
-For seeds 52–71, Windows GameCore generates the map, chooses city-states,
+For seeds 52–76, Windows GameCore generates the map, chooses city-states,
 initializes the game and plays it through victory. Each game includes the
 24 gameplay packs in `content.py`, including both expansions, the personas,
 Julius Caesar and all six Leader Pass packs. Optional modes stay off.
@@ -57,7 +57,7 @@ Launch one batch of five games concurrently. Set `first=52` for the original bat
 
 ```bash
 tools=scripts/native/windows
-first=67
+first=72
 for ((seed=first; seed<first+5; ++seed)); do
   python3 -B "$tools/capture.py" standard --worker "$((seed-first+1))" \
     --seed "$seed" --routes-through 500 \
