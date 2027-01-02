@@ -203,6 +203,10 @@ fn tile_output(state: &GameState, plot: PlotId, revealed: bool) -> (super::citiz
     let unimproved = b.improvement(plot).is_none() && !b.has_camp(plot) && !b.has_goody(plot);
     let disasters = &state.climate().disasters;
     y += disasters.fertility(plot);
+    if b.is_submerged(plot) && b.retained_tundra.contains(&plot) {
+        y.production += 100;
+        y.faith += 100;
+    }
     // Great Bath counts all historical floods of the plot's river, including
     // events before construction and floods mitigated by a Dam.
     // GetRiverInstanceForFloodplain uses the first registered

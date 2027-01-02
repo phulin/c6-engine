@@ -79,6 +79,19 @@ impl WorldMut<'_> {
         {
             self.state.board.inland_auckland.push((owner, plot));
         }
+        // Mother Russia checks terrain when the plot becomes owned.
+        // Submergence preserves that grant until the plot changes hands.
+        if self.state.board.terrain(plot) == c6_rules::Terrain::Tundra
+            && self
+                .state
+                .board
+                .owner(plot)
+                .and_then(|id| self.state.players().get(id))
+                .and_then(|p| self.state.rules().leader(p.leader))
+                .is_some_and(|l| l.civilization == c6_rules::Civilization::Russia)
+        {
+            self.state.board.retained_tundra.push(plot);
+        }
         let b = &mut self.state.board;
         b.flooded.remove(plot.index());
         // The terrain requirement belongs to each building's existing
