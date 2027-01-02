@@ -46,8 +46,10 @@ impl Crossing<'_> {
         // Disembarking charges the physical shore even if the unit
         // already stood ashore on submerged land (53, 1683279).
         let exit_cost = if mp >= cost
-            && (self.active.lead.can_embark || self.active.naval_lead())
             && self.active.lead.prices_shore(edge)
+            // Formation::CanEmbark is the union of its members' abilities.
+            // An admiral escorting a ship cannot disembark in a canal.
+            && (self.active.lead.can_embark || self.active.partners().any(|m| m.can_embark))
         {
             mp - q.profile.path_base(edge.to.water())
         } else {
