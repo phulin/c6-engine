@@ -512,6 +512,7 @@ def prepare(run, limit=None, deals_from=None):
         pending_deal = None
         deal_reactions = []
         request = None
+        refund = None
         promises = {}
         for event, line, a in records(f, origins, draws, catalogs["civic"], limit):
             if line is None:
@@ -523,6 +524,18 @@ def prepare(run, limit=None, deals_from=None):
                     deal_reactions.append(a)
                 else:
                     yield a
+                continue
+            if refund:
+                # A refund identifies only the requester. The following
+                # grievance identifies which player refused this request.
+                if b'"hash":"7989583f"' not in line:
+                    raise ValueError(f"missing refusal grievance at {event}")
+                target, owner = struct.unpack_from(
+                    "<i16xi", bytes.fromhex(json.loads(line)["payload"]), 40)
+                if request["owner"] != owner:
+                    raise ValueError(f"wrong grievance owner at {event}")
+                yield from warning(promises[owner, request["turn"]], request, refund, target)
+                request = refund = None
                 continue
             if b'"hash":"7124e66b"' in line and b'"kind":"event"' in line:
                 yield agenda_selected(json.loads(line), agendas)
@@ -562,6 +575,9 @@ def prepare(run, limit=None, deals_from=None):
                     key = request["owner"], request["turn"]
                     if key not in promises:
                         promises[key] = warnings(run, *key)
+                    if reason == 9 and len({p for p, _, ok in promises[key] if not ok}) > 1:
+                        refund = call
+                        continue
                     yield from warning(promises[key], request, call)
                     request = None
                 elif reason == 10 and delta < 0:

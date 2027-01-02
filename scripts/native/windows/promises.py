@@ -70,12 +70,13 @@ def warnings(run, owner, turn):
     return matches[0]
 
 
-def warning(remaining, request, response):
+def warning(remaining, request, response, refused_by=None):
     owner = request["owner"]
     # REQUEST and REFUND identify the two statement calls and their order.
     # The decisions come from PromiseData. Never import the favor amounts.
     choices = [(target, topic, accepted) for target, topic, accepted in remaining
                if (target if accepted else owner) == response["owner"]
+               and (refused_by is None or target == refused_by)
                and accepted == (response["reason"] == 10)]
     # Refusals refund the requester. Two topics with identical parties
     # and answers are indistinguishable in the event stream (68, 1862258).
