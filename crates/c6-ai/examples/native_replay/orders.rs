@@ -172,6 +172,9 @@ pub fn player(a: &Event) -> Option<Command> {
                 -789239900 => EmergencyKind::DisasterAid,
                 -1606079065 => EmergencyKind::Religious,
                 -1092670517 => EmergencyKind::CityState,
+                -1370472309 => EmergencyKind::Nuclear,
+                -1703382116 => EmergencyKind::Betrayal,
+                -1928575883 => EmergencyKind::MilitaryAid,
                 _ => return None,
             };
             Command::Congress(c6_sim::CongressOrder::SelectDiscussion(EmergencyKey {
