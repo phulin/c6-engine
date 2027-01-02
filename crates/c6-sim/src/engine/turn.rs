@@ -39,7 +39,7 @@ fn declare_victory(w: &mut crate::WorldMut<'_>, v: crate::state::Victory) {
 }
 
 impl Simulator {
-    /// Initial sight and first player's activation.
+    /// Initial sight and selection of the first player.
     pub(super) fn initialize_match(&mut self) {
         self.runtime.changes = Default::default();
         self.initial_arrivals();
@@ -55,7 +55,7 @@ impl Simulator {
         let first = self.state.active_player();
 
         self.begin_world_turn();
-        self.begin_activation(first);
+        self.world_mut().select_next_player(first);
         self.runtime.changes = Default::default();
     }
 

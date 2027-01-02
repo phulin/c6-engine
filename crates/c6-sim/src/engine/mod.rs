@@ -44,10 +44,13 @@ impl Simulator {
         let state = crate::world::generate(cfg)?;
         let mut sim = Self::prepare(state);
         sim.initialize_match();
+        sim.activate_selected().expect("first player selected");
+        sim.runtime.changes = Default::default();
         Ok(sim)
     }
 
-    /// Populate a custom map and start the first activation.
+    /// Populate a custom map with the first player selected. Call
+    /// `activate_selected` to open that player’s turn.
     pub fn from_map(
         mut state: GameState,
         roster: crate::Roster<'_>,

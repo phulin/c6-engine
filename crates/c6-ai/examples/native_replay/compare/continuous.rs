@@ -1028,12 +1028,10 @@ impl Run {
             }
             return match name {
                 "selected"
-                    if matches!(self.sim.state().phase(), Phase::Starting | Phase::Finished)
-                        || a.step == 0 =>
+                    if matches!(self.sim.state().phase(), Phase::Starting | Phase::Finished) =>
                 {
                     Ok(())
                 }
-                "activate" if a.step == 0 => Ok(()),
                 "activate" => {
                     // A terminal checkpoint can still contain the same departed
                     // spy as the previous save. Retire its handle before arrivals.
