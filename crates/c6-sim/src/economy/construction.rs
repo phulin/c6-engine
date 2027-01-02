@@ -650,6 +650,19 @@ pub(super) fn finish_funded(
             // player and boost managers. In particular Oxford draws from
             // the technologies available before the wonder boosts Flight.
             super::wonders::reward(world, city_id, kind, plot);
+            // Resources::OnBuildingConstructed connects a visible Antiquity
+            // Site too. Its resource change redistributes luxuries after
+            // any free garrison has arrived (Windows 64, Kotoku-in).
+            if let Some(k) = world.board().resource(plot)
+                && rules.resource(k).class == c6_rules::ResourceClass::Artifact
+                && world
+                    .players()
+                    .get(owner)
+                    .unwrap()
+                    .sees_resource(rules.resource(k))
+            {
+                super::allocate_luxuries(world, owner);
+            }
             crate::progression::boosts::wonder(world, owner, def.era);
             crate::progression::ages::record(
                 world,
