@@ -70,8 +70,12 @@ impl crate::WorldMut<'_> {
             }
             // Standard 44, 278727. Crossing occupied plots can reveal
             // an obstruction at the planned stop. Execute the transit
-            // steps first, then update the path with the new sight.
-            if waypoint.unseen && !segment.is_empty() {
+            // steps first, including the approach to a fogged tunnel exit
+            // (68, 1659637), then update the path with the new sight.
+            if !segment.is_empty()
+                && (waypoint.unseen
+                    || waypoint.tunnel && !observer.visible.contains(waypoint.plot.index()))
+            {
                 return Transition::Advance(SegmentEnd::Transit);
             }
             let to = waypoint.plot;
