@@ -20,7 +20,6 @@ enum Slot {
     Delayed {
         kind: UnitKind,
         promotions: u32,
-        exempt: bool,
         hp: i16,
         rank: c6_rules::MilitaryFormation,
         embarked: bool,
@@ -288,23 +287,11 @@ impl Player {
     }
 
     /// Units::GetNumUnitsOfType includes removed units until DoEndTurn.
-    /// Unlike fuel demand, the type count includes maintenance exemptions.
+    /// Delayed units retain their type through upkeep. Unit ability
+    /// modifiers, including maintenance exemptions, have already detached.
     pub fn delayed_unit_types(&self) -> impl Iterator<Item = UnitKind> + '_ {
         self.instances.slots.iter().filter_map(|slot| match *slot {
             Slot::Delayed { kind, .. } => Some(kind),
-            _ => None,
-        })
-    }
-
-    /// Units::DoTurnActivate visits delayed slots until the end-turn
-    /// sweep, including units lost to bankruptcy during this activation.
-    pub fn delayed_fuel_consumers(&self) -> impl Iterator<Item = UnitKind> + '_ {
-        self.instances.slots.iter().filter_map(|slot| match *slot {
-            Slot::Delayed {
-                kind,
-                exempt: false,
-                ..
-            } => Some(kind),
             _ => None,
         })
     }
@@ -342,7 +329,7 @@ impl Player {
     pub(in crate::state) fn detach_unit(
         &mut self,
         id: UnitId,
-        pending: Option<(&crate::state::Unit, bool)>,
+        pending: Option<&crate::state::Unit>,
     ) {
         self.units.retain(|&uid| uid != id);
         let index = self
@@ -351,11 +338,10 @@ impl Player {
             .iter()
             .position(|&entry| entry == Slot::Live(UnitInstance::Unit(id)))
             .expect("unit has a local slot");
-        if let Some((unit, exempt)) = pending {
+        if let Some(unit) = pending {
             self.instances.slots[index] = Slot::Delayed {
                 kind: unit.kind,
                 promotions: unit.promotions.count(),
-                exempt,
                 hp: unit.hp,
                 rank: unit.formation,
                 embarked: unit.embarked,

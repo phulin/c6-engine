@@ -26,7 +26,7 @@ pub(crate) fn military_upkeep(world: &mut WorldMut<'_>, actor: PlayerId) {
             demand[res.index()] += i32::from(def.resource_upkeep);
         }
     };
-    for kind in player.delayed_fuel_consumers() {
+    for kind in player.delayed_unit_types() {
         request(kind);
     }
     for &id in &player.units {

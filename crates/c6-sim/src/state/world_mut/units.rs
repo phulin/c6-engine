@@ -26,8 +26,20 @@ impl WorldMut<'_> {
             // assigns Explore to combat ships only after this callback.
             use c6_core::UnitKind::*;
             let u = self.unit(id);
-            let explore = matches!(u.kind, Scout | Ranger | Skirmisher | SpecOps | CreeOkihtcitaw | IncaWarakaq | ScottishHighlander | Naturalist);
-            if let Some(tribe) = u.tribe && (explore || scout) {
+            let explore = matches!(
+                u.kind,
+                Scout
+                    | Ranger
+                    | Skirmisher
+                    | SpecOps
+                    | CreeOkihtcitaw
+                    | IncaWarakaq
+                    | ScottishHighlander
+                    | Naturalist
+            );
+            if let Some(tribe) = u.tribe
+                && (explore || scout)
+            {
                 self.state.tribes[tribe.index()].explorers.push(id);
             }
             self.unit_placed(id, None, plot, explore);
@@ -304,12 +316,6 @@ impl WorldMut<'_> {
         let unit = self.state.units.remove(id)?;
         self.state.unlink_unit(id, unit.plot);
 
-        let pending = delayed.then(|| {
-            (
-                &unit,
-                self.state.unit_grants(id).ignore_resource_maintenance,
-            )
-        });
         self.religious_shores(&unit, false);
         self.clear_unit_grants(id, unit.owner);
         self.state.active_commanders().remove(unit.owner, id);
@@ -349,7 +355,7 @@ impl WorldMut<'_> {
             if p.center_arrival == id {
                 p.center_arrival = UnitId::NONE;
             }
-            p.detach_unit(id, pending);
+            p.detach_unit(id, delayed.then_some(&unit));
             p.tourism.bands.retain(|b| b.unit != id);
         }
         if unit.plot.is_some() {
