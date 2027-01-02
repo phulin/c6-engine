@@ -543,6 +543,19 @@ impl Player {
             .clone_from(&self.facts.active_policies);
     }
 
+    // Isibongo and these cards share one CityHasGarrisonUnit requirement.
+    // It remembers the last arrival while at least one source stays active.
+    pub(super) fn tracks_garrison(&self, stays: impl Fn(PolicyKind) -> bool) -> bool {
+        self.leader == Some(c6_rules::Leader::Shaka)
+            || [
+                PolicyKind::Retainers,
+                PolicyKind::Limitanei,
+                PolicyKind::MartialLaw,
+            ]
+            .into_iter()
+            .any(|card| self.has_policy_effects(card) && stays(card))
+    }
+
     pub fn set_policy_slots(&mut self, assignments: &[crate::state::PolicyPlacement]) {
         // Clearing a slot retracts its card, even when it moves to another slot.
         let cards = &self.facts.active_policies;
@@ -556,6 +569,9 @@ impl Player {
                 .iter()
                 .any(|a| a.policy == card && old.is_none_or(|&pos| pos == a.position))
         };
+        if !self.tracks_garrison(unchanged) {
+            self.center_arrival = c6_core::UnitId::NONE;
+        }
         if !unchanged(PolicyKind::Retainers) {
             self.retained_garrisons.clear();
         }

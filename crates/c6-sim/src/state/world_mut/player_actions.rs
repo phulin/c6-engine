@@ -1073,18 +1073,13 @@ impl WorldMut<'_> {
         let Some(p) = self.state.players.get_mut(id) else {
             return;
         };
+        let value = if p.tracks_garrison(|_| true) {
+            value
+        } else {
+            c6_core::UnitId::NONE
+        };
         let previous = std::mem::replace(&mut p.center_arrival, value);
-        let retained = std::mem::take(&mut p.retained_garrisons);
-        // Only a running Retainers requirement receives OnUnitMoved.
-        // A newly slotted card tests district defenders, even if an
-        // Apostle entered the city earlier (Windows 65, turn 223).
-        if let Some(u) = self.state.units.get(value)
-            && p.has_policy_effects(PolicyKind::Retainers)
-            && let Some(city) = self.state.board.city_owner(u.plot)
-        {
-            p.retained_garrisons.push(city);
-        }
-        for city in retained {
+        for city in std::mem::take(&mut p.retained_garrisons) {
             self.state.retainer_changed(city);
         }
         for unit in [previous, value] {

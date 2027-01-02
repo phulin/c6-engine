@@ -439,6 +439,26 @@ fn replacing_the_patron_returns_a_levy_before_sharing_and_then_tracks_its_depart
 }
 
 #[test]
+fn retainers_inherits_an_apostles_arrival_only_from_an_existing_garrison_requirement() {
+    for (leader, bonus) in [(c6_rules::Leader::Shaka, 1), (c6_rules::Leader::Trajan, 0)] {
+        let (mut sim, at) = field();
+        let city = capital(sim.state(), ROME);
+        let center = sim.state().cities().get(city).unwrap().plot;
+        let mut w = sim.world_mut();
+        w.set_leader(ROME, Some(leader));
+        let apostle = spawn_unit(&mut w, ROME, UnitKind::Apostle, at, None);
+        w.move_unit(apostle, center);
+        crate::engine::arrivals::arrive(&mut w, Some((apostle, ROME)), Some(at), center);
+        let before = crate::economy::city_net_amenities(w.state(), city);
+        w.add_active_policy(ROME, c6_core::PolicyKind::Retainers);
+        assert_eq!(
+            crate::economy::city_net_amenities(w.state(), city) - before,
+            bonus
+        );
+    }
+}
+
+#[test]
 fn returning_a_garrison_keeps_retainers_until_the_commanders_next_combat_move() {
     let (mut sim, at) = field();
     let city = capital(sim.state(), ROME);

@@ -424,6 +424,7 @@ impl Evaluation<'_> {
                 .get(c.owner)?
                 .retained_garrisons
                 .contains(&c.id)
+                || crate::economy::center_arrival(self.state, c).is_some()
                 || crate::economy::garrisons(self.state, c).next().is_some()
         })
     }
