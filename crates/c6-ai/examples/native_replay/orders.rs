@@ -261,7 +261,11 @@ pub fn unit(
         }
         "finish_moves" => M::FinishMoves { unit },
         "UNITOPERATION_MOVE_TO" => {
-            let destination = target()?;
+            let destination = if p?.x == Some(-9999) && p?.y == Some(-9999) {
+                c6_core::PlotId::NONE
+            } else {
+                target()?
+            };
             if flags & 16 != 0 {
                 M::AttackMove { unit, destination }
             } else if flags & 64 != 0 {

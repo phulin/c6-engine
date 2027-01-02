@@ -315,6 +315,14 @@ impl WorldMut<'_> {
         if self.unit(id).plot.is_none() {
             return Ok(false);
         }
+        // Homeland can issue MoveTo with an invalid location. Start
+        // succeeds, then Update finds no target and finishes immediately.
+        if let Op::MoveTo { destination, .. } = kind
+            && destination.is_none()
+        {
+            self.complete_operation(id);
+            return Ok(true);
+        }
         match Dispatch::execute_domain(self.reborrow(), actor, command) {
             Ok(()) => {
                 let Some(u) = self.units().get(id) else {
