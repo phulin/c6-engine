@@ -692,7 +692,7 @@ pub(super) fn finish_funded(
 }
 
 // Completing or restoring the district attaches its influence modifier.
-fn district_envoy(
+pub(crate) fn district_envoy(
     world: &mut WorldMut<'_>,
     owner: PlayerId,
     kind: c6_core::DistrictKind,

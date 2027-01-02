@@ -51,6 +51,7 @@ fn districts(w: &mut WorldMut<'_>, city: CityId) {
             .filter(|&kind| rules.district(kind).repeatable || !kept.contains(kind.index()));
         if let Some(kind) = replacement {
             crate::progression::archaeology::district_completed(w, owner, d.plot);
+            crate::economy::district_envoy(w, owner, kind, d.plot);
             // GameSummary counts SetComplete even when original construction
             // is false. Transfer restores pillage after this signal.
             if rules.district(kind).specialty {
