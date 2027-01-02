@@ -1104,12 +1104,16 @@ impl Run {
             }
             return Ok(());
         }
-        // Stamford Raffles removes envoys one at a time. The temporary
-        // patrons' wars end with the city-state inside the same activation.
+        // Annexation and conquest clear delegations one at a time.
+        // A temporary patron can declare war inside the same command.
+        // At the command boundary the defeated city-state must be at peace.
         if (a.name.as_deref() == Some("declare_war") && a.arg == Some(1348783716)
             || super::controller::automatic_peace(a))
             && let Some(parent) = self.controller.parent(a)
-            && parent.type_key.as_deref() == Some("UNITCOMMAND_ACTIVATE_GREAT_PERSON")
+            && matches!(
+                parent.type_key.as_deref(),
+                Some("UNITCOMMAND_ACTIVATE_GREAT_PERSON" | "UNITOPERATION_MOVE_TO")
+            )
         {
             let state = self.sim.state();
             for raw in [
@@ -1117,12 +1121,15 @@ impl Run {
                 a.choice.ok_or("missing target")?.try_into()?,
             ] {
                 let id = seat(raw);
-                if state
-                    .players()
-                    .get(id)
-                    .is_some_and(|p| !p.alive && p.cities.is_empty())
-                    && state.suzerain(id).is_none()
+                if state.players().get(id).is_some_and(|p| {
+                    p.kind == c6_sim::state::PlayerKind::CityState
+                        && !p.alive
+                        && p.cities.is_empty()
+                }) && state.suzerain(id).is_none()
                 {
+                    if !state.diplomacy().war_mask(id).is_empty() {
+                        return Err(format!("defeated {id:?} retained a war").into());
+                    }
                     return Ok(());
                 }
             }

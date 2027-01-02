@@ -36,6 +36,17 @@ off the map until roster cleanup. A previously bound departing unit must
 already be absent from the simulation. Spent units also require a prior
 binding. Spies have a separate lifecycle.
 
+Two checks have narrower scope than an ordinary operation.
+
+- Windows can still move a reinforcement after merging it into a corps.
+  The runner checks that move against an isolated copy of the last live
+  formation. The ongoing game keeps the reinforcement consumed.
+- During conquest or annexation, removing envoys can briefly change the
+  suzerain and trigger war or peace requests. Windows records a declaration
+  before checking whether it can succeed. The runner checks that the defeated
+  city-state has no cities, suzerain or wars when the command finishes.
+  It cannot establish which temporary requests succeeded inside the command.
+
 Windows records barbarian unit requests but omits AI decisions such as
 notifying an outpost or recruiting a raid. At controller entry the runner
 uses the NPC scheduler and the simulated scouts, armies and camps to issue
