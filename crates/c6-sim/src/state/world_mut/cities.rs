@@ -272,11 +272,13 @@ impl WorldMut<'_> {
             self.state.cities.get_mut(id).unwrap().identity.transfer = target;
         }
         // Only the Monument's extra culture enters fixed income.
-        let new = self.state.cities.get(id).unwrap().loyalty;
+        let city = self.state.cities.get_mut(id).unwrap();
+        let new = city.loyalty;
+        let first_change = recheck && std::mem::take(&mut city.initial_monument_culture);
         if old != new {
             self.state.loyalty_modifiers(id, old, new);
         }
-        if (old == 100) != (new == 100) {
+        if first_change || (old == 100) != (new == 100) {
             self.state.local_income(id);
         } else {
             if old != new {

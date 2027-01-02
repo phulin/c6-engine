@@ -26,6 +26,7 @@ pub enum Predicate {
     FoundedCoastalHomeContinent,
     FoundedByAnotherPlayer,
     TrajanMonument,
+    TrajanMonumentCulture,
     InternationalRoute,
     DominantOverPlotOwner,
     AlliedRoute,

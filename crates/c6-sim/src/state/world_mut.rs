@@ -777,6 +777,7 @@ impl<'a> WorldMut<'a> {
                     && !city
                         .pillaged_buildings
                         .contains(c6_core::BuildingKind::Monument.index());
+                city.initial_monument_culture = city.trajan_monument;
                 city.pending_renewables.clear();
                 city.city_legacies = Default::default();
                 city.erased_building_cards = Default::default();

@@ -783,6 +783,9 @@ pub struct City {
     /// The free Monument's modifiers survive CopyBuildings until the
     /// first pillage or removal. Repairs attach only the ordinary copy.
     pub trajan_monument: bool,
+    /// The free Monument attaches at full loyalty before DoCityTransferred
+    /// writes the capture score without firing OnCityLoyaltyScoreChanged.
+    pub initial_monument_culture: bool,
     pub revival_palace: bool,
     /// Whole gold still owed against this city's future income.
     pub siphoned_gold: i32,
@@ -951,6 +954,7 @@ impl City {
         Self {
             ownership_generation: 0,
             trajan_monument: false,
+            initial_monument_culture: false,
             revival_palace: false,
             siphoned_gold: 0,
             works: Vec::new(),

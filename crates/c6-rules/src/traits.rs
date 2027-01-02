@@ -637,12 +637,7 @@ pub(crate) fn populate(def: &mut LeaderDef) {
         // the inventory. These effects stack with a transferred Monument.
         Leader::Trajan => vec![
             city(LoyaltyPerTurn, TrajanMonument, 1),
-            effect(
-                City,
-                YieldFlat,
-                All(vec![TrajanMonument, CityLoyalty { min: 100, max: 100 }]),
-                AddYields(culture),
-            ),
+            effect(City, YieldFlat, TrajanMonumentCulture, AddYields(culture)),
         ],
         Leader::Kupe => vec![city(Housing, IsCapital, 3), city(Amenities, IsCapital, 1)],
         Leader::Peter => vec![effect(
