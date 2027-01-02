@@ -101,12 +101,12 @@ pub(crate) enum Rebellion {
 #[derive(Default, Clone)]
 pub(crate) struct LoyaltyPressure {
     pub(crate) outgoing: Option<PressureSource>,
-    incoming: Vec<Contribution>,
+    incoming: Pressure,
+    repeats: u32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PressureSource {
-    player: PlayerId,
     strength: i64,
     works: i32,
 }
@@ -136,92 +136,127 @@ impl PressureSource {
             + i32::from(p.capital == source.id) * ONE
             + project;
         Self {
-            player: other,
             strength: i64::from(strength.max(0)) * i64::from(source.population),
-            works: if source.identity.rejected.contains(other.index()) {
-                0
+            works: if !source.works.is_empty()
+                && !source.identity.rejected.contains(other.index())
+                && Evaluation::for_player(state, other).has_flag(RuleFlag::CourtOfLove)
+            {
+                source.works.len() as i32 * ONE
             } else {
-                source.works.len() as i32
+                0
             },
         }
     }
 
-    fn at(self, distance: u32, dominant: bool) -> i64 {
-        // Dominance and distance round separately for each source.
+    #[inline]
+    fn at(self, link: Neighbor, dominant: bool) -> i64 {
+        // XP2 rounds dominance before applying distance, separately per city.
         let raw = if dominant {
-            self.strength * 125 / 100
+            self.strength + self.strength / 4
         } else {
             self.strength
         };
-        raw * i64::from((LOYALTY_RADIUS + 1 - distance) * 256 / (LOYALTY_RADIUS + 1)) / 256
+        raw * i64::from(link.weight) / 256
     }
 }
 
-#[derive(Default, Clone)]
-struct Contribution {
-    player: PlayerId,
-    cities: i32,
-    normal: i64,
-    dominant: i64,
-    works: i32,
+// One directed link per nearby center, shared with religious spread. The
+// loyalty rule and Q8 falloff fit in the old distance word.
+#[derive(Clone, Copy)]
+pub(crate) struct Neighbor {
+    pub(crate) city: CityId,
+    pub(crate) distance: u8,
+    pub(crate) weight: u16,
+    pub(crate) side: Side,
+}
+
+impl Neighbor {
+    pub(crate) fn new(city: CityId, distance: u32, side: Side) -> Self {
+        Self {
+            city,
+            distance: distance as u8,
+            weight: ((LOYALTY_RADIUS + 1 - distance) * 256 / (LOYALTY_RADIUS + 1)) as u16,
+            side,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Side {
+    Neither,
+    Domestic,
+    Foreign,
+    Dominant,
+    Repeat,
+}
+
+impl Side {
+    pub(crate) fn between(s: &GameState, from: PlayerId, to: PlayerId) -> Self {
+        if from == to {
+            return Self::Domestic;
+        }
+        let p = s.players().get(from).unwrap();
+        if !p.alive
+            || s.same_team(from, to)
+            || s.diplomacy().get(to, from).alliance_kind == Some(Alliance::Cultural)
+        {
+            return Self::Neither;
+        }
+        if p.kind == PlayerKind::FreeCities
+            && s.players().get(to).unwrap().kind == PlayerKind::CityState
+        {
+            return Self::Repeat;
+        }
+        if p.kind != PlayerKind::Major || !s.diplomacy().has_met(from, to) {
+            return Self::Neither;
+        }
+        if p.tourism.dominant_over.contains(to.index()) {
+            Self::Dominant
+        } else {
+            Self::Foreign
+        }
+    }
 }
 
 impl LoyaltyPressure {
+    pub(crate) fn redirect(
+        &mut self,
+        link: &mut Neighbor,
+        side: Side,
+        source: Option<PressureSource>,
+    ) {
+        if link.side != side {
+            self.change(*link, source, None);
+            link.side = side;
+            self.change(*link, None, source);
+        }
+    }
+
+    #[inline]
     pub(crate) fn change(
         &mut self,
+        link: Neighbor,
         old: Option<PressureSource>,
         next: Option<PressureSource>,
-        distance: u32,
     ) {
-        if let Some(old) = old {
-            let i = self
-                .incoming
-                .iter()
-                .position(|r| r.player == old.player)
-                .unwrap();
-            let row = &mut self.incoming[i];
-            row.normal -= old.at(distance, false);
-            row.dominant -= old.at(distance, true);
-            row.works -= old.works;
-            // Growth, projects and age changes keep the same owner slot.
-            if let Some(new) = next
-                && new.player == old.player
-            {
-                row.add(new, distance);
-                return;
+        let dominant = link.side == Side::Dominant;
+        let delta =
+            || next.map_or(0, |s| s.at(link, dominant)) - old.map_or(0, |s| s.at(link, dominant));
+        match link.side {
+            Side::Domestic => self.incoming.domestic += delta(),
+            Side::Foreign | Side::Dominant => {
+                self.incoming.foreign += delta();
+                self.incoming.direct += old.map_or(0, |s| s.works) - next.map_or(0, |s| s.works);
             }
-            row.cities -= 1;
-            // A zero-strength Free City still repeats the preceding pressure.
-            if row.cities == 0 {
-                self.incoming.swap_remove(i);
+            Side::Repeat => {
+                self.repeats = self.repeats + u32::from(next.is_some()) - u32::from(old.is_some())
             }
-        }
-        if let Some(new) = next {
-            if let Some(row) = self.incoming.iter_mut().find(|r| r.player == new.player) {
-                row.cities += 1;
-                row.add(new, distance);
-            } else {
-                let mut row = Contribution {
-                    player: new.player,
-                    cities: 1,
-                    ..Default::default()
-                };
-                row.add(new, distance);
-                self.incoming.push(row);
-            }
+            Side::Neither => {}
         }
     }
 }
 
-impl Contribution {
-    fn add(&mut self, source: PressureSource, distance: u32) {
-        self.normal += source.at(distance, false);
-        self.dominant += source.at(distance, true);
-        self.works += source.works;
-    }
-}
-
-#[derive(Default)]
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 struct Pressure {
     domestic: i64,
     foreign: i64,
@@ -252,6 +287,23 @@ enum Origin {
 }
 
 fn pressure(state: &GameState, city: &City) -> Pressure {
+    // Captures, excluded claimants and Grand Vizier need individual sources.
+    if let Some(row) = state.derived().loyalty.get(city.id.index())
+        && row.repeats == 0
+        && city.identity.rejected.0 == 0
+        && city.identity.liberator.is_none()
+        && state.board().owner(city.plot) == Some(city.owner)
+        && state
+            .players()
+            .get(city.owner)
+            .is_some_and(|p| p.governor_assignments[GovernorKind::Ibrahim as usize].is_none())
+    {
+        let mut result = row.incoming;
+        if state.derived().effects.pressure_governors.0 != 0 {
+            result.direct += governor_pressure(state, city, city.owner, None, None, |_, _, _| {});
+        }
+        return result;
+    }
     pressure_for_owner(state, city, city.owner, None)
 }
 
@@ -261,14 +313,18 @@ pub fn captured_identity_pressure_q8(state: &GameState, city: &City, captor: Pla
     pressure_for_owner(state, city, captor, None).delta()
 }
 
-pub(crate) fn nearby(state: &GameState, city: &City) -> Vec<(CityId, u32)> {
+pub(crate) fn nearby(state: &GameState, city: &City) -> Vec<Neighbor> {
     let geom = state.board().geometry();
     state
         .centers_near(city.plot, (LOYALTY_RADIUS + 1) as u16)
         .into_iter()
         .map(|id| {
             let source = state.cities().get(id).unwrap();
-            (id, geom.distance(city.plot, source.plot))
+            Neighbor::new(
+                id,
+                geom.distance(city.plot, source.plot),
+                Side::between(state, city.owner, source.owner),
+            )
         })
         .collect()
 }
@@ -282,27 +338,15 @@ fn source_rank(state: &GameState, city: &City, plot: c6_core::PlotId) -> usize {
         .unwrap()
 }
 
-fn pressure_for_owner(
+fn governor_pressure(
     state: &GameState,
     city: &City,
     owner: PlayerId,
-    mut sources: Option<&mut dyn FnMut(PlayerId, i64, Origin)>,
-) -> Pressure {
-    let totals_only = sources.is_none();
-    let mut credit = |id, raw, origin| {
-        if let Some(record) = &mut sources {
-            record(id, raw, origin);
-        }
-    };
-    let liberator = city.identity.liberator.filter(|_| owner == city.owner);
-    let mut result = Pressure::default();
-    let exempt = state.players().get(owner).and_then(|us| {
-        let posting = us.governor_assignments[GovernorKind::Ibrahim as usize];
-        let host = state.cities().get(posting)?.owner;
-        (host != owner
-            && us.has_established_promotion(posting, c6_rules::GovernorPromotion::GrandVisier))
-        .then_some(host)
-    });
+    exempt: Option<PlayerId>,
+    liberator: Option<PlayerId>,
+    mut credit: impl FnMut(PlayerId, i64, Origin),
+) -> i32 {
+    let mut direct = 0;
     // Governor pressure is independent of population, first contact and the
     // host city's owner. Credit foreign sources for Free City accessions too.
     let team = state.team_of(owner);
@@ -325,9 +369,9 @@ fn pressure_for_owner(
         // Toqui's pressure is attached to assigned governors, once per city per player.
         let mut apply = |raw| {
             if id == owner {
-                result.direct += raw;
+                direct += raw;
             } else {
-                result.direct -= raw;
+                direct -= raw;
                 credit(id, i64::from(raw), Origin::Governor);
             }
         };
@@ -364,6 +408,31 @@ fn pressure_for_owner(
         }
     }
 
+    direct
+}
+
+fn pressure_for_owner(
+    state: &GameState,
+    city: &City,
+    owner: PlayerId,
+    mut sources: Option<&mut dyn FnMut(PlayerId, i64, Origin)>,
+) -> Pressure {
+    let mut credit = |id, raw, origin| {
+        if let Some(record) = &mut sources {
+            record(id, raw, origin);
+        }
+    };
+    let liberator = city.identity.liberator.filter(|_| owner == city.owner);
+    let mut result = Pressure::default();
+    let exempt = state.players().get(owner).and_then(|us| {
+        let posting = us.governor_assignments[GovernorKind::Ibrahim as usize];
+        let host = state.cities().get(posting)?.owner;
+        (host != owner
+            && us.has_established_promotion(posting, c6_rules::GovernorPromotion::GrandVisier))
+        .then_some(host)
+    });
+    result.direct = governor_pressure(state, city, owner, exempt, liberator, &mut credit);
+    let team = state.team_of(owner);
     let destination = state.board().owner(city.plot);
     let dominant = |other, p: &crate::state::Player| {
         other != city.owner
@@ -387,50 +456,10 @@ fn pressure_for_owner(
         .cities()
         .get(city.id)
         .is_some_and(|c| c.plot == city.plot);
-    let free = |id| {
-        state
-            .players()
-            .get(id)
-            .is_some_and(|p| p.kind == PlayerKind::FreeCities)
-    };
     // Windows XP2 (0x113c26) repeats the preceding source for a Free City
     // influencing a city-state. That ratio depends on IterateNeighbors order.
-    let incoming = live.then(|| &state.derived().loyalty[city.id.index()].incoming);
-    let ordered_minor = minor && incoming.is_some_and(|rows| rows.iter().any(|r| free(r.player)));
-    if let Some(incoming) = incoming
-        && totals_only
-        && owner == city.owner
-        && !ordered_minor
-    {
-        for row in incoming {
-            let other = row.player;
-            let rejected = city.identity.rejected.contains(other.index());
-            if other == owner {
-                if !rejected {
-                    result.domestic += row.normal;
-                }
-                continue;
-            }
-            let p = state.players().get(other).unwrap();
-            if !eligible(other, p) {
-                continue;
-            }
-            if row.works != 0
-                && Evaluation::for_player(state, other).has_flag(RuleFlag::CourtOfLove)
-            {
-                result.direct -= row.works * ONE;
-            }
-            if !rejected {
-                result.foreign += if dominant(other, p) {
-                    row.dominant
-                } else {
-                    row.normal
-                };
-            }
-        }
-        return result;
-    }
-
+    let ordered_minor = minor
+        && (!live || owner != city.owner || state.derived().loyalty[city.id.index()].repeats != 0);
     // Capture previews regroup the center only. Claimants need individual
     // source credits, including the first contributing plot in native order.
     let ordered;
@@ -441,7 +470,8 @@ fn pressure_for_owner(
         &ordered
     };
     let mut previous = 0;
-    for &(id, dist) in neighbors {
+    for &link in neighbors {
+        let id = link.city;
         let source = state.cities().get(id).unwrap();
         let other = source.owner;
         let Some(p) = state.players().get(other) else {
@@ -459,12 +489,9 @@ fn pressure_for_owner(
             .contains(if captured { owner } else { other }.index());
         // Great Works contribute directly and include the outer ring where
         // the citizen distance multiplier has already reached zero.
-        if foreign
-            && !source.works.is_empty()
-            && !source.identity.rejected.contains(other.index())
-            && Evaluation::for_player(state, other).has_flag(RuleFlag::CourtOfLove)
-        {
-            let works = source.works.len() as i32 * ONE;
+        let contribution = PressureSource::of(state, source);
+        if foreign && contribution.works != 0 {
+            let works = contribution.works;
             result.direct -= works;
             if !rejected {
                 credit(other, i64::from(works), Origin::Work);
@@ -477,7 +504,7 @@ fn pressure_for_owner(
             result.foreign += previous;
             continue;
         }
-        let raw = PressureSource::of(state, source).at(dist, dominant(other, p));
+        let raw = contribution.at(link, dominant(other, p));
         previous = raw;
         if raw == 0 {
             continue;
@@ -851,4 +878,73 @@ fn free_city_repeats_preceding_population_pressure_against_a_city_state() {
     assert_eq!(p.domestic, 3 * 512);
     assert_eq!(p.foreign, 2 * 3 * 2 * 153);
     assert_eq!(p.delta(), -500);
+}
+
+#[test]
+fn pressure_links_follow_growth_diplomacy_and_city_replacement() {
+    use crate::state::{
+        Board,
+        diplomacy::{Deal, Terms},
+    };
+    use c6_core::{GovernmentKind, PlotId};
+    use c6_rules::Terrain;
+
+    let mut s = GameState::new(
+        Board::new(24, 16, false, Terrain::Grassland),
+        Default::default(),
+    );
+    let mut rt = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut rt);
+    let [a, b] =
+        [(); 2].map(|_| w.add_player(String::new(), PlayerKind::Major, GovernmentKind::Chiefdom));
+    let add = |w: &mut WorldMut<'_>, owner, x: u32, population| {
+        let mut city = City::new(owner, PlotId::new(24 * 8 + x), 1);
+        city.population = population;
+        city.territory.push(city.plot);
+        w.insert_city(city)
+    };
+    let check = |s: &GameState| {
+        for (id, c) in s.cities().iter() {
+            // Compare raw contributions before the ratio clamps at +/-20.
+            assert_eq!(
+                s.derived().loyalty[id.index()].incoming,
+                pressure_for_owner(s, c, c.owner, None),
+                "{id:?}"
+            );
+        }
+    };
+    add(&mut w, a, 3, 5);
+    let border = add(&mut w, b, 8, 3);
+    let inland = add(&mut w, b, 12, 7);
+    check(w.state());
+    w.set_met(a, b);
+    check(w.state());
+    w.set_tourism_dominance(b, a, true);
+    w.set_age(b, Age::Dark);
+    w.set_city_population(inland, 9);
+    check(w.state());
+    w.add_deal(Deal {
+        from: a,
+        to: b,
+        active: true,
+        expires: 30,
+        terms: Terms {
+            alliance: Some(Alliance::Cultural),
+            ..Default::default()
+        },
+    });
+    w.set_city_population(border, 6);
+    check(w.state());
+    w.remove_deal(0);
+    check(w.state());
+    w.reassign_city(border, a);
+    check(w.state());
+    w.set_alive(b, false);
+    check(w.state());
+    w.set_alive(b, true);
+    check(w.state());
+    w.remove_city(border).unwrap();
+    check(w.state());
+    add(&mut w, b, 7, 4);
+    check(w.state());
 }

@@ -1,7 +1,7 @@
 //! Snapshot-local indexes. Clones share computed entries until the first edit.
 mod supply;
 use super::GameState;
-use crate::diplomacy::loyalty::{LoyaltyPressure, PressureSource};
+use crate::diplomacy::loyalty::{LoyaltyPressure, Neighbor, PressureSource, Side};
 use crate::economy::{self, envoys, regional};
 use crate::movement::navigation::LiveMap;
 use c6_core::{BitMask64, BitSet, CityId, EntityId, PlayerId, PlotId, UnitId};
@@ -119,7 +119,7 @@ pub(crate) struct Derived {
     pub(crate) renewable_sites: Vec<Vec<PlotId>>,
     war_targets: Vec<WarTarget>,
     pub(crate) loyalty: Vec<LoyaltyPressure>,
-    pub(crate) neighbors: Vec<Vec<(CityId, u32)>>,
+    pub(crate) neighbors: Vec<Vec<Neighbor>>,
     pub(crate) supply: Vec<Arc<supply::Inventory>>,
     deposits: Arc<std::collections::BTreeMap<PlotId, (PlayerId, c6_core::ResourceKind)>>,
     tiles: Arc<Vec<crate::economy::TileDerived>>,
@@ -901,8 +901,8 @@ impl GameState {
         d.parts[id.index()] = None;
         d.assignments[id.index()] = None;
         d.war_targets[id.index()] = WarTarget::default();
-        for (other, _) in std::mem::take(&mut d.neighbors[id.index()]) {
-            d.neighbors[other.index()].retain(|&(cid, _)| cid != id);
+        for link in std::mem::take(&mut d.neighbors[id.index()]) {
+            d.neighbors[link.city.index()].retain(|l| l.city != id);
         }
         for source in std::mem::take(&mut d.providers[id.index()]) {
             d.recipients[source.city.index()].retain(|&cid| cid != id);
@@ -955,8 +955,61 @@ impl GameState {
         }
         let d = self.derived_mut();
         let old = std::mem::replace(&mut d.loyalty[id.index()].outgoing, next);
-        for &(target, distance) in &d.neighbors[id.index()] {
-            d.loyalty[target.index()].change(old, next, distance);
+        for &link in &d.neighbors[id.index()] {
+            d.loyalty[link.city.index()].change(link, old, next);
+        }
+    }
+
+    // Only the links between the two players change on contact, alliance
+    // or tourism dominance. Growth never consults the diplomatic matrix.
+    pub(super) fn pressure_between(&mut self, from: PlayerId, to: PlayerId) {
+        if from == to || self.players().get(to).is_none() {
+            return;
+        }
+        let Some(source) = self.players().get(from) else {
+            return;
+        };
+        if source.cities.is_empty() || source.kind != super::PlayerKind::Major {
+            return;
+        }
+        let side = Side::between(self, from, to);
+        let d = Arc::make_mut(&mut self.derived.values);
+        for &id in &self.players.get(from).unwrap().cities {
+            let outgoing = d.loyalty[id.index()].outgoing;
+            for link in &mut d.neighbors[id.index()] {
+                if link.side != side && self.cities.get(link.city).unwrap().owner == to {
+                    d.loyalty[link.city.index()].redirect(link, side, outgoing);
+                }
+            }
+        }
+    }
+
+    pub(super) fn pressure_relations(&mut self, a: PlayerId, b: PlayerId) {
+        self.pressure_between(a, b);
+        self.pressure_between(b, a);
+    }
+
+    // A change of ownership affects both directions, including a former
+    // domestic neighbor that now contributes foreign pressure.
+    pub(super) fn redirect_pressure(&mut self, id: CityId) {
+        let owner = self.cities().get(id).unwrap().owner;
+        for i in 0..self.derived().neighbors[id.index()].len() {
+            let other = self.derived().neighbors[id.index()][i].city;
+            if other == id {
+                continue;
+            }
+            let player = self.cities().get(other).unwrap().owner;
+            let out = Side::between(self, owner, player);
+            let back = Side::between(self, player, owner);
+            let d = self.derived_mut();
+            let source = d.loyalty[id.index()].outgoing;
+            let reverse = d.loyalty[other.index()].outgoing;
+            d.loyalty[other.index()].redirect(&mut d.neighbors[id.index()][i], out, source);
+            let link = d.neighbors[other.index()]
+                .iter_mut()
+                .find(|l| l.city == id)
+                .unwrap();
+            d.loyalty[id.index()].redirect(link, back, reverse);
         }
     }
 
@@ -986,15 +1039,23 @@ impl GameState {
         self.size_cities();
         let city = self.cities().get(id).unwrap();
         let mut nearby = crate::diplomacy::loyalty::nearby(self, city);
-        let d = self.derived_mut();
-        for &(other, distance) in &nearby {
-            d.neighbors[other.index()].push((id, distance));
+        let owner = city.owner;
+        for &link in &nearby {
+            let other = link.city;
+            let side = Side::between(self, self.cities().get(other).unwrap().owner, owner);
+            let reverse = Neighbor {
+                city: id,
+                side,
+                ..link
+            };
+            let d = self.derived_mut();
+            d.neighbors[other.index()].push(reverse);
             let source = d.loyalty[other.index()].outgoing;
-            d.loyalty[id.index()].change(None, source, distance);
+            d.loyalty[id.index()].change(reverse, None, source);
         }
         // The new center has yet to be assigned on the board.
-        nearby.push((id, 0));
-        d.neighbors[id.index()] = nearby;
+        nearby.push(Neighbor::new(id, 0, Side::Domestic));
+        self.derived_mut().neighbors[id.index()] = nearby;
         self.update_loyalty_pressure(id);
     }
 

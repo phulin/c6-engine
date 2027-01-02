@@ -104,7 +104,11 @@ impl WorldMut<'_> {
         let player = self.state.players.get_mut(id).unwrap();
         if player.alive != alive {
             player.alive = alive;
-            if player.kind == crate::state::PlayerKind::Major {
+            let major = player.kind == crate::state::PlayerKind::Major;
+            for city in player.cities.clone() {
+                self.state.redirect_pressure(city);
+            }
+            if major {
                 for i in 0..self.state.players.slot_count() {
                     let minor = PlayerId::from_index(i);
                     if self.state.effective_envoys(id, minor) > 0 {

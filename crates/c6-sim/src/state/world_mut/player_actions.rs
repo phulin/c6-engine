@@ -693,6 +693,7 @@ impl WorldMut<'_> {
             }
             for i in flips.iter_ones() {
                 self.state.dominant_trade(id, PlayerId::from_index(i));
+                self.state.pressure_between(id, PlayerId::from_index(i));
             }
             self.state.touch_player(id);
         }
@@ -1236,6 +1237,7 @@ impl WorldMut<'_> {
                 p.tourism.dominant_over.remove(target.index());
             }
             self.state.dominant_trade(id, target);
+            self.state.pressure_between(id, target);
             self.state.touch_player(id);
         }
     }

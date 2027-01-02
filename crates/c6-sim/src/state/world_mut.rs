@@ -838,6 +838,7 @@ impl<'a> WorldMut<'a> {
         if old_owner == new_owner {
             return;
         }
+        self.state.redirect_pressure(city_id);
         self.state.update_loyalty_pressure(city_id);
         crate::diplomacy::statements::register_regions(self, new_owner, plot);
         self.state.diplomacy.forget_war_city(city_id);
@@ -1198,8 +1199,17 @@ impl<'a> WorldMut<'a> {
         }
     }
 
-    fn payment_changed(&mut self, a: PlayerId, b: PlayerId) {
+    fn refresh_agreements(&mut self, a: PlayerId, b: PlayerId) {
+        let cultural = Some(c6_rules::Alliance::Cultural);
+        let before = self.state.diplomacy.get(a, b).alliance_kind == cultural;
         self.state.diplomacy.refresh_agreements(a, b);
+        if before != (self.state.diplomacy.get(a, b).alliance_kind == cultural) {
+            self.state.pressure_relations(a, b);
+        }
+    }
+
+    fn payment_changed(&mut self, a: PlayerId, b: PlayerId) {
+        self.refresh_agreements(a, b);
         self.state.waypoints.clear();
         self.runtime
             .changes
@@ -1281,7 +1291,7 @@ impl<'a> WorldMut<'a> {
         self.state.diplomacy.deals.push(deal);
         if active {
             let old = self.state.diplomacy.get(a, b);
-            self.state.diplomacy.refresh_agreements(a, b);
+            self.refresh_agreements(a, b);
             // Agreements::Enact calls SetHasAllied on the recipient.
             // Their outgoing sight triggers first contacts and quests first.
             self.alliance_sight(b, a, old);
@@ -1314,7 +1324,7 @@ impl<'a> WorldMut<'a> {
         let deal = self.state.diplomacy.deals.remove(index);
         self.state.deal_deliveries(&deal, -1);
         if deal.active {
-            self.state.diplomacy.refresh_agreements(a, b);
+            self.refresh_agreements(a, b);
             for (minor, kind, prior) in rates {
                 crate::diplomacy::influence::retract_lost(self, minor, kind, prior);
             }
@@ -1340,6 +1350,7 @@ impl<'a> WorldMut<'a> {
     pub fn set_met(&mut self, a: PlayerId, b: PlayerId) {
         if !self.state.diplomacy.has_met(a, b) {
             self.state.diplomacy.set_met(a, b, self.state.turn);
+            self.state.pressure_relations(a, b);
             for (major, minor) in [(a, b), (b, a)] {
                 self.age_opinion(major, minor);
                 crate::diplomacy::agendas::strength::ambiorix(self, major, minor);

@@ -241,6 +241,7 @@ impl WorldMut<'_> {
                     if leader == Some(Leader::Mvemba) { 4 } else { 0 };
             }
             self.configure_empire_tables(player);
+            self.state.empire_pressure(player);
             let cities = self.state.players.get(player).unwrap().cities.clone();
             self.state.owned_yields(&cities);
             self.state.player_trade(player);

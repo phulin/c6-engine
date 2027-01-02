@@ -150,9 +150,9 @@ pub fn settle_pressure(w: &mut WorldMut<'_>, actor: PlayerId) {
         }
         local.clear();
         if range <= crate::diplomacy::loyalty::LOYALTY_RADIUS + 1 {
-            for &(id, distance) in &s.derived().neighbors[from.index()] {
-                if distance <= range {
-                    local.insert(rank[id.index()]);
+            for link in &s.derived().neighbors[from.index()] {
+                if u32::from(link.distance) <= range {
+                    local.insert(rank[link.city.index()]);
                 }
             }
         } else {

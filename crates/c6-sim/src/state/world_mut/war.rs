@@ -136,6 +136,9 @@ impl WorldMut<'_> {
             }
         }
         for id in ids {
+            for city in self.state.players.get(id).unwrap().cities.clone() {
+                self.state.redirect_pressure(city);
+            }
             crate::visibility::units::update_viewers(self, id);
         }
         Ok(())
@@ -463,9 +466,13 @@ impl WorldMut<'_> {
             self.state.update_envoy_lead(b);
             self.state.diplomacy.set_influence_blocked(a, b, true);
         }
+        let met = self.state.diplomacy.has_met(a, b);
         self.state
             .diplomacy
             .set_war(a, b, Some(cause), self.state.turn, 0);
+        if !met {
+            self.state.pressure_relations(a, b);
+        }
         self.state.derived.trade_war_changed(a, b);
         self.war_output(a, b);
         self.state.waypoints.clear();
