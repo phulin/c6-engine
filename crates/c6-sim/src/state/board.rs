@@ -661,7 +661,7 @@ impl Board {
             .neighbors_raw(center)
             .into_iter()
             .filter_map(PlotId::into_option)
-            .any(|n| self.terrain(n).is_water());
+            .any(|n| self.is_navigable_water(n));
         if coastal {
             self.sea_centers.insert(center.index());
         } else {

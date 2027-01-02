@@ -3078,6 +3078,25 @@ fn an_apostle_can_attack_the_other_end_of_a_tunnel() {
     assert!(attack(w.state()).is_ok());
 }
 
+// Windows 68, 1997023. The ice around the city melted long after
+// founding. Trade still pays the land-to-water transition at the center.
+#[test]
+fn thawing_the_only_neighboring_water_does_not_open_the_city_to_ships() {
+    let mut state = tactical_board();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let owner = PlayerId::new(0);
+    let [city, coast] = [51, 52].map(PlotId::new);
+    w.set_terrain(coast, Terrain::Coast, false);
+    w.set_feature(coast, Feature::Ice);
+    let settler = spawn_unit(&mut w, owner, UnitKind::Settler, city, None);
+    crate::lifecycle::apply_found_city(&mut w, owner, settler, city, String::new());
+    assert!(!w.board().center_sea_access(city));
+    w.set_feature(coast, Feature::None);
+    assert!(w.board().is_coastal_land(city));
+    assert!(!w.board().center_sea_access(city));
+}
+
 // Windows 55, 1993267. The new coast was not present at founding.
 #[test]
 fn submerging_a_neighbor_does_not_open_the_city_to_ships() {
