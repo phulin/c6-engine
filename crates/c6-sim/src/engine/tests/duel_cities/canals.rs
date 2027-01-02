@@ -147,7 +147,7 @@ fn queued_panama_claims_the_swapped_tile_only_at_activation_and_finishes_both_di
     .unwrap();
     let s = sim.state();
     assert_eq!(s.board().feature(row(40)), Feature::Woods);
-    assert_eq!(s.board().resource(row(38)), Some(ResourceKind::Wheat));
+    assert_eq!(s.board().resource(row(38)), None);
     let site = s.board().wonder_site(row(39)).unwrap();
     assert_eq!(
         site.connections,

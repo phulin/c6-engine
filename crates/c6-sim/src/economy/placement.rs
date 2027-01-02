@@ -131,8 +131,8 @@ pub(super) fn clear_site(
         return;
     };
     // Panama's connecting districts are placed before the wonder is
-    // water. PreCreateDistrict gates both clearing and harvesting on
-    // CanHaveDistrict before the new connection exists.
+    // water. PreCreateDistrict cannot clear features on that basis.
+    // PreCreateCanalConnection already handled the builder's resources.
     if state
         .board()
         .district(plot)

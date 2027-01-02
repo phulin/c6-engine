@@ -58,6 +58,15 @@ pub(super) fn start(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind, plot: 
         connections = sides.map(|side| {
             let n = side?;
             let host = w.state().board().city_owner(n)?;
+            // PreCreateCanalConnection checks harvest against the future
+            // water link. Only the queue owner's resource can be cleared.
+            if host == city
+                && w.state().board().resource(n).is_some()
+                && super::placement::clearing(w.state(), w.players().get(owner).unwrap(), 0, n)
+                    .is_ok_and(|c| c.resource)
+            {
+                w.set_resource(n, c6_core::ResourceKind::NONE);
+            }
             let id = queue::reserve_district(w, city, host, canal, n);
             if host != city {
                 w.set_district_construction_cost(id, price);
