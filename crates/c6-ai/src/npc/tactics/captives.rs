@@ -41,6 +41,24 @@ impl MinorSeat {
             let linked = v.formation_members(guard)?.any(|id| id == charge);
             // Make Formation precedes Change Target. If the latter fails,
             // the tree ends without reaching the later detach node.
+            if !linked
+                && g.escort.is_none()
+                && g.plot != c.plot
+                && !task.detached
+                && self.activation.available(guard)
+                && self
+                    .activation
+                    .stops(guard)
+                    .iter()
+                    .any(|s| s.plot == c.plot && s.turn < 4)
+            {
+                return self.activation.approach_partner(
+                    v,
+                    PendingActor::for_unit(v, &self.operations, guard),
+                    PendingActor::for_unit(v, &self.operations, charge),
+                    c.plot,
+                );
+            }
             if event.destination.is_none()
                 && g.escort.is_none()
                 && !linked

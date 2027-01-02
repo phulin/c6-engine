@@ -12,10 +12,10 @@ impl Run {
         // Roster losses during movement are evaluated on the next pass.
         for event in self.sim.state().barbarian_captures().to_vec() {
             let escort = Job::Escort(event);
-            if live.contains(&escort) {
-                continue;
+            if !live.contains(&escort) {
+                self.schedule.assign(escort);
+                live.push(escort);
             }
-            self.schedule.assign(escort);
             // Enter Formation proves the escort ran in the capture pass.
             // Change Target then fails without a backup. Unvisited trees
             // keep their slot even if the guard dies before the next pass.
@@ -32,8 +32,7 @@ impl Run {
                         civilian: event.civilian,
                     }),
                 )?;
-            } else {
-                live.push(escort);
+                live.retain(|&job| job != escort);
             }
         }
         self.schedule.finish(&live, false);
@@ -74,6 +73,18 @@ impl Run {
             let s = self.sim.state();
             match job {
                 Job::Escort(event) => {
+                    // A separated guard first moves to the captive. Keep
+                    // both assigned until MakeFormation executes, even if
+                    // ChangeTarget will fail for lack of a backup camp.
+                    if event.destination.is_none()
+                        && let (Some(g), Some(c)) =
+                            (s.units().get(event.captor), s.units().get(event.civilian))
+                        && g.plot != c.plot
+                        && g.escort.is_none()
+                        && view.can_queue_move_to(g.id, c.plot)
+                    {
+                        continue;
+                    }
                     let cmd = Command::Raid(EndEscort {
                         captor: event.captor,
                         civilian: event.civilian,
