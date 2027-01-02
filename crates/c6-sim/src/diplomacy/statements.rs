@@ -80,6 +80,23 @@ pub(crate) fn answer(
     requester: PlayerId,
     accepted: bool,
 ) {
+    // SetPromise::Process calls MakePromise on the AI that sent the
+    // warning. Clear its active operations on the other player's plots.
+    if accepted && kind == PromiseKind::Espionage {
+        let sender = w.players().get(requester).unwrap();
+        if sender.human_difficulty.is_none() {
+            for i in 0..sender.espionage.spies.len() {
+                if let Some(agent) = w.players().get(requester).unwrap().espionage.spies[i]
+                    && agent.on_map()
+                    && agent
+                        .station
+                        .is_some_and(|s| s.owner == target && s.assignment.is_some())
+                {
+                    w.set_spy_assignment(requester, i, None);
+                }
+            }
+        }
+    }
     let mut h = w.state().diplomacy().promise(requester, target, kind);
     h.requested = false;
     let prior = h.promise.filter(|p| !p.expired);
