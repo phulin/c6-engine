@@ -169,11 +169,14 @@ impl Recorded {
             if let Some(parent) = peace.parent_action.as_ref().copied() {
                 return matches!(r.kind, Kind::Effect(_)) && r.parent_action == Some(parent);
             }
+            // UpdateSuzerain ends all old wars (including nested
+            // minor peace calls) before declaring the new ones.
             r.step == peace.step
-                && r.name.as_deref() == Some("declare_war")
-                && r.arg == Some(1348783716)
                 && peace.callers.get(1).is_some_and(|site| site == "2edc6e")
-                && r.callers.get(1..) == peace.callers.get(1..)
+                && (automatic_peace(r) && r.callers.iter().any(|site| site == "2edc6e")
+                    || r.name.as_deref() == Some("declare_war")
+                        && r.arg == Some(1348783716)
+                        && r.callers.get(1..) == peace.callers.get(1..))
         };
         t.observations
             .iter()
