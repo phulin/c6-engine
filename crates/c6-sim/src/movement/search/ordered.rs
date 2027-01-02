@@ -992,6 +992,20 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                         continue;
                     }
                 }
+                // PathValid checks visibility of the plot, then counts
+                // peaceful occupants even if the unit itself is concealed.
+                // A submerged submarine can prevent an overnight stop.
+                if at.can_stop
+                    && !planning
+                    && !mode.policy.ignore_stacking
+                    && (at.turn == 0 || !mode.policy.ignore_future)
+                    && flags.visible()
+                    && tile.water()
+                    && mode.state.has_any_unit(to)
+                    && mode.stacked(q.profile.formations, to)
+                {
+                    at.can_stop = false;
+                }
                 if to == goal && !at.can_stop {
                     // Standard 206994. A settler blocks a builder's
                     // arrival this turn. The search ends here instead
