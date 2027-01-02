@@ -78,15 +78,12 @@ pub(crate) fn nationalism(w: &mut WorldMut<'_>, owner: PlayerId) {
     }
     let first = p.opening_agenda;
     let leader = p.leader;
-    let chosen = if let Some(input) = p.pending_civic_agenda {
-        // An observed selection supplies the outcome, not the unknown RNG
-        // history or major AI strategy. Validate against this turn's pool.
-        let valid =
-            pool(s).contains(&input) && first != Some(input) && input.compatible(leader, first);
-        w.set_pending_civic_agenda(owner, None);
-        valid.then_some(input)
+    let candidates = pool(s);
+    let chosen = if let Some(input) = w.favored_agenda(owner) {
+        (candidates.contains(&input) && first != Some(input) && input.compatible(leader, first))
+            .then_some(input)
     } else if let Some(leader) = leader {
-        draw(&pool(s), leader, first, |len| w.draw_gameplay_index(len))
+        draw(&candidates, leader, first, |len| w.draw_gameplay_index(len))
     } else {
         None
     };

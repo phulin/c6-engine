@@ -6,7 +6,7 @@ use rkyv::{Archive, Serialize};
 use serde::Deserialize;
 use std::{fs::File, io::Write, path::Path, sync::Arc};
 
-const MAGIC: &[u8; 8] = b"C6XP2\0\0\x02";
+const MAGIC: &[u8; 8] = b"C6XP2\0\0\x03";
 
 #[derive(Archive, Serialize, Deserialize)]
 #[archive(check_bytes)]
@@ -41,6 +41,7 @@ pub struct Research {
 #[derive(Archive, Serialize, Deserialize)]
 #[archive(check_bytes)]
 pub struct Opening {
+    pub agendas: [String; 6],
     pub plots: Vec<(String, String, u8, String, u8, u8, bool, u16)>,
     pub lowlands: Vec<(u32, u8)>,
     pub melting_ice: Vec<(u32, u8)>,

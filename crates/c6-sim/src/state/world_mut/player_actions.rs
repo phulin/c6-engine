@@ -1086,12 +1086,8 @@ impl WorldMut<'_> {
         self.update_player_if_present(id, |p| p.cumulative_tourism[other.index()] = value);
     }
 
-    pub fn set_pending_civic_agenda(
-        &mut self,
-        id: PlayerId,
-        agenda: Option<c6_rules::RandomAgenda>,
-    ) {
-        self.update_player_if_present(id, |p| p.pending_civic_agenda = agenda);
+    pub fn set_opening_agenda(&mut self, id: PlayerId, agenda: Option<c6_rules::RandomAgenda>) {
+        self.update_player_if_present(id, |p| p.opening_agenda = agenda);
     }
 
     pub fn set_diplomatic_favor(&mut self, id: PlayerId, value: i32) {

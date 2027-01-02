@@ -91,6 +91,19 @@ fn minor(seat: &ArchivedSeat) -> Result<Option<CityState>, String> {
         .ok_or_else(|| format!("unsupported XP2 city-state {civ}"))
 }
 
+pub(super) fn agenda(key: &str) -> Result<c6_rules::RandomAgenda, String> {
+    use c6_rules::RandomAgenda;
+    let name = key
+        .strip_prefix("AGENDA_")
+        .ok_or("invalid agenda")?
+        .replace('_', "");
+    RandomAgenda::ANCIENT
+        .into_iter()
+        .chain(RandomAgenda::NATIONALISM)
+        .find(|a| format!("{a:?}").eq_ignore_ascii_case(&name))
+        .ok_or_else(|| format!("unknown agenda {key}"))
+}
+
 pub fn load(header: &ArchivedHeader, frame: &ArchivedOpening) -> Result<Simulator, String> {
     let installed = header.installed;
     let slots = &header.seats;
@@ -272,6 +285,10 @@ pub fn load(header: &ArchivedHeader, frame: &ArchivedOpening) -> Result<Simulato
     // agendas. Restore the saved graph without shifting those rolls.
     let mut sim = Simulator::from_map(state, roster, &starts, rng)
         .map_err(|e| format!("invalid native opening {e:?}"))?;
+    for (seat, name) in frame.agendas.iter().enumerate() {
+        sim.world_mut()
+            .set_opening_agenda(super::seat(seat as u32), Some(agenda(name)?));
+    }
     sim.world_mut().set_research(tree);
     Ok(sim)
 }

@@ -51,6 +51,28 @@ def random_state(data, initial_seed=42):
     return found[0]
 
 
+def opening_agendas(data, agendas):
+    # Player::Instance stores the historical and random agenda hashes,
+    # followed by their visibility levels. Players serialize in seat order.
+    names = {zlib.crc32(k.encode()) ^ 0xffffffff: k for k in agendas}
+    pattern = struct.pack("<I", 2) + rb"(.{8})" + struct.pack("<III", 2, 0, 2)
+    result = []
+    for match in re.finditer(pattern, data, re.DOTALL):
+        historical, random = struct.unpack("<II", match[1])
+        if historical in names:
+            result.append(names[random])
+    if len(result) != 6:
+        raise ValueError(f"expected six opening agendas, found {result}")
+    return result
+
+
+def agenda_selected(row, agendas):
+    payload = bytes.fromhex(row["payload"])
+    agenda, owner = struct.unpack_from("<I16xI", payload, 40)
+    return dict(kind="selection", name="agenda", owner=owner, key=agendas[agenda],
+                turn=row["turn"], step=row["step"], event_index=row["event_index"])
+
+
 def opening(data, names):
     # The first frame is unsettled. Each plot follows the Map v4 header
     # with twelve bytes for the area, landmass and region identifiers.
@@ -470,6 +492,7 @@ def prepare(run, limit=None, deals_from=None):
             "found_pantheon": keys("Beliefs", "BeliefType"),
             "recruit_person": keys("GreatPersonIndividuals", "GreatPersonIndividualType"),
         }
+        agendas = keys("Agendas", "AgendaType")
         limits, labels = label_catalog(conn)
         catalogs.update(labels)
     with (
@@ -499,6 +522,9 @@ def prepare(run, limit=None, deals_from=None):
                     deal_reactions.append(a)
                 else:
                     yield a
+                continue
+            if b'"hash":"7124e66b"' in line and b'"kind":"event"' in line:
+                yield agenda_selected(json.loads(line), agendas)
                 continue
             if b'"hash":"1a71e9f0"' in line and b'"kind":"event"' in line:
                 yield work_created(json.loads(line))
@@ -559,6 +585,7 @@ def prepare(run, limit=None, deals_from=None):
                     raise ValueError(frame["file"])
                 frame["random"] = random_state(data, header.get("seed", 42))
                 if frame["turn"] == 1:
+                    frame["agendas"] = opening_agendas(data, agendas)
                     frame["plots"] = opening(data, names)
                     frame["volcanoes"] = volcanoes(data, frame["plots"])
                     frame.update(climate_map(data, frame["plots"]))

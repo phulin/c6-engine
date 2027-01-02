@@ -305,8 +305,6 @@ pub struct Player {
     pub culture_overflow: i32,
     pub opening_agenda: Option<c6_rules::RandomAgenda>,
     pub civic_agenda: Option<c6_rules::RandomAgenda>,
-    /// External selection for the next Nationalism signal. Never visible as an active trait.
-    pub pending_civic_agenda: Option<c6_rules::RandomAgenda>,
     pub city_state: Option<c6_rules::CityState>,
     /// Retired tribe that became this city-state, if founded by clan conversion.
     pub clan_origin: Option<c6_core::TribeId>,
@@ -558,7 +556,6 @@ impl super::GameState {
             culture_overflow: 0,
             opening_agenda: None,
             civic_agenda: None,
-            pending_civic_agenda: None,
             city_state: None,
             clan_origin: None,
             unique_units: BitMask192::default(),

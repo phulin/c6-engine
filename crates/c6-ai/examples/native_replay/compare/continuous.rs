@@ -930,6 +930,22 @@ impl Run {
             )
             .into());
         }
+        if matches!(a.kind, Kind::Selection) && a.name.as_deref() == Some("agenda") {
+            let actor = seat(a.owner.ok_or("missing agenda owner")?);
+            let expected = opening::agenda(a.key.as_deref().ok_or("missing agenda")?)?;
+            let actual = self
+                .sim
+                .state()
+                .players()
+                .get(actor)
+                .and_then(|p| p.civic_agenda);
+            if actual != Some(expected) {
+                return Err(
+                    format!("agenda {actor:?} expected {expected:?}, got {actual:?}").into(),
+                );
+            }
+            return Ok(());
+        }
         if let Kind::Grant { titles } = a.kind {
             // The command or activation has already awarded these titles.
             let actor = seat(a.owner.ok_or("missing owner")?);

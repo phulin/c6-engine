@@ -40,7 +40,7 @@ pub(super) fn is_input(row: &Event) -> bool {
     ) || matches!(
         row.kind,
         Kind::Reaction | Kind::Review | Kind::Input | Kind::ReactionEnd | Kind::Action(_)
-    ) || matches!(&row.kind,Kind::Draw(d) if d.source=="controller")
+    ) || matches!(&row.kind,Kind::Draw(d) if d.source=="controller" || d.purpose=="Choose random agenda")
 }
 
 // Promises issued inside another operation are tagged as effects but
@@ -425,6 +425,44 @@ impl Recorded {
         }
     }
 
+    // Nationalism combines the leader's weights with the private victory
+    // strategies of the major AI, including retries for incompatible draws.
+    fn strategy_choice(
+        &self,
+        actor: PlayerId,
+        actions: &mut Actions<'_>,
+    ) -> Result<c6_rules::RandomAgenda> {
+        let mut tape = self.tape.lock().unwrap();
+        let rows = &self.data.events;
+        tape.skip_observations(rows);
+        for attempt in 0..=5 {
+            let row = rows
+                .get(tape.source.start)
+                .ok_or("truncated agenda choice")?;
+            if let Kind::Draw(d) = &row.kind
+                && d.purpose == "Choose random agenda"
+            {
+                let cursor = actions.state().rng().gameplay;
+                if d.seed != cursor.seed() || d.draw != cursor.call_count() || attempt == 5 {
+                    return Err(format!("unexpected agenda roll at {cursor:?}").into());
+                }
+                actions.draw(d.bound);
+                tape.source.next();
+            } else if attempt > 0
+                && row.name.as_deref() == Some("agenda")
+                && row.owner == Some(actor.index() as u32)
+            {
+                // Leave the selection for the ordinary post-command comparison.
+                return Ok(crate::opening::agenda(
+                    row.key.as_deref().ok_or("missing agenda")?,
+                )?);
+            } else {
+                return Err(format!("expected agenda choice for {actor:?} at {row}").into());
+            }
+        }
+        unreachable!()
+    }
+
     fn checked<T>(&self, result: Result<T>) -> Option<T> {
         match result {
             Ok(v) => Some(v),
@@ -440,6 +478,14 @@ impl Recorded {
     }
 }
 impl Controller for Recorded {
+    fn favored_agenda(
+        &self,
+        actor: PlayerId,
+        actions: &mut Actions<'_>,
+    ) -> Option<c6_rules::RandomAgenda> {
+        self.checked(self.strategy_choice(actor, actions))
+    }
+
     fn captured_city(
         &self,
         s: &GameState,

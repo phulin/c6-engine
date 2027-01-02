@@ -36,6 +36,9 @@ def draw_sources():
 
 
 def draw_source(purpose, callers):
+    # The major AI's active victory strategies contribute to both pools.
+    if purpose == "Choose random agenda":
+        return "controller"
     # NameManager is shared. Windows Military and Homeland generate veteran
     # names using the gameplay stream during their own decision passes.
     if purpose == "NameManager::GetUnitNamePart" and callers[3:4] in (["4ce8d7"], ["4c2064"]):

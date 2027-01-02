@@ -59,6 +59,15 @@ pub enum Signal {
 pub trait Controller: std::fmt::Debug + Send + Sync {
     fn react(&self, _actor: PlayerId, _signal: Signal, _actions: &mut Actions<'_>) {}
 
+    /// A major pursuing victory strategies may use its own weighted pool.
+    fn favored_agenda(
+        &self,
+        _actor: PlayerId,
+        _actions: &mut Actions<'_>,
+    ) -> Option<c6_rules::RandomAgenda> {
+        None
+    }
+
     fn captured_city(
         &self,
         _state: &GameState,
@@ -99,6 +108,16 @@ impl Actions<'_> {
 }
 
 impl crate::WorldMut<'_> {
+    pub(crate) fn favored_agenda(&mut self, actor: PlayerId) -> Option<c6_rules::RandomAgenda> {
+        self.runtime().controller.clone()?.favored_agenda(
+            actor,
+            &mut Actions {
+                world: self.reborrow(),
+                actor,
+            },
+        )
+    }
+
     pub(crate) fn react(&mut self, actor: PlayerId, signal: Signal) {
         if let Some(controller) = self.runtime().controller.clone()
             && self
