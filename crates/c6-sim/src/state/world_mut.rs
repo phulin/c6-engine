@@ -620,8 +620,16 @@ impl<'a> WorldMut<'a> {
         } else {
             self.state.refresh_nearby_yields(plot);
         }
-        // Empty land adds neither a trade bonus nor a power source.
-        if !vacant {
+        // Each mountain adds food to Pachacuti's domestic routes before
+        // the next citizen assignment, even on an unimproved claim.
+        if vacant {
+            if self.board().terrain(plot) == c6_rules::Terrain::Mountain
+                && self.players().get(owner).and_then(|p| p.leader)
+                    == Some(c6_rules::Leader::Pachacuti)
+            {
+                self.state.refresh_route_total(city_id);
+            }
+        } else {
             self.state.refresh_city_trade(city_id);
             self.state.regional_power(city_id);
         }
