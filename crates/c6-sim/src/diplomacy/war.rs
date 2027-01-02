@@ -504,30 +504,34 @@ pub(crate) fn align_minors(w: &mut WorldMut<'_>) {
     align_patronage(w, None);
 }
 
+pub(crate) fn withdraw_patron(w: &mut WorldMut<'_>, minor: PlayerId, old: PlayerId) {
+    // UpdateSuzerain visits the departing city's wars in player order.
+    // Only a major that started the war retains a direct claim. A
+    // responding minor may have issued the last declaration, but the
+    // withdrawing city still requests peace and clears its own clock.
+    let wars = w.state().diplomacy().war_mask(minor);
+    for raw in wars.iter_ones() {
+        let other = PlayerId::from_index(raw);
+        let s = w.state();
+        if other == old || !s.diplomacy().at_war(minor, other) {
+            continue;
+        }
+        let Some(player) = s.players().get(other).filter(|p| p.alive) else {
+            continue;
+        };
+        match player.kind {
+            PlayerKind::Major if s.diplomacy().get(other, minor).initiated_war.is_none() => {}
+            PlayerKind::CityState if !enemy_patron(s, minor, other) => {}
+            _ => continue,
+        }
+        finish(w, minor, other, false);
+        peace_listeners(w, minor, other, Some(old));
+    }
+}
+
 pub(crate) fn align_patronage(w: &mut WorldMut<'_>, changed: Option<(PlayerId, Option<PlayerId>)>) {
     if let Some((minor, Some(old))) = changed {
-        // UpdateSuzerain visits the departing city's wars in player order.
-        // Only a major that started the war retains a direct claim. A
-        // responding minor may have issued the last declaration, but the
-        // withdrawing city still requests peace and clears its own clock.
-        let wars = w.state().diplomacy().war_mask(minor);
-        for raw in wars.iter_ones() {
-            let other = PlayerId::from_index(raw);
-            let s = w.state();
-            if other == old || !s.diplomacy().at_war(minor, other) {
-                continue;
-            }
-            let Some(player) = s.players().get(other).filter(|p| p.alive) else {
-                continue;
-            };
-            match player.kind {
-                PlayerKind::Major if s.diplomacy().get(other, minor).initiated_war.is_none() => {}
-                PlayerKind::CityState if !enemy_patron(s, minor, other) => {}
-                _ => continue,
-            }
-            finish(w, minor, other, false);
-            peace_listeners(w, minor, other, Some(old));
-        }
+        withdraw_patron(w, minor, old);
     }
     for kind in [PlayerKind::Major, PlayerKind::CityState] {
         for i in 0..w.state().players().slot_count() {

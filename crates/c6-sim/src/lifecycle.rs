@@ -382,6 +382,11 @@ fn eliminate(world: &mut WorldMut<'_>, pid: PlayerId) {
         }
     }
     let patron = world.state().suzerain(pid);
+    // ClearAllTokensReceived withdraws the suzerain before the city's
+    // territory changes hands. Inherited wars end with normal expulsions.
+    if let Some(old) = patron {
+        crate::diplomacy::war::withdraw_patron(world, pid, old);
+    }
     world.mark_defeated(pid);
     if let Some(old) = patron {
         crate::economy::envoys::lost_patronage(world, old, pid);
