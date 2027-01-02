@@ -275,13 +275,14 @@ impl Query<'_> {
         let water = self.profile.lead.started_embarked;
         let frontier =
             !order.revealed.contains(a.plot.index()) && !order.revealed.contains(to.index());
-        let lock = !frontier
-            && slowed
-            && !self.planning()
+        // IsSlowedByZOC checks the final destination before choosing the
+        // refill domain, even if the frontier hides the actual edge cost.
+        let slowed = slowed
             && !self.goal.is_some_and(|goal| {
                 self.nav
                     .destination_exempts(self.geom, &self.profile, to, water, goal)
             });
+        let lock = slowed && !frontier && !self.planning();
         // Between two unrevealed plots CalculateMovementPoints uses a
         // pending shore charge *instead of* the flat step (Windows 54,
         // 1029661). Known edges add it after the control-zone minimum.

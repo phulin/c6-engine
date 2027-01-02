@@ -85,17 +85,17 @@ impl Projection<'_> {
         let religious = profile.lead.stack == c6_rules::UnitDef::RELIGIOUS
             && edge.occupants.foreign_religious();
         let transit = self.policy.ignore_future && q.goal != Some(to);
+        // AreRivalUnits requires different religions even on an issued
+        // attack. A peaceful unit of the same faith still occupies the stop.
         let theology = religious
-            && (self.can_attack() && q.goal == Some(to)
-                || q.goal != Some(to)
-                    && self.state.units_at(to).any(|id| {
-                        self.state.units().get(id).is_some_and(|u| {
-                            u.owner != self.u.owner
-                                && self.state.rules().unit(u.kind).religious_strength > 0
-                                && u.religion != self.u.religion
-                                && !self.state.same_team(self.u.owner, u.owner)
-                        })
-                    }));
+            && self.state.units_at(to).any(|id| {
+                self.state.units().get(id).is_some_and(|u| {
+                    u.owner != self.u.owner
+                        && self.state.rules().unit(u.kind).religious_strength > 0
+                        && u.religion != self.u.religion
+                        && !self.state.same_team(self.u.owner, u.owner)
+                })
+            });
         if !district && !theology && !edge.occupants.enemy(profile.formations) {
             // A peaceful Apostle of the same faith occupies a stop but
             // is not a rival for PathValid (Windows 59, 483026 and 749533).
