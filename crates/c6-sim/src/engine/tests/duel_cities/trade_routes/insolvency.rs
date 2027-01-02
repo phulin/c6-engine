@@ -198,7 +198,7 @@ fn levied_archer_replacement_is_free_but_remains_a_disband_candidate() {
 }
 
 #[test]
-fn retainers_loss_reprices_culture_after_tax_at_the_same_deficit_tier() {
+fn bankruptcy_disband_keeps_retainers_through_the_current_culture_credit() {
     let mut s = duel();
     let city = capital(&s, ROME);
     let center = s.cities().get(city).unwrap().plot;
@@ -227,7 +227,7 @@ fn retainers_loss_reprices_culture_after_tax_at_the_same_deficit_tier() {
     let s = sim.state();
     let after = economy::treasury::budget(s, ROME, |_, _| {});
     assert!(s.units().get(guard).is_none());
-    assert!(before.total.culture > after.total.culture);
+    assert_eq!(before.total.culture, after.total.culture);
     let p = s.players().get(ROME).unwrap();
     assert_eq!(p.bankruptcy_amenities, 2);
     assert_eq!(

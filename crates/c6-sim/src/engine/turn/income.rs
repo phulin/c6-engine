@@ -27,7 +27,7 @@ pub(crate) fn opening_income(
         economy::treasury::apply_siphon_losses(world, cities);
     }
     let p = world.state().players().get(actor).unwrap();
-    // A repeated deficit can lose a Retainers garrison even when
+    // Insolvency can still remove a unit providing yields even when
     // the bankruptcy penalty itself stays in the same tier.
     let before_tax = (p.bankruptcy_amenities, p.units.len());
     economy::treasury::settle_precise(world, actor, net_precise, opening.unit_disc);
