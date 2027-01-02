@@ -74,6 +74,15 @@ impl TileNav {
     /// Price the first step beyond the frontier. The path pays for the real
     /// ground and road, but PathValid only rejects terrain it has explored.
     pub fn across_frontier(self, domain: Domain) -> Self {
+        // Shore pricing sees the city's domain even on the first unseen
+        // water tile. A formation starting at sea can re-enter claimed
+        // water at ordinary cost (Windows 61, 1439844).
+        if self.water() {
+            return Self {
+                shore_domain: self.shore_domain,
+                ..Self::unexplored(Domain::Sea)
+            };
+        }
         Self {
             // The first unknown land tile is legal even for a ship. Keep
             // land pricing and its refill domain (Windows 54, 1135525).

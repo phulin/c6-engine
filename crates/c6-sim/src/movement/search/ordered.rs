@@ -938,16 +938,8 @@ fn walk_mode<const SOLO: bool, const PROBE: bool, const PLANNING: bool>(
                                 // terrain, including landings (Windows 56, 871989).
                                 edge.from = edge.from.without_cliffs();
                                 let live = q.nav.beyond(to);
-                                if !live.water() {
-                                    // Standard 44, 287455. A road into unexplored
-                                    // rainforest.
+                                if !live.water() || q.profile.lead.can_embark {
                                     edge.to = live.across_frontier(q.profile.lead.domain);
-                                } else if q.profile.lead.can_embark {
-                                    // Standard 45, 236361. A builder pays embarkation
-                                    // on the first unknown coast, whatever its depth.
-                                    // PathValid only checks CanEmbarkTo for a
-                                    // revealed child (Windows 56, 519863).
-                                    edge.to = TileNav::unexplored(c6_rules::Domain::Sea);
                                 } else {
                                     // A ship does not embark. Unknown ocean uses
                                     // the sea refill (Windows 53, 574320).
