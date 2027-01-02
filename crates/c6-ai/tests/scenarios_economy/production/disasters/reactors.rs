@@ -131,7 +131,7 @@ fn catastrophic_accident_damages_the_industrial_zone_only_and_preserves_reactor_
             s.cities().get(city).unwrap(),
             BuildingKind::NuclearPowerPlant
         ),
-        480 * 256
+        360 * 256
     );
     assert_eq!(sim.state().fallout(plot(3)), 19);
     assert_eq!(sim.state().fallout(plot(2)), 0);
@@ -159,6 +159,15 @@ fn catastrophic_accident_damages_the_industrial_zone_only_and_preserves_reactor_
             .has_operating_building(BuildingKind::NuclearPowerPlant)
     );
     assert!(sim.state().districts().get(district).unwrap().pillaged);
+    let s = sim.state();
+    assert_eq!(
+        economy::building_progress_q8(
+            s,
+            s.cities().get(city).unwrap(),
+            BuildingKind::NuclearPowerPlant
+        ),
+        480 * 256
+    );
     assert_eq!(sim.state().fallout(plot(3)), 19);
 }
 
