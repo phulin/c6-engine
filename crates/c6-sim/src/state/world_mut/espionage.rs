@@ -447,6 +447,15 @@ impl WorldMut<'_> {
         }
     }
 
+    pub(crate) fn disband_spy(&mut self, owner: PlayerId, index: u16) {
+        self.state
+            .players
+            .get_mut(owner)
+            .unwrap()
+            .release_spy_unit(index);
+        self.remove_spy(owner, usize::from(index));
+    }
+
     pub fn remove_spy(&mut self, owner: PlayerId, index: usize) {
         if self.spy(owner, index).is_some() {
             self.post_spy(owner, index, None);

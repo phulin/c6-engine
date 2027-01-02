@@ -102,14 +102,12 @@ fn disband_releases_an_undamaged_spy_slot() {
     w.set_spy_damage(ROME, 0, 0);
     let mut sim = loaded(&state);
     sim.execute(ROME, Command::Espionage(order)).unwrap();
-    assert_eq!(
-        sim.state()
-            .players()
-            .get(ROME)
-            .unwrap()
-            .espionage
-            .occupied_slots(),
-        0
+    let player = sim.state().players().get(ROME).unwrap();
+    assert_eq!(player.espionage.occupied_slots(), 0);
+    assert!(
+        !player
+            .disband_candidates(sim.state(), Some(UnitKind::Spy))
+            .any(|(_, kind, _)| kind == UnitKind::Spy)
     );
 }
 

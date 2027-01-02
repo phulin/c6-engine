@@ -423,6 +423,14 @@ impl Player {
             })
     }
 
+    // UnitCommands::Delete calls Kill with delayed death disabled.
+    pub(in crate::state) fn release_spy_unit(&mut self, index: u16) {
+        let member = Slot::Live(UnitInstance::Spy(index));
+        if let Some(slot) = self.instances.slots.iter().position(|&s| s == member) {
+            self.instances.release(slot);
+        }
+    }
+
     /// Travel and capture remove the unit. Return creates a fresh instance
     /// in departure order while keeping the player's stable roster index.
     pub fn off_map_spies(&self) -> &[u16] {

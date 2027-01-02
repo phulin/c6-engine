@@ -257,7 +257,7 @@ fn mission_duration(state: &GameState, actor: PlayerId, agent: Spy, mission: Mis
 pub(crate) fn apply(world: &mut WorldMut<'_>, actor: PlayerId, order: Order) {
     let turn = world.state().turn();
     match order {
-        Order::Disband { spy } => world.remove_spy(actor, usize::from(spy)),
+        Order::Disband { spy } => world.disband_spy(actor, spy),
         Order::Escape { spy, route } => escape::resolve(world, actor, spy, route),
         Order::Promote { spy, promotion } => {
             let rank = world.state().players().get(actor).unwrap().espionage.spies[spy as usize]
