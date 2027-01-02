@@ -13,6 +13,10 @@ pub struct UnitGrants {
     pub(crate) move_issued_this_turn: bool,
     pub religious_shores: bool,
     pub(crate) retained_guidance: bool,
+    // UnitInEnemyTerritory only listens for UnitMoved. SetEmbarked
+    // clamps movement before that signal reaches the Berserker.
+    pub(crate) hostile_entry: bool,
+    pub(crate) previous_hostile_entry: bool,
     pub experience_percent: i32,
     pub training: TrainingFlags,
     pub stored_promotions: u8,

@@ -761,9 +761,19 @@ impl Allowance {
     }
 
     pub fn placement(s: &GameState, u: &Unit, from: PlotId, embarked: bool) -> Mp {
-        // SetLocation precedes SetEmbarked. Territory and clear terrain
-        // already use the arrival plot, but vegetation and nearby units still
-        // describe the origin until the placement finishes.
+        // SetLocation precedes SetEmbarked. The Berserker’s war bonus,
+        // vegetation and auras still apply from the origin when the new
+        // domain clamps movement. Border access uses the arrival plot.
+        if u.kind == c6_core::UnitKind::NorwegianBerserker {
+            return Self::new(s, u).live_with_auras(
+                s,
+                u,
+                u.plot,
+                from,
+                embarked,
+                super::NavView::Actual,
+            );
+        }
         let mut ctx = modifiers::Evaluation::for_projected_unit(s, u, u.plot);
         let owner = s.board().owner(u.plot);
         ctx.movement = Some(MovementSite::new(
@@ -911,6 +921,31 @@ impl Allowance {
         } else {
             state.board().owner(aura_origin)
         };
+        // UnitInEnemyTerritory refreshes on movement, not border changes.
+        // At the embark clamp SetLocation may already have moved the unit.
+        let retained = if u.kind == c6_core::UnitKind::NorwegianBerserker {
+            let grants = state.unit_grants(u.id);
+            let live = state.units().get(u.id).map(|u| u.plot);
+            let attached = if live == Some(aura_origin) {
+                grants.hostile_entry
+            } else if live == Some(plot) {
+                grants.previous_hostile_entry
+            } else {
+                state
+                    .board()
+                    .owner(aura_origin)
+                    .is_some_and(|p| state.is_at_war(u.owner, p))
+            };
+            let projected = matches!(
+                site,
+                MovementSite::Hostile | MovementSite::HostileVegetation
+            );
+            (i32::from(attached) - i32::from(projected))
+                * (self.bonus[MovementSite::Hostile as usize]
+                    - self.bonus[MovementSite::Foreign as usize])
+        } else {
+            0
+        };
         self.at(
             site as usize,
             embarked,
@@ -918,6 +953,7 @@ impl Allowance {
             state
                 .congress()
                 .unit_emergency_movement(u.id, u.owner, territory)
+                + retained
                 + i32::from(commander)
                 + i32::from(comandante)
                 + i32::from(super::search::supplied(state, u, aura_origin, view)),

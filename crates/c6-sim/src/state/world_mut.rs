@@ -1755,6 +1755,15 @@ impl WorldMut<'_> {
         if let Some(p) = from {
             self.state.unlink_unit(id, p);
         }
+        if self.unit(id).kind == c6_core::UnitKind::NorwegianBerserker {
+            let hostile = self
+                .board()
+                .owner(to)
+                .is_some_and(|owner| self.state.is_at_war(self.unit(id).owner, owner));
+            let grants = self.grants(id).unwrap();
+            grants.previous_hostile_entry = grants.hostile_entry;
+            grants.hostile_entry = hostile;
+        }
         self.state.link_unit(id, to);
         self.state.include_movement_class(id);
         if !self.runtime.is_live() {
