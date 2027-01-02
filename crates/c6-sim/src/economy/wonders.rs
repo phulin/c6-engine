@@ -165,7 +165,6 @@ fn grant_research(w: &mut WorldMut<'_>, owner: PlayerId, civic: bool, count: u8)
 }
 
 // Roads include the bridge itself and passable approaches of any owner.
-// Only cliffs facing the bridge on an axis with two land ends disappear.
 pub(crate) fn bridge_approaches(w: &mut WorldMut<'_>, plot: PlotId) {
     use c6_core::{Direction, RouteTier};
     let ring = w.state().board().geometry().neighbors_raw(plot);
@@ -185,12 +184,29 @@ pub(crate) fn bridge_approaches(w: &mut WorldMut<'_>, plot: PlotId) {
     }
     for dir in Direction::ALL {
         let b = w.state().board();
-        if [dir, dir.opposite()].iter().all(|&d| {
-            b.geometry()
-                .neighbor(plot, d)
+        let Some(approach) = b.geometry().neighbor(plot, dir) else {
+            continue;
+        };
+        let toward = dir.opposite();
+        if b.terrain(approach).is_water()
+            || !b.has_cliff_edge(approach, toward)
+            || !b
+                .geometry()
+                .neighbor(plot, toward)
                 .is_some_and(|p| !b.terrain(p).is_water())
-        }) {
-            w.clear_cliff(plot, dir);
+        {
+            continue;
+        }
+        // MapRemoveCliffsInDirection calls SetCliffOnEdge from the land
+        // approach. For edges stored on the other tile XP2 looks one
+        // step *away* from the bridge (Windows 64 and 71).
+        if let Some(outward) = b.geometry().neighbor(approach, dir) {
+            match toward {
+                Direction::East | Direction::SouthEast | Direction::SouthWest => {
+                    w.clear_cliff(approach, toward);
+                }
+                _ => w.clear_cliff(outward, dir),
+            }
         }
     }
 }

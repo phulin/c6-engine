@@ -179,10 +179,12 @@ fn bridge_reinstalls_missing_roads_at_transfer_and_repair_but_keeps_better_route
     w.set_route(east, RouteTier::Railroad);
     w.set_route(west, RouteTier::None);
     w.set_cliff(site, Direction::East);
+    w.set_cliff(site, Direction::West);
     lifecycle::ownership::transfer(&mut w, city, CHINA, 100);
     let b = w.state().board();
     assert!(b.wonder_pillaged(k));
-    assert!(!b.crosses_cliff(site, east));
+    assert!(b.crosses_cliff(site, east));
+    assert!(!b.crosses_cliff(site, west));
     assert_eq!(
         [east, site, west].map(|p| b.route(p)),
         [RouteTier::Railroad, RouteTier::Modern, RouteTier::Modern]

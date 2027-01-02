@@ -704,6 +704,7 @@ fn golden_gate_modernizes_passable_approaches_and_stacks_resort_and_park_factors
         for d in [D::West, D::East, D::NorthEast] {
             w.set_cliff(center, d);
         }
+        w.set_cliff(plot(6), D::East);
         w.set_route(plot(5), T::Railroad);
         build(w, home, "golden_gate_bridge", 4);
         let b = w.state().board();
@@ -711,7 +712,9 @@ fn golden_gate_modernizes_passable_approaches_and_stacks_resort_and_park_factors
             [plot(3), center, plot(5), water, shore].map(|p| b.route_tier(p)),
             [T::Modern, T::Modern, T::Railroad, T::None, T::Modern]
         );
-        assert!(!b.crosses_cliff(center, plot(5)) && !b.crosses_cliff(plot(3), center));
+        assert!(!b.crosses_cliff(plot(3), center));
+        assert!(b.crosses_cliff(center, plot(5)));
+        assert!(!b.crosses_cliff(plot(6), plot(7)));
         assert!(b.crosses_cliff(center, shore));
         build(w, remote, "cristo_redentor", 13);
         let tourism = |s: &GameState| player_tourism_per_turn(s, A);
