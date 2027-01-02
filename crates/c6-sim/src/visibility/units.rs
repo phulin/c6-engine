@@ -472,6 +472,7 @@ fn add_plot(
     };
     let i = plot.index();
     let mut revealed = false;
+    let mut owner_revealed = false;
     for (pid, discoveries) in observers.iter_mut() {
         let pid = *pid;
         if detected {
@@ -501,7 +502,21 @@ fn add_plot(
         if let Some(found) = discovery {
             found.apply(world, pid);
         }
-        revealed |= src.owner == pid;
+        revealed = true;
+        owner_revealed |= src.owner == pid;
+    }
+    // ChangeVisibilityCount reports a gain by any recipient. The unit
+    // owner still discovers geography when only its ally gained sight
+    // (Windows 69, 575392). The owner may already see it via a city-state.
+    if revealed
+        && !owner_revealed
+        && unit.is_some()
+        && world
+            .players()
+            .get(src.owner)
+            .is_some_and(|p| p.kind == crate::state::PlayerKind::Major)
+    {
+        crate::world::geography::discover(world, src.owner, plot);
     }
     if revealed && src.kind.is_some() {
         if !ch.stats
