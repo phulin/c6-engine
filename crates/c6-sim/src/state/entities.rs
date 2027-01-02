@@ -322,6 +322,9 @@ pub struct Player {
     /// Q8 remainder after retracting production bonuses, by unit type.
     pub(in crate::state) unit_production_rounding: Vec<(UnitKind, i32)>,
     pub strategic_stock: Vec<i32>,
+    /// Newly visible resources awaiting the first resource-change signal.
+    #[serde(default)]
+    pub(crate) hattusa_first_import: BitMask64,
     /// Owned resource deductions shared by all production queues. A
     /// resumed project or interrupted non-major can leave lasting holds.
     pub strategic_reservations: Vec<(ResourceKind, i32)>,
@@ -568,6 +571,7 @@ impl super::GameState {
             unit_demand: Vec::new(),
             power_fuel: Vec::new(),
             strategic_stock: vec![0; rules.resources.len()],
+            hattusa_first_import: BitMask64::EMPTY,
             strategic_reservations: Vec::new(),
             shortages: BitMask64::EMPTY,
             // Ancient EraStartRows initialize the trained strength records.

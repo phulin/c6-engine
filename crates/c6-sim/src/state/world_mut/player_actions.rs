@@ -397,6 +397,7 @@ impl WorldMut<'_> {
         if reserve {
             p.change_reserved_resource(resource, -amount);
         }
+        p.hattusa_first_import.remove(resource.index());
         let stock = &mut p.strategic_stock[resource.index()];
         *stock = (*stock - amount).max(0);
         self.state.touch_player(id);
@@ -426,7 +427,10 @@ impl WorldMut<'_> {
     }
     pub(crate) fn credit_stockpile(&mut self, id: PlayerId, gains: &[i32; 64]) {
         self.update_player_if_present(id, |p| {
-            for (stock, &amount) in p.strategic_stock.iter_mut().zip(gains) {
+            for (i, (stock, &amount)) in p.strategic_stock.iter_mut().zip(gains).enumerate() {
+                if amount != 0 {
+                    p.hattusa_first_import.remove(i);
+                }
                 *stock += amount;
             }
         });
@@ -662,6 +666,7 @@ impl WorldMut<'_> {
     }
     pub fn spend_strategic_stock(&mut self, id: PlayerId, resource: ResourceKind, amount: i32) {
         self.update_player_if_present(id, |p| {
+            p.hattusa_first_import.remove(resource.index());
             p.strategic_stock[resource.index()] -= amount;
         });
     }
@@ -717,10 +722,12 @@ impl WorldMut<'_> {
         amount: i32,
     ) {
         self.update_player_if_present(from, |p| {
+            p.hattusa_first_import.remove(resource.index());
             p.strategic_stock[resource.index()] =
                 (p.strategic_stock[resource.index()] - amount).max(0);
         });
         self.update_player_if_present(to, |p| {
+            p.hattusa_first_import.remove(resource.index());
             p.strategic_stock[resource.index()] += amount;
         });
     }
@@ -1004,10 +1011,14 @@ impl WorldMut<'_> {
         }
     }
     pub fn set_strategic_stock(&mut self, id: PlayerId, resource: ResourceKind, value: i32) {
-        self.update_player_if_present(id, |p| p.strategic_stock[resource.index()] = value);
+        self.update_player_if_present(id, |p| {
+            p.hattusa_first_import.remove(resource.index());
+            p.strategic_stock[resource.index()] = value;
+        });
     }
     pub fn change_strategic_stock(&mut self, id: PlayerId, resource: ResourceKind, delta: i32) {
         self.update_player_if_present(id, |p| {
+            p.hattusa_first_import.remove(resource.index());
             let n = &mut p.strategic_stock[resource.index()];
             *n = n.saturating_add(delta);
         });
@@ -1360,6 +1371,7 @@ impl WorldMut<'_> {
 
     pub fn change_resource_stock(&mut self, id: PlayerId, kind: ResourceKind, value: i32) {
         self.update_player(id, |p| {
+            p.hattusa_first_import.remove(kind.index());
             p.strategic_stock[kind.index()] = p.strategic_stock[kind.index()].saturating_add(value);
         });
     }

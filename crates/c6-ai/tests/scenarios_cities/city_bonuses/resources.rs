@@ -58,6 +58,26 @@ fn hattusa_uses_improvements_not_extraction_or_stock_and_checks_all_cities() {
     });
 }
 
+// Windows 61, turn 151. Military Engineering reveals Niter under an
+// existing Farm. The first delivery updates the improvement requirement.
+#[test]
+fn hattusa_rechecks_a_preexisting_farm_after_the_first_niter_import() {
+    scenario(&[Major, Major, Minor], |w| {
+        found(w, A, 2);
+        found(w, B, 16);
+        found(w, C, 22);
+        effect(w, C, CityState::Hattusa);
+        let niter = ResourceKind::Niter;
+        w.set_resource(plot(3), niter);
+        w.set_improvement(plot(3), ImprovementKind::Farm);
+        w.reveal_resource(A, niter);
+        economy::collect_strategic_resources(w, A);
+        assert_eq!(stock(w.state(), A, niter), 2);
+        economy::collect_strategic_resources(w, A);
+        assert_eq!(stock(w.state(), A, niter), 2);
+    });
+}
+
 #[test]
 fn zanzibar_imports_two_six_city_luxuries_without_exportable_stock_or_map_deposits() {
     let r = stock_rules();

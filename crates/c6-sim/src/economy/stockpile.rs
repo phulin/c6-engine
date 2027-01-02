@@ -423,7 +423,8 @@ fn with_grants(state: &GameState, player: &Player, mut gains: [i32; 64]) -> [i32
         for res in &rules.resources {
             if res.class == ResourceClass::Strategic
                 && state.sees_resource(player, res)
-                && !improved.contains(res.kind.index())
+                && (player.hattusa_first_import.contains(res.kind.index())
+                    || !improved.contains(res.kind.index()))
             {
                 gains[res.kind.index()] += 2;
             }
