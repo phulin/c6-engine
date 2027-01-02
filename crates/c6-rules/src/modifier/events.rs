@@ -92,13 +92,15 @@ impl Grant {
             DedicationBoost(..) | CapitalUnit(UnitTrigger::Dedication(_), _) => {
                 ModifierHook::DedicationSelected
             }
-            FoundUnit(_) | CapitalPopulation(_) | CapitalUnit(UnitTrigger::CapitalFounded, _) => {
-                ModifierHook::CityFounded
+            // OnCityBuilt also fires during transfer, but CopyBuildings then
+            // replaces the new city's entire building list with the old one.
+            CheapestBuilding
+            | FoundUnit(_)
+            | CapitalPopulation(_)
+            | CapitalUnit(UnitTrigger::CapitalFounded, _) => ModifierHook::CityFounded,
+            TradingPost(PostTrigger::CityAcquired) | CapitalRoad | AcquiredUnit(_) => {
+                ModifierHook::CityAcquired
             }
-            TradingPost(PostTrigger::CityAcquired)
-            | CheapestBuilding
-            | CapitalRoad
-            | AcquiredUnit(_) => ModifierHook::CityAcquired,
             TradingPost(PostTrigger::RouteStarted) => ModifierHook::RouteStarted,
             AnnexTradePlot(_) => ModifierHook::TraderMoved,
             FirstEraTechCulture { .. } | CapitalUnit(UnitTrigger::Research(_), _) => {
