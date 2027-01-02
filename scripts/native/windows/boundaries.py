@@ -229,7 +229,9 @@ def governors(data):
     players = []
     for table in GOVERNORS.finditer(data):
         points, capacity, count = struct.unpack_from("<I8xII", data, table.start() + 4)
-        if points > 48 or capacity not in (0, 8) or count > 7:
+        # Appointed governors retain their slots even while unassigned.
+        # An empty roster has no allocated block (76, turn 259).
+        if points > 48 or count > 7 or capacity != (8 if count else 0):
             continue
         if count and not data.startswith(b"LOC_GOVERNOR_", table.start() + 44):
             continue
