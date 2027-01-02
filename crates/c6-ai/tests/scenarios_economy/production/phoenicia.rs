@@ -192,7 +192,7 @@ fn cothon_local_production_distinguishes_settlers_ships_and_land_units() {
 }
 
 #[test]
-fn cothon_heals_ships_on_other_tiles_of_its_city_only() {
+fn active_cothon_heals_ships_in_every_city_with_a_completed_cothon() {
     let (mut sim, ships) = scenario(&[PlayerKind::Major; 2], |w| {
         dido(w);
         found(w, B, 21);
