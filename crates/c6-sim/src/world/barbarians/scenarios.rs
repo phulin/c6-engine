@@ -863,3 +863,35 @@ fn dispersed_courier_notifies_once_and_cannot_restart_a_closed_controller() {
         assert_eq!(super::raids::delivery(w.state(), BARB, scout), None);
     }
 }
+
+#[test]
+fn a_second_assault_must_still_reach_the_razed_city() {
+    let mut s = reported(c6_rules::Difficulty::Prince);
+    let mut runtime = SimRuntime::setup();
+    let mut w = s.world_mut(&mut runtime);
+    let mut target = w.state().tribes()[0].delivered[0];
+    target.plot = PlotId::new(153);
+    for p in [PlotId::new(152), target.plot] {
+        w.set_plot_discovered(BARB, p, true);
+        w.set_plot_visible(BARB, p, true);
+    }
+    let fighter =
+        crate::world::spawn_unit(&mut w, BARB, UnitKind::Warrior, PlotId::new(152), Some(ID));
+    w.clear_tribe_delivered_reports(ID);
+    w.launch_tribe_expedition(
+        ID,
+        target,
+        true,
+        vec![fighter],
+        crate::state::ExpeditionProgress::AtTarget { since: 1 },
+    );
+    let first = crate::world::spawn_unit(&mut w, BARB, UnitKind::Warrior, target.plot, None);
+    super::raids::activate_queue(&mut w, ID);
+    assert!(w.state().tribes()[0].expedition.is_some());
+    w.move_unit(first, PlotId::new(154));
+    w.set_turn(w.state().turn() + 1);
+    let mut q = crate::movement::SpatialQueries::new(w.state(), BARB);
+    assert!(q.planner_can_reach(fighter, target.plot, 1, 0, true));
+    super::raids::activate_queue(&mut w, ID);
+    assert!(w.state().tribes()[0].expedition.is_none());
+}

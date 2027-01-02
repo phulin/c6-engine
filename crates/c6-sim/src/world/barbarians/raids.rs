@@ -1,7 +1,7 @@
 //! Scout sightings, delivery and recruitment for barbarian outposts.
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
-use crate::state::{ExpeditionProgress, GameState, PlayerKind, ScoutReport};
+use crate::state::{Expedition, ExpeditionProgress, GameState, PlayerKind, ScoutReport};
 use c6_core::{PlayerId, PlotId, TribeId, UnitId};
 
 /// An earlier sighting in the same step can already have claimed the report
@@ -105,21 +105,25 @@ pub(super) fn activate_queue(w: &mut WorldMut<'_>, id: TribeId) {
     if !t.alive || t.queue_checked == Some(turn) {
         return;
     }
-    // Operation Attack City checks the objective plot each tick. A
-    // captured city still qualifies. A razed city ends the assault, but
-    // the camp sees the occupied slot through this activation.
+    // A razed objective completes Attack City, but its concurrent Move
+    // (Barbarian City Attack node 24) still needs the exact target. A
+    // different army may have taken the city (Windows 58, turn 206).
     let s = w.state();
-    let failed = t.expedition.as_ref().is_some_and(|e| {
-        e.assault
-            && matches!(e.progress, ExpeditionProgress::AtTarget { .. })
-            && s.city_at_plot(e.target.plot).is_none()
-            && !s.board()
-                .district(e.target.plot)
-                .and_then(|d| s.districts().get(d))
-                .is_some_and(|d| s.rules().district(d.kind).defensible)
+    let finished = t.expedition.as_ref().is_some_and(|e| {
+        if !e.assault
+            || !matches!(e.progress, ExpeditionProgress::AtTarget { .. })
+            || s.city_at_plot(e.target.plot).is_some()
+        {
+            return false;
+        }
+        let Some(lead) = e.members.first().and_then(|&u| s.units().get(u)) else {
+            return true;
+        };
+        let mut queries = crate::movement::SpatialQueries::new(s, lead.owner);
+        reaches_target(s, lead.owner, id, e, 0, Some(&mut queries))
     });
     let start = w.take_queued_tribe_assault(id, turn);
-    if failed {
+    if finished {
         w.cancel_tribe_expedition(id);
         w.set_tribe_last_recruit(id, Some(turn));
     }
@@ -331,7 +335,6 @@ pub(crate) fn advance(
     id: TribeId,
     queries: Option<&mut crate::movement::SpatialQueries<'_>>,
 ) -> Option<ExpeditionProgress> {
-    let r = s.rules();
     let t = s.tribes().get(id.index())?;
     let e = t.expedition.as_ref()?;
     if s.players().get(actor)?.kind != PlayerKind::Barbarian {
@@ -347,19 +350,34 @@ pub(crate) fn advance(
         }
         _ => {}
     }
-    let g = s.board().geometry();
-    let goal = e.target.plot;
     let (radius, next) = if matches!(e.progress, ExpeditionProgress::AtTarget { .. }) {
         (3, ExpeditionProgress::Returning)
     } else {
         (2, ExpeditionProgress::AtTarget { since: s.turn() })
     };
+    reaches_target(s, actor, id, e, radius, queries).then_some(next)
+}
+
+fn reaches_target(
+    s: &GameState,
+    actor: PlayerId,
+    id: TribeId,
+    e: &Expedition,
+    radius: u32,
+    queries: Option<&mut crate::movement::SpatialQueries<'_>>,
+) -> bool {
+    let r = s.rules();
+    let t = &s.tribes()[id.index()];
+    let g = s.board().geometry();
+    let goal = e.target.plot;
     let mut nearest = None;
     let mut recruit = None;
     for &uid in &e.members {
-        let u = s.units().get(uid)?;
+        let Some(u) = s.units().get(uid) else {
+            return false;
+        };
         if u.owner != actor || u.tribe != Some(id) {
-            return None;
+            return false;
         }
         if uid == t.scout && t.report.is_some() {
             continue;
@@ -379,21 +397,24 @@ pub(crate) fn advance(
         }
     }
     let Some((uid, distance)) = nearest else {
-        return (recruit? <= radius).then_some(next);
+        return recruit.is_some_and(|d| d <= radius);
     };
     // OperationMoveNode checks current position first. Planning::CanReach
-    // with movesRemain=true then requires a legal stop on the exact ring.
+    // with movesRemain=true needs a legal stop on the requested ring.
+    // A full target tile blocked the second army in Windows 58, turn 207.
     // New recruits do not verify planned arrival. When the entire team
     // is new, Operation Move promotes only the closest member and tests
     // its actual position. The rally node explicitly validates recruits.
-    if distance <= radius
+    distance <= radius
         || recruit.is_some_and(|d| d <= radius)
-        || queries?.planner_can_reach(uid, goal, 1, radius, true)
-    {
-        Some(next)
-    } else {
-        None
-    }
+        || queries.is_some_and(|q| {
+            q.planning_reach(uid).iter().any(|a| {
+                a.turn == 0
+                    && a.can_stop
+                    && !a.remaining.is_zero()
+                    && g.distance(a.plot, goal) == radius
+            })
+        })
 }
 
 // At the assault objective the closest new member verifies on the next
