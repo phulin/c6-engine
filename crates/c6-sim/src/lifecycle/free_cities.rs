@@ -156,14 +156,17 @@ fn collect_threats(state: &GameState, actor: PlayerId) -> Vec<UnitId> {
         .filter_map(|(u, plot)| {
             let d = r.unit(u.kind);
             if d.domain == c6_rules::Domain::Air
-                || !state.is_at_war(actor, u.owner)
+                || actor == u.owner
                 || b.district(plot)
                     .and_then(|id| state.districts().get(id))
                     .is_some_and(|site| site.completed && r.district(site.kind).defensible)
             {
                 return None;
             }
+            // Targets asks GetBestDefender for visible foreign combat units.
+            // Only the fallback for a lone support unit requires war.
             let support = d.formation == c6_rules::FormationClass::Support
+                && state.is_at_war(actor, u.owner)
                 && !state.units_at(plot).any(|id| {
                     let def = r.unit(state.units().get(id).unwrap().kind);
                     id != u.id && (def.on_primary_layer() || def.flags.is_trader)
