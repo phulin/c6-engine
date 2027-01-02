@@ -54,7 +54,11 @@ fn observation(row: &Event, previous: Option<&Event>) -> bool {
         | Kind::WorkCreated(_)
         | Kind::Draw(_) => !is_input(row),
         Kind::Phase => {
-            row.owner == Some(63) && matches!(row.name.as_deref(), Some("controller" | "closed"))
+            // Free Cities can grant a unit's prerequisite tech during activation.
+            matches!(
+                (row.owner.as_ref().copied(), row.name.as_deref()),
+                (Some(62 | 63), Some("controller")) | (Some(63), Some("closed"))
+            )
         }
         Kind::Clear => row.phase.as_deref() == Some("opening"),
         // Capture or suzerainty can trigger diplomacy before a controller choice.

@@ -422,6 +422,11 @@ pub fn compile(dir: &Path, boundary: &Path) -> Result<()> {
     let mut replay = Replay::default();
     for row in rows {
         let row = row?;
+        // ChangeGovernorPoints reports negative deltas too, but only
+        // positive ones actually grant titles.
+        if row["kind"] == "grant" && row["titles"].as_i64().is_some_and(|n| n <= 0) {
+            continue;
+        }
         if row["name"] == "player_operation"
             && row["type_key"] == "BRIBE_CLAN"
             && row.get("processed_at").is_none()
