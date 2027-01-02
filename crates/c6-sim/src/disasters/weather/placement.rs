@@ -4,47 +4,9 @@ use crate::WorldMut;
 use crate::state::{Board, GameState, PlayerKind};
 use c6_core::{BitSet, Direction, EntityId, PlayerId, PlotId};
 use c6_rules::{
-    Feature,
     disasters::Source,
     weather::{Weather, winds},
 };
-
-/// XP2 tests ocean adjacency by the size of each connected water body.
-/// Lakes and ice still count toward area, but ice cannot provide an entrance.
-fn oceans(b: &Board) -> BitSet {
-    let mut seen = BitSet::new(b.plot_count());
-    let mut ocean = BitSet::new(b.plot_count());
-    let mut area = Vec::new();
-    for p in (0..b.plot_count()).map(PlotId::from_index) {
-        if !b.terrain(p).is_water() || !seen.insert(p.index()) {
-            continue;
-        }
-        area.clear();
-        area.push(p);
-        let mut i = 0;
-        while i < area.len() {
-            for n in b
-                .geometry()
-                .neighbors_raw(area[i])
-                .into_iter()
-                .filter_map(PlotId::into_option)
-            {
-                if b.terrain(n).is_water() && seen.insert(n.index()) {
-                    area.push(n);
-                }
-            }
-            i += 1;
-        }
-        if area.len() >= 10 {
-            for &p in &area {
-                if b.is_navigable_water(p) {
-                    ocean.insert(p.index());
-                }
-            }
-        }
-    }
-    ocean
-}
 
 pub(super) fn choose(w: &mut WorldMut<'_>, event: Weather) -> Option<PlotId> {
     let s = w.state();
@@ -65,20 +27,13 @@ pub(super) fn choose(w: &mut WorldMut<'_>, event: Weather) -> Option<PlotId> {
         1
     };
     let mut valid = BitSet::new(b.plot_count());
-    let ocean = drought.then(|| oceans(b));
     for p in (0..b.plot_count()).map(PlotId::from_index) {
         if !event.terrain(b.terrain(p)) {
             continue;
         }
-        if let Some(ocean) = &ocean
-            && (b.feature(p) != Feature::None
-                || b.natural_wonder(p).is_some()
-                || b.has_any_river(p)
-                || g.neighbors_raw(p)
-                    .into_iter()
-                    .filter_map(PlotId::into_option)
-                    .any(|n| ocean.contains(n.index())))
-        {
+        // Use the map's water classification. A landmark can replace land
+        // with water after landmasses are assigned (e.g. Lake Retba).
+        if drought && (b.has_feature(p) || b.has_any_river(p) || b.is_coastal_land(p)) {
             continue;
         }
         valid.insert(p.index());
