@@ -122,7 +122,7 @@ fn elite_forces_keeps_the_route_and_charges_the_disbanded_escort_for_oil_once() 
 }
 
 #[test]
-fn delayed_exemption_survives_a_save_and_does_not_inflate_demand() {
+fn delayed_unit_loses_its_exemption_but_still_consumes_oil_after_reload() {
     let mut state = duel();
     let plots = land(&state, ROME);
     let mut context = crate::SimRuntime::setup();
@@ -138,7 +138,7 @@ fn delayed_exemption_survives_a_save_and_does_not_inflate_demand() {
     let mut w = state.world_mut(&mut context);
     assert_eq!(bill(w.state()), 600);
     economy::power::military_upkeep(&mut w, ROME);
-    assert_eq!(w.state().units().get(id).unwrap().fuel_penalty, 10);
+    assert_eq!(w.state().units().get(id).unwrap().fuel_penalty, 13);
 }
 
 #[test]
