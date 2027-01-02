@@ -758,6 +758,12 @@ impl crate::WorldMut<'_> {
                 interrupted = true;
                 break;
             }
+            // MoveTo checks the live formation lock before each step.
+            // Sight at a tunnel exit can reveal control even in transit
+            // across an occupied plot. Keep the remaining order queued.
+            if self.state().units().get(unit).unwrap().moved_into_zoc {
+                break;
+            }
         }
         route.reached_stop = steps.is_empty();
         // The naval route may have assumed water in unexplored territory.
