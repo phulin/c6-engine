@@ -164,8 +164,10 @@ impl Queue {
 
     fn improve(&mut self, id: u32, mut node: Node) {
         let old = self.nodes[id as usize];
-        // Children keep the domain cached on first discovery (Standard 30016).
+        // A cheaper parent changes the balance, but children in fog still
+        // refill in the first discovery domain (Windows 60, 604544 and 61, 688244).
         node.water_stop = old.water_stop;
+        node.at.embarked = old.at.embarked;
         self.nodes[id as usize] = node;
         if self.links[id as usize].next == NONE {
             return;
